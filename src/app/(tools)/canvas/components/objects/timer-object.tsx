@@ -14,6 +14,9 @@
  * clock back (lib/widget-use). The canvas's diff-sync pipeline broadcasts
  * the change so all peers see synchronised counts.
  *
+ * It is drawn as a stopwatch: what is left of its length stands in the
+ * groove round its box (lib/object-ink timerDial), over the digits' shoulders.
+ *
  * Time's up is read from those same fields (lib/timer-clock): stopped at
  * zero, or running past its end. It stays red, with +1m in Start's place,
  * until Reset or +1m, so a peer who joins late sees it too. The alarm
@@ -23,8 +26,9 @@
  * A double-click on it edits its label (onDoubleClick, then `editing`).
  */
 
-import { memo, useEffect, useLayoutEffect, useState } from "react";
-import { AlarmClockPlus, Play, Pause, RotateCcw, Timer as TimerIcon } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { AlarmClockPlus, RotateCcw } from "lucide-react";
+import { clockColor } from "@/components/ink/mini-dial";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
@@ -45,6 +49,16 @@ import {
   timerTimesUp,
 } from "../../lib/timer-clock";
 import type { ClockChange } from "../../lib/widget-use";
+import {
+  DIAL,
+  SHEET_CORNERS,
+  cssCorners,
+  inkMix,
+  timeFontPx,
+  timerCrown,
+  timerDial,
+} from "../../lib/object-ink";
+import { PEN, sheetShadow } from "./drawn-parts";
 import { InlineEditor } from "./object-render-primitives";
 
 interface TimerObjectProps {
@@ -72,13 +86,21 @@ const BUTTON_PX = 26;
 const BUTTON_GAP_PX = 4;
 /** The digits' own line height: closer than the text's, so the box holds the row under them. */
 const TIME_LINE_HEIGHT = 1.1;
-/** One digit's width to its height, in the monospace the time is set in. */
-const DIGIT_RATIO = 0.62;
-/** The time as large as its box takes: a timer made bigger is read from further away. */
-function timeFontPx(o: Pick<WhiteboardTimer, "w" | "h" | "durationSec">): number {
-  const digits = o.durationSec >= 3600 ? 7 : 5;
-  return Math.max(16, Math.min(o.h * 0.36, (o.w - 24) / (digits * DIGIT_RATIO)));
-}
+/** The case's own line round the box, px. */
+const EDGE_PX = 2;
+
+/** How tall its column of label, time and buttons is, px. */
+const columnPx = (o: Pick<WhiteboardTimer, "w" | "h" | "label" | "durationSec">): number =>
+  (o.label ? LABEL_FONT_PX * LINE_HEIGHT + LABEL_GAP_PX : 0) +
+  timeFontPx(o) * TIME_LINE_HEIGHT +
+  ROW_GAP_PX +
+  BUTTON_PX;
+
+/** How much shorter the line of a label on paper of its own is, over and under its letters, px. */
+const LABEL_TRIM_PX = 3;
+/** Whether a timer is so low that its label reaches into the groove round its box. */
+const labelInGroove = (o: WhiteboardTimer): boolean =>
+  (o.h - columnPx(o)) / 2 + LABEL_TRIM_PX < DIAL.inset + DIAL.width / 2 + 1;
 
 /**
  * Where a timer's buttons (Start or Pause, then Reset) are drawn, world
@@ -90,11 +112,7 @@ function timeFontPx(o: Pick<WhiteboardTimer, "w" | "h" | "durationSec">): number
 export function timerButtonsBox(
   o: Pick<WhiteboardTimer, "x" | "y" | "w" | "h" | "label" | "durationSec">
 ): Rect {
-  const column =
-    (o.label ? LABEL_FONT_PX * LINE_HEIGHT + LABEL_GAP_PX : 0) +
-    timeFontPx(o) * TIME_LINE_HEIGHT +
-    ROW_GAP_PX +
-    BUTTON_PX;
+  const column = columnPx(o);
   const w = BUTTON_PX * 2 + BUTTON_GAP_PX;
   return { x: o.x + (o.w - w) / 2, y: o.y + (o.h + column) / 2 - BUTTON_PX, w, h: BUTTON_PX };
 }
@@ -160,6 +178,7 @@ function TimerObjectImpl({
   const onPause = () => use(timerPause(o, Date.now()), "live");
   const onReset = () => use(timerReset(o), "step");
   const onAddMinute = () => use(timerAdd(o, TIMER_STEP_SEC, Date.now()), "step");
+  const sheet = timesUp ? inkMix("var(--danger)", "var(--card)", 0.14) : "var(--card)";
 
   return (
     // Pointer surface only: keyboard users select objects with Tab and
@@ -178,12 +197,10 @@ function TimerObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        background: timesUp ? "rgba(239, 68, 68, 0.15)" : "var(--wb-ground, #0b0f17)",
-        border: `2px solid ${selected ? "var(--accent)" : timesUp ? "#f87171" : "var(--wb-line, #475569)"}`,
-        borderRadius: 10,
-        boxShadow: selected
-          ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
-          : "0 1px 3px rgba(0,0,0,0.3)",
+        background: sheet,
+        border: `${EDGE_PX}px solid ${timesUp ? "var(--danger)" : PEN}`,
+        borderRadius: cssCorners(SHEET_CORNERS),
+        boxShadow: sheetShadow(selected),
         cursor: o.locked ? "default" : "move",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
@@ -197,6 +214,13 @@ function TimerObjectImpl({
         lineHeight: LINE_HEIGHT,
       }}
     >
+      <Dial
+        w={o.w}
+        h={o.h}
+        durationSec={o.durationSec}
+        left={timesUp ? 0 : Math.max(0, Math.min(1, remaining / o.durationSec))}
+        timesUp={timesUp}
+      />
       {(o.label || editing) && (
         <div
           dir={editing ? undefined : "auto"}
@@ -207,7 +231,7 @@ function TimerObjectImpl({
             // Cut at its end, never across its letters, in a low timer.
             flexShrink: 0,
             fontSize: LABEL_FONT_PX,
-            color: "var(--wb-soft, #94a3b8)",
+            color: "var(--sub)",
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
             marginBottom: LABEL_GAP_PX,
             ...(editing
@@ -216,7 +240,15 @@ function TimerObjectImpl({
                   width: "100%",
                   height: LABEL_FONT_PX * LINE_HEIGHT,
                 }
-              : null),
+              : labelInGroove(o)
+                ? {
+                    // On paper of its own: no line runs through its letters.
+                    margin: `${LABEL_TRIM_PX}px 0 ${LABEL_TRIM_PX + LABEL_GAP_PX}px`,
+                    padding: "0 4px",
+                    lineHeight: `${LABEL_FONT_PX * LINE_HEIGHT - LABEL_TRIM_PX * 2}px`,
+                    background: sheet,
+                  }
+                : null),
           }}
         >
           {editing ? (
@@ -226,7 +258,7 @@ function TimerObjectImpl({
               label="Timer label"
               maxLength={MAX_TITLE_LEN}
               background="transparent"
-              color="var(--wb-ink, #e5e7eb)"
+              color="var(--text)"
               fontSize={LABEL_FONT_PX}
               align="center"
               padding={0}
@@ -241,7 +273,7 @@ function TimerObjectImpl({
           fontSize: timeFontPx(o),
           lineHeight: TIME_LINE_HEIGHT,
           fontFamily: "ui-monospace, SFMono-Regular, monospace",
-          color: timesUp ? "var(--wb-red, #fecaca)" : "var(--wb-ink, #e5e7eb)",
+          color: timesUp ? "var(--danger)" : "var(--text)",
           fontVariantNumeric: "tabular-nums",
           fontWeight: 700,
           whiteSpace: "nowrap",
@@ -275,7 +307,7 @@ function TimerObjectImpl({
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Add a minute"
             title="+1m"
-            style={{ ...btn, background: "rgba(239,68,68,0.2)", color: "var(--wb-red, #fecaca)" }}
+            style={btn}
           >
             <AlarmClockPlus style={{ width: 14, height: 14 }} />
           </button>
@@ -286,13 +318,9 @@ function TimerObjectImpl({
             data-board-control
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Pause timer"
-            style={{
-              ...btn,
-              background: "rgba(245,158,11,0.15)",
-              color: "var(--wb-amber, #fcd34d)",
-            }}
+            style={btn}
           >
-            <Pause style={{ width: 14, height: 14 }} />
+            <KeyMark d={PAUSE_MARK} paint="var(--pigment-warning)" />
           </button>
         ) : (
           <button
@@ -301,13 +329,9 @@ function TimerObjectImpl({
             data-board-control
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Start timer"
-            style={{
-              ...btn,
-              background: "rgba(52,211,153,0.15)",
-              color: "var(--wb-green, #6ee7b7)",
-            }}
+            style={btn}
           >
-            <Play style={{ width: 14, height: 14 }} />
+            <KeyMark d={PLAY_MARK} paint="var(--pigment-success)" />
           </button>
         )}
         <button
@@ -316,15 +340,100 @@ function TimerObjectImpl({
           data-board-control
           className={WORLD_TOUCH_HIT_PAIR_SECOND_CLASS}
           aria-label="Reset timer"
-          style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "var(--wb-soft, #cbd5e1)" }}
+          style={btn}
         >
           <RotateCcw style={{ width: 14, height: 14 }} />
         </button>
       </div>
-      <div style={{ position: "absolute", top: 4, left: 6, color: "var(--wb-line, #475569)" }}>
-        <TimerIcon style={{ width: 10, height: 10 }} />
-      </div>
     </div>
+  );
+}
+
+/**
+ * The stopwatch round a timer's digits: the groove inside its edge, filled for
+ * the share of its length that is left, a tick for each minute, and the winder
+ * on its top edge, ringing once the time is up. Decorative: the digits and
+ * "Time's up" say it.
+ */
+const Dial = memo(function Dial({
+  w,
+  h,
+  durationSec,
+  left,
+  timesUp,
+}: {
+  w: number;
+  h: number;
+  durationSec: number;
+  /** The share of its length that is left, 0 to 1. */
+  left: number;
+  timesUp: boolean;
+}) {
+  const { track, ticks } = useMemo(() => timerDial(w, h, durationSec), [w, h, durationSec]);
+  const crown = useMemo(() => timerCrown(w), [w]);
+  return (
+    <svg
+      width={w}
+      height={h}
+      // From the corner of the box, not from inside its edge.
+      style={{
+        position: "absolute",
+        left: -EDGE_PX,
+        top: -EDGE_PX,
+        overflow: "visible",
+        pointerEvents: "none",
+        // Under the words: a low timer's reach into the groove.
+        zIndex: -1,
+      }}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="ink-fill-paper" d={crown.neck} style={{ stroke: PEN }} strokeWidth={1.5} />
+      <path className="ink-fill-paper" d={crown.cap} />
+      <path className="ink-paint ink-fill-warning" d={crown.cap} />
+      <path d={crown.cap} style={{ stroke: PEN }} strokeWidth={1.5} />
+      <path d={crown.button} style={{ stroke: PEN }} strokeWidth={3.6} />
+      {timesUp && <path d={crown.ringing} stroke="var(--danger)" strokeWidth={2} />}
+      <path
+        d={track}
+        stroke={timesUp ? "var(--danger)" : "var(--surface-deep)"}
+        strokeWidth={DIAL.width}
+      />
+      {left > 0 && (
+        <path
+          data-timer-left={left}
+          d={track}
+          pathLength={1}
+          stroke={clockColor(left, false)}
+          strokeWidth={DIAL.width}
+          strokeDasharray={`${left} 2`}
+          strokeLinecap="butt"
+        />
+      )}
+      <path d={ticks} style={{ stroke: PEN }} strokeWidth={1.3} />
+    </svg>
+  );
+});
+
+const PLAY_MARK = "M4.4 2.8Q9.4 5.1 13 8Q9.4 11 4.6 13.3Z";
+const PAUSE_MARK = "M3.6 3.1L6.7 3L6.8 13L3.7 13.1ZM9.4 3L12.4 2.9L12.5 12.9L9.5 13Z";
+
+/** Start's and Pause's mark on their key, painted and gone round with the pen. */
+function KeyMark({ d, paint }: { d: string; paint: string }) {
+  return (
+    <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden="true" focusable="false">
+      <path
+        d={d}
+        fill={paint}
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -333,8 +442,10 @@ const btn: React.CSSProperties = {
   position: "relative",
   width: BUTTON_PX,
   height: BUTTON_PX,
-  borderRadius: 4,
-  border: "none",
+  borderRadius: "6px 5px 7px 5px / 5px 7px 5px 6px",
+  border: `1.5px solid ${PEN}`,
+  background: "var(--card)",
+  color: "var(--text)",
   cursor: "pointer",
   display: "flex",
   alignItems: "center",

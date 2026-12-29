@@ -1,15 +1,31 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { InkArt } from "@/components/ink/ink-art";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { playEventScene, storyFeedbackKey, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
 import { SEEN_OPTIONS, SHOW_SHARES_AT } from "@/lib/comics/taps";
 import { markSeen, seenFor } from "@/lib/comics/reading";
 import { readTaps, sendTap, type TapResult } from "@/lib/comics/taps-client";
+import { NOT_SEEN, SEEN_IT } from "@/lib/ink/drawings/options/comics-story";
 import { useCounting } from "./use-counting";
 
 const SIZE = SEEN_OPTIONS.length;
+
+/** A picture an answer, in the order of SEEN_OPTIONS. */
+const SEEN_ART = [SEEN_IT, NOT_SEEN] as const;
+
+/** Readers drawn beside the share: one for each tenth of them. */
+const HEADS = 10;
+
+/** The heads filled for a share: never none while somebody has, nor all while somebody hasn't. */
+function headsFor(share: number): number {
+  if (share <= 0) return 0;
+  if (share >= 100) return HEADS;
+  return Math.min(HEADS - 1, Math.max(1, Math.round((share * HEADS) / 100)));
+}
 
 /**
  * "Seen this at work?": one tap, then how many readers have. Counted once per
@@ -78,14 +94,32 @@ export function SeenAtWork({ ep }: { ep: number }) {
       </h2>
       {/* One row whether it holds the buttons or the answer, so a returning
           reader's answer arriving after mount barely moves the page. */}
-      <div className="flex min-h-11 flex-wrap items-center gap-2">
+      <div className="flex min-h-[4.5rem] flex-wrap content-start items-center gap-2 sm:min-h-12 print:min-h-0">
         {answer === null
           ? SEEN_OPTIONS.map((label, i) => (
-              <Button key={label} type="button" size="sm" variant="outline" onClick={() => tap(i)}>
+              <Button
+                key={label}
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-12 min-h-12 pl-2 pointer-coarse:min-h-12 md-fine:h-12 [&_svg]:size-9"
+                onClick={() => tap(i)}
+              >
+                <InkArt drawing={SEEN_ART[i]} still />
                 {label}
               </Button>
             ))
           : null}
+        {/* Empty outlines until enough readers have answered to show a share. */}
+        {result ? (
+          <Tally
+            shape="head"
+            tone="accent"
+            count={result.shares ? headsFor(result.shares[0]) : 0}
+            of={HEADS}
+            className="flex-nowrap"
+          />
+        ) : null}
         <p
           ref={status}
           role="status"

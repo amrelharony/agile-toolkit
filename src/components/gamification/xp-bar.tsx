@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useVDnaStore } from "@/lib/stores/vdna-store";
 import { computeLevel } from "@/lib/gamification/xp-curve";
 import { activeAchievements } from "@/lib/gamification/achievements";
-import { Crown } from "lucide-react";
+import { LevelSeal, PrestigeCrown } from "@/components/gamification/level-rosette";
 import { cn } from "@/lib/utils";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
@@ -75,25 +75,27 @@ export function XpBar({ onOpen }: XpBarProps) {
       <ActivityDot className="-top-0.5 -right-0.5" />
       {prestige > 0 && (
         <span className="flex items-center gap-0.5 text-warning shrink-0">
-          <Crown className="w-3 h-3" aria-hidden="true" />
+          <PrestigeCrown />
           <span className="font-data">{prestige}</span>
         </span>
       )}
       <span className="flex items-center gap-1 shrink-0">
-        <span className="text-accent font-data">L{info.level}</span>
+        <LevelSeal level={info.level} />
         {info.atMax && <span className="text-xs text-accent">MAX</span>}
       </span>
       {/* Decorative: a button's children are presentational, so a
           progressbar role here was never exposed — the button's
           aria-label already carries the percentage. */}
       <div
-        className="relative h-1.5 rounded-full bg-bg border border-border overflow-hidden shrink-0 w-16 sm:w-24 md:w-28"
+        className={cn(
+          "meter meter-sm shrink-0",
+          // The seal caps the tube, touching its rim. At the top "MAX" stands between
+          // them, and the tube is shorter so the bar takes no more of the header.
+          info.atMax ? "w-12 sm:w-20 md:w-24" : "-ml-2.5 w-14 sm:w-[5.5rem] md:w-[6.5rem]"
+        )}
         aria-hidden="true"
       >
-        <div
-          className="absolute left-0 top-0 bottom-0 bg-accent transition-[width]"
-          style={{ width: `${pct}%` }}
-        />
+        <div className="meter-fill transition-[width]" style={{ width: `${pct}%` }} />
       </div>
       <span className="font-data text-text/80 whitespace-nowrap hidden sm:inline">
         {info.atMax ? `${xp.toLocaleString()}` : `${info.xpIntoLevel}/${info.xpNeededForLevel}`}

@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { AlertTriangle } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { Button } from "@/components/ui/button";
+import { NUDGE_ART } from "@/lib/ink/drawings/options/sprint-metrics";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { migratedSourceNames, type NudgeKind } from "@/lib/sprints/hub-view";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
@@ -25,12 +26,20 @@ export interface NudgesProps {
 /** Sprints listed in full; the rest wait behind "Show all". */
 const SHOWN = 5;
 
-function Nudge({ children, actions }: { children: React.ReactNode; actions: React.ReactNode }) {
+function Nudge({
+  kind,
+  children,
+  actions,
+}: {
+  kind: NudgeKind;
+  children: React.ReactNode;
+  actions: React.ReactNode;
+}) {
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 sm:flex-row sm:items-center">
-      <AlertTriangle className="hidden h-4 w-4 shrink-0 text-warning sm:block" aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm text-text">{children}</p>
-      <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>
+    <li className="ink-note grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <ChoicePicture drawing={NUDGE_ART[kind]} className="h-11 w-11" />
+      <p className="text-sm text-text">{children}</p>
+      <div className="col-span-2 flex flex-wrap gap-2 sm:col-span-1">{actions}</div>
     </li>
   );
 }
@@ -106,6 +115,7 @@ export function Nudges({ items, onAddPoints, onLooksRight }: NudgesProps) {
             ? [
                 <Nudge
                   key={`${sprint.id}-points`}
+                  kind="no-points"
                   actions={
                     <Button
                       type="button"
@@ -127,6 +137,7 @@ export function Nudges({ items, onAddPoints, onLooksRight }: NudgesProps) {
             ? [
                 <Nudge
                   key={`${sprint.id}-dates`}
+                  kind="synthetic-dates"
                   actions={
                     <Link
                       href={sprintHref("/sprint", sprint.id)}
@@ -146,6 +157,7 @@ export function Nudges({ items, onAddPoints, onLooksRight }: NudgesProps) {
             ? [
                 <Nudge
                   key={`${sprint.id}-migrated`}
+                  kind="migrated"
                   actions={
                     <>
                       <Link

@@ -53,7 +53,7 @@ export function NameCell({
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 md:min-w-[12rem]">
+    <div className="flex min-w-0 flex-col gap-1.5 md:min-w-[12rem] print:min-w-[13rem]">
       {/* Wraps: two stories that start alike read the same in a one-line box.
           w-0 min-w-full: the box fills its column and never widens it, which
           a box sized by its words would do to the table. */}
@@ -83,7 +83,10 @@ export function NameCell({
         onCommit={(v) => onDescribe(v.trim() ? v : undefined)}
         placeholder="Description (optional)"
         rows={2}
-        className="resize-none bg-surface-deep text-xs"
+        className={cn(
+          "resize-none bg-surface-deep text-xs",
+          !description?.trim() && "print:hidden"
+        )}
         aria-label={`Description of ${label}`}
       />
     </div>

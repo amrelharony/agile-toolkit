@@ -13,12 +13,16 @@ import { useRef, useState, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, LayoutGrid, RotateCcw } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { notePaper } from "@/components/boards/board-art";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
 import { part } from "@/components/shared/page-part";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cheer } from "@/lib/celebrate/cheer";
 import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
+import { PART_ART } from "@/lib/ink/drawings/options/open-space";
 import {
   dayLabel,
   quoted,
@@ -153,22 +157,42 @@ export function EventView({
 
   return (
     <section aria-labelledby={`${e.id}-heading`} className="min-w-0 space-y-3">
-      <div className="space-y-1">
-        <h2
-          id={`${e.id}-heading`}
-          className="flex items-start gap-2 text-lg font-semibold text-text"
-        >
-          <LayoutGrid className="mt-1 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-          <span
-            ref={headingRef}
-            tabIndex={-1}
-            className="min-w-0 break-words rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {e.title}
-          </span>
-        </h2>
-        {e.theme && <p className="break-words text-sm italic text-text">“{e.theme}”</p>}
-        <p className="text-xs text-sub">{meta.join(" · ")}</p>
+      <div className="space-y-2">
+        <div className="flex min-w-0 items-start gap-3">
+          {e.date && <CalendarLeaf date={e.date} tone={closed ? "sub" : undefined} />}
+          <div className="min-w-0 flex-1 space-y-2">
+            <h2
+              id={`${e.id}-heading`}
+              className="flex items-start gap-2 text-lg font-semibold text-text"
+            >
+              {!e.date && (
+                <LayoutGrid className="mt-1 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+              )}
+              <span
+                ref={headingRef}
+                tabIndex={-1}
+                className="min-w-0 break-words rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {e.title}
+              </span>
+            </h2>
+            {e.theme && (
+              <p
+                className="ink-note taped !mt-3 w-fit max-w-full break-words px-4 py-2 text-base italic text-text"
+                style={notePaper(undefined)}
+              >
+                “{e.theme}”
+              </p>
+            )}
+            <p className="text-xs text-sub">{meta.join(" · ")}</p>
+          </div>
+          {closed && (
+            // A phone keeps the width for the title: the line below says it there.
+            <span className="ink-stamp hidden sm:inline-block" aria-hidden="true">
+              Closed
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2 pt-1">
           {closed ? (
             <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={reopen}>
@@ -209,6 +233,7 @@ export function EventView({
         >
           {TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value} className={TAB_CLASS}>
+              <InkArt drawing={PART_ART[t.value]} still className="hidden h-6 w-6 sm:block" />
               {t.label}
             </TabsTrigger>
           ))}

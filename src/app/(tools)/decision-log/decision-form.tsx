@@ -24,6 +24,7 @@ import { findRosterMember } from "@/lib/team/names";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { DECISION_TEXT_MAX, DECISION_TITLE_MAX, NAME_MAX, raisedDayError } from "./view";
+import { FORM_ART } from "./record-art";
 
 export interface DecisionDraft {
   template: DecisionTemplate;
@@ -279,6 +280,7 @@ export function DecisionForm({
           options={DECISION_TEMPLATES.map((t) => ({
             value: t,
             label: TEMPLATES[t].label,
+            art: FORM_ART[t],
             description:
               t === "adr"
                 ? "Context, options, outcome and consequences"

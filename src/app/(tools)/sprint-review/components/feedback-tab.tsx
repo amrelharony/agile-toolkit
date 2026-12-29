@@ -18,6 +18,9 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { BookCheck, MessageSquare, MessagesSquare, Pencil, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Balloon } from "@/components/ink/balloon";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { part } from "@/components/shared/page-part";
 import { SectionCard } from "@/components/shared/section-card";
@@ -28,6 +31,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLink, HandoffSource } from "@/lib/handoffs/types";
+import { SAID, THE_ROOM } from "@/lib/ink/drawings/options/sprint-review";
 import { hasSyntheticDates } from "@/lib/sprints/series";
 import { cn } from "@/lib/utils";
 import { removeWithUndo } from "@/lib/utils/undoable";
@@ -36,8 +40,10 @@ import {
   CATEGORY_COLORS,
   CATEGORY_HEADINGS,
   CATEGORY_LABELS,
-  CATEGORY_RULE,
+  CATEGORY_NOTE,
+  CATEGORY_TONE,
   FEEDBACK_CATEGORIES,
+  FEEDBACK_ROOM_STAKEHOLDER,
 } from "../constants";
 import { feedbackStoryTitle, isFeedbackCategory, shortName } from "../doc";
 import { byData, focusSoon } from "../focus";
@@ -166,9 +172,14 @@ export function FeedbackTab({
             No feedback yet. Write down what stakeholders say as they see the increment.
           </p>
         ) : (
-          <ul className="space-y-3" aria-label="Feedback">
+          <ul className="space-y-4" aria-label="Feedback">
             {items.map((item, i) => (
-              <li key={item.id} className="rounded-lg border border-border bg-surface-deep/50 p-3">
+              <li
+                key={item.id}
+                className={cn(
+                  editingId === item.id && "rounded-lg border border-border bg-card p-3"
+                )}
+              >
                 {editingId === item.id ? (
                   <FeedbackEditor
                     item={item}
@@ -234,24 +245,30 @@ export function FeedbackTab({
       </SectionCard>
 
       {written.length > 0 && (
-        <SectionCard title="Feedback by kind" contentClassName="space-y-5">
+        <SectionCard
+          title="Feedback by kind"
+          contentClassName="grid grid-cols-1 items-start gap-x-6 gap-y-5 md:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]"
+        >
           {FEEDBACK_CATEGORIES.map((cat) => {
             const group = written.filter((f) => f.category === cat);
             if (group.length === 0) return null;
             return (
-              <section key={cat} aria-label={CATEGORY_HEADINGS[cat]}>
-                <div className="mb-2 flex items-center gap-2">
-                  <Badge className={cn("border text-xs", CATEGORY_COLORS[cat])}>
-                    {CATEGORY_HEADINGS[cat]}
-                  </Badge>
-                  <span className="text-xs text-sub">
-                    {group.length} {group.length === 1 ? "item" : "items"}
-                  </span>
+              <section key={cat} aria-label={CATEGORY_HEADINGS[cat]} className="min-w-0">
+                <div className="mb-2.5 flex items-center gap-2.5">
+                  <InkArt drawing={SAID[cat]} still rich className="h-11 w-11 shrink-0" />
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <Badge className={cn("border text-xs", CATEGORY_COLORS[cat])}>
+                      {CATEGORY_HEADINGS[cat]}
+                    </Badge>
+                    <span className="text-xs text-sub">
+                      {group.length} {group.length === 1 ? "item" : "items"}
+                    </span>
+                  </div>
                 </div>
-                <ul className="space-y-2 pl-1">
+                <ul className="space-y-2.5">
                   {group.map((item) => (
-                    <li key={item.id} className={cn("border-l-2 py-1 pl-3", CATEGORY_RULE[cat])}>
-                      <p className="mb-0.5 text-xs text-sub">
+                    <li key={item.id} className="ink-note px-3 py-2" style={CATEGORY_NOTE[cat]}>
+                      <p className="mb-0.5 break-words text-xs text-sub">
                         {item.stakeholder.trim() || "Unnamed stakeholder"}
                       </p>
                       <p className="break-words text-sm text-text">{item.feedback}</p>
@@ -292,30 +309,45 @@ function FeedbackRow({
   const link = canSend ? liveLink(item.sentTo, "backlog-story") : undefined;
   const story = link ? stories.find((s) => s.id === link.targetId) : undefined;
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <div className="min-w-0 flex-1 basis-56 space-y-1">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
-          {category ? (
-            <Badge className={cn("border text-xs", CATEGORY_COLORS[category])}>
-              {CATEGORY_LABELS[category]}
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="text-xs">
-              Not categorised
-            </Badge>
-          )}
-          <span className={cn("min-w-0", item.stakeholder.trim() ? "text-text" : "italic")}>
-            {who}
-          </span>
+    <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+      <div className="min-w-0 flex-1 basis-56">
+        {/* Who said it is read first and stands under the balloon, at its tail. */}
+        <div className="flex flex-col-reverse">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-sub">
+            {item.stakeholder.trim() === FEEDBACK_ROOM_STAKEHOLDER ? (
+              <InkArt drawing={THE_ROOM} still className="ml-1 h-9 w-9 shrink-0" />
+            ) : (
+              <PersonBadge name={item.stakeholder} className="ml-1" />
+            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {category ? (
+                <Badge className={cn("border text-xs", CATEGORY_COLORS[category])}>
+                  {CATEGORY_LABELS[category]}
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-xs">
+                  Not categorised
+                </Badge>
+              )}
+              <span className={cn("min-w-0", item.stakeholder.trim() ? "text-text" : "italic")}>
+                {who}
+              </span>
+            </div>
+          </div>
+          <Balloon
+            tone={category ? CATEGORY_TONE[category] : undefined}
+            className="min-w-36 max-w-full self-start"
+          >
+            <p
+              className={cn(
+                "break-words text-sm",
+                item.feedback.trim() ? "text-text" : "italic text-sub"
+              )}
+            >
+              {item.feedback.trim() || "Nothing written yet"}
+            </p>
+          </Balloon>
         </div>
-        <p
-          className={cn(
-            "break-words text-sm",
-            item.feedback.trim() ? "text-text" : "italic text-sub"
-          )}
-        >
-          {item.feedback.trim() || "Nothing written yet"}
-        </p>
         {link && (
           <Link
             href={getHandoffRoute("backlog-story").targetHref(link.targetId)}

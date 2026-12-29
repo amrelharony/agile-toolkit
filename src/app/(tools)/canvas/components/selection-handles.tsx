@@ -1,7 +1,6 @@
 "use client";
 
 import { memo } from "react";
-import { RotateCw } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import type { ResizeHandle } from "../use-canvas-store";
@@ -18,6 +17,29 @@ import {
 const HANDLE_SIZE = HANDLE_SIZE_FINE;
 /** The rotation knob's circle, at every pointer. */
 const KNOB_SIZE = HANDLE_SIZE + 4;
+
+/** The knob's arrow, turning: as large as the knob's 12 px leave room for. */
+function TurnMark() {
+  return (
+    <svg
+      viewBox="0 0 9 9"
+      width={9}
+      height={9}
+      className="shrink-0"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M6.4 2.5A2.8 2.8 0 1 0 7.3 5.1"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.4}
+        strokeLinecap="round"
+      />
+      <path d="M5.1 3.5L8 0.9L8.2 4.3Z" fill="currentColor" />
+    </svg>
+  );
+}
 
 interface SelectionHandlesProps {
   /** World-space union bbox of the selection. */
@@ -108,7 +130,8 @@ function SelectionHandlesImpl({
           border: "1px solid var(--accent)",
           pointerEvents: "none",
           zIndex: BOARD_Z.selectionOutline,
-          boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.4)",
+          // A hard edge of the board's own ground, to tell it from what it crosses.
+          boxShadow: "0 0 0 1px var(--accent), 0 0 0 2px var(--bg)",
         }}
       />
       {showResizeHandles &&
@@ -144,9 +167,9 @@ function SelectionHandlesImpl({
                   top: p.y - outerSize / 2,
                   width: outerSize,
                   height: outerSize,
-                  background: hitPad === 0 ? "#0b0f17" : "transparent",
+                  background: hitPad === 0 ? "var(--card)" : "transparent",
                   border: hitPad === 0 ? "1.5px solid var(--accent)" : "none",
-                  borderRadius: 2,
+                  borderRadius: "3px 2px 3px 2px / 2px 3px 2px 3px",
                   cursor,
                   zIndex: BOARD_Z.handles,
                   touchAction: "none",
@@ -162,8 +185,8 @@ function SelectionHandlesImpl({
                     style={{
                       width: dot,
                       height: dot,
-                      background: "#0b0f17",
-                      border: "1.5px solid var(--accent)",
+                      background: "var(--card)",
+                      border: "2px solid var(--accent)",
                       borderRadius: "50%",
                       pointerEvents: "none",
                     }}
@@ -220,7 +243,7 @@ function SelectionHandlesImpl({
             top: knobY - KNOB_SIZE / 2 - knobPad,
             width: KNOB_SIZE + knobPad * 2,
             height: KNOB_SIZE + knobPad * 2,
-            background: knobPad === 0 ? "#0b0f17" : "transparent",
+            background: knobPad === 0 ? "var(--card)" : "transparent",
             border: knobPad === 0 ? "1.5px solid var(--accent)" : "none",
             borderRadius: "50%",
             cursor: "grab",
@@ -243,7 +266,7 @@ function SelectionHandlesImpl({
               style={{
                 width: KNOB_SIZE,
                 height: KNOB_SIZE,
-                background: "#0b0f17",
+                background: "var(--card)",
                 border: "1.5px solid var(--accent)",
                 borderRadius: "50%",
                 display: "flex",
@@ -252,10 +275,10 @@ function SelectionHandlesImpl({
                 pointerEvents: "none",
               }}
             >
-              <RotateCw style={{ width: 7, height: 7 }} aria-hidden="true" />
+              <TurnMark />
             </div>
           ) : (
-            <RotateCw style={{ width: 7, height: 7 }} aria-hidden="true" />
+            <TurnMark />
           )}
         </div>
       )}
@@ -265,12 +288,11 @@ function SelectionHandlesImpl({
           aria-hidden="true"
           style={{
             position: "absolute",
-            left: x + w / 2 - 0.5,
+            left: x + w / 2 - 0.75,
             top: knobUnder ? y + h : knobY,
-            width: 1,
+            width: 1.5,
             height: rotateOffset,
             background: "var(--accent)",
-            opacity: 0.4,
             pointerEvents: "none",
             zIndex: BOARD_Z.rotationStem,
           }}

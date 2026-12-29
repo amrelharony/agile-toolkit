@@ -20,14 +20,17 @@
  * board's width less 0.5rem a side, the bar centred in it.
  */
 
-import { memo, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { useGesture } from "@use-gesture/react";
-import { ChevronLeft, ChevronRight, NotebookPen, PlayCircle, WandSparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, NotebookPen, WandSparkles, X } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardFrame } from "@/lib/stores/workspace-types";
 import { controlOwnsKey } from "@/lib/whiteboard/keyboard";
 import { cn } from "@/lib/utils";
+import { InkArt } from "@/components/ink/ink-art";
+import { EMPTY_SCREEN } from "@/lib/ink/drawings/options/canvas-tools";
 import { BOARD_Z } from "../lib/layers";
+import { BOARD_PAPER, BarDivider, DAB, DOCK_CORNERS, PILL_CORNERS } from "./bar-parts";
 import { usePresentIdle } from "../hooks/use-present-full-screen";
 import { DRAG_SLOP_PX } from "../lib/gesture-constants";
 import { ignoresTouch } from "../lib/palm-rejection";
@@ -197,35 +200,20 @@ export const BAR_LABEL = {
 /** The notes' inset in the box: 16 px from the board's side, as they always were. */
 const NOTES_INSET = "max(0px, calc(16px - var(--board-row-left, 0.75rem)))";
 
-/** The bar's look, and the label chip's over a narrow one. */
-const BAR_SURFACE: CSSProperties = {
-  background: "rgba(11,15,23,0.95)",
-  border: "1px solid #475569",
-  borderRadius: 999,
-  pointerEvents: "auto",
-  boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-  fontFamily: "ui-sans-serif, system-ui, sans-serif",
-};
+/** The bar's paper, and the label chip's over a narrow one. */
+const BAR_SURFACE = `pointer-events-auto ${PILL_CORNERS} ${BOARD_PAPER}`;
 
 /** The frame's name: cut short with an ellipsis where there's no room. */
 function FrameName({ label }: { label: string }) {
   return (
-    <span
-      className="min-w-0 max-w-full truncate"
-      style={{ fontSize: 13, color: "#e5e7eb", fontWeight: 600 }}
-    >
-      {label}
-    </span>
+    <span className="min-w-0 max-w-full truncate text-[13px] font-semibold text-text">{label}</span>
   );
 }
 
 /** Where the frame is, "n / N": never cut or wrapped (the name gives way first). */
 function FramePlace({ index, count }: { index: number; count: number }) {
   return (
-    <span
-      className="shrink-0 whitespace-nowrap"
-      style={{ fontSize: 10, color: "#94a3b8", fontFamily: "ui-monospace, monospace" }}
-    >
+    <span className="shrink-0 whitespace-nowrap font-mono text-xs leading-4 text-sub">
       {index + 1} / {count}
     </span>
   );
@@ -294,7 +282,7 @@ function PresentationModeImpl({
     return (
       <div
         // R11-fix: empty-state IS actually modal (overlays the whole
-        // canvas with backdrop-blur, intercepting pointer events via
+        // canvas, intercepting pointer events via
         // the bg-bg/95 backdrop). Keep dialog role but add aria-modal
         // so screen readers correctly describe it as modal. The
         // non-empty branch below is NOT modal (pointerEvents: none),
@@ -303,10 +291,10 @@ function PresentationModeImpl({
         aria-modal="true"
         aria-label="Presentation mode"
         data-canvas-export-ignore="true"
-        className={`absolute inset-0 ${BOARD_Z.presentationEmpty} bg-bg/95 backdrop-blur-sm flex items-center justify-center`}
+        className={`absolute inset-0 ${BOARD_Z.presentationEmpty} bg-bg/95 flex items-center justify-center p-3`}
       >
-        <div className="bg-surface border border-border rounded-lg p-6 max-w-md text-center">
-          <PlayCircle className="w-10 h-10 text-accent mx-auto mb-3" />
+        <div className={cn("max-w-md p-6 text-center", DOCK_CORNERS, BOARD_PAPER)}>
+          <InkArt drawing={EMPTY_SCREEN} still rich className="mx-auto mb-2 h-24 w-24" />
           <h3 className="text-text font-semibold mb-2">No frames to present</h3>
           <p className="text-sm text-sub mb-4">
             Each frame is a slide. Draw one round each part of the board you want to walk through,
@@ -396,6 +384,7 @@ function PresentationModeImpl({
         {notesShown && cur.presenterNotes?.trim() && (
           <div
             data-testid="presentation-notes"
+            className={cn("text-text", DOCK_CORNERS, BOARD_PAPER)}
             style={{
               alignSelf: "flex-start",
               marginLeft: NOTES_INSET,
@@ -403,31 +392,14 @@ function PresentationModeImpl({
               maxHeight: 200,
               overflow: "auto",
               overscrollBehavior: "contain",
-              background: "rgba(11,15,23,0.95)",
-              border: "1px solid #475569",
-              borderRadius: 8,
               padding: "10px 12px",
               pointerEvents: "auto",
-              boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-              fontFamily: "ui-sans-serif, system-ui, sans-serif",
-              fontSize: 12,
-              color: "#e5e7eb",
+              fontSize: 13,
               lineHeight: 1.45,
               whiteSpace: "pre-wrap",
             }}
           >
-            <div
-              style={{
-                fontSize: 9,
-                color: "#94a3b8",
-                textTransform: "uppercase",
-                letterSpacing: 1,
-                marginBottom: 4,
-                fontFamily: "ui-monospace, monospace",
-              }}
-            >
-              Speaker notes
-            </div>
+            <div className="mb-1 text-xs font-semibold text-sub">Speaker notes</div>
             {cur.presenterNotes}
           </div>
         )}
@@ -436,18 +408,18 @@ function PresentationModeImpl({
         <div
           data-testid="presentation-label-chip"
           className={cn(
-            "pointer-events-auto min-w-0 max-w-full items-baseline gap-2",
+            "min-w-0 max-w-full items-baseline gap-2 px-3 py-1",
+            BAR_SURFACE,
             BAR_LABEL.chip
           )}
-          style={{ ...BAR_SURFACE, padding: "4px 12px" }}
         >
           <FrameName label={cur.label || `Frame ${index + 1}`} />
           <FramePlace index={index} count={frames.length} />
         </div>
         <div
           data-testid="presentation-bar"
+          className={BAR_SURFACE}
           style={{
-            ...BAR_SURFACE,
             display: "flex",
             alignItems: "center",
             gap: 6,
@@ -498,10 +470,7 @@ function PresentationModeImpl({
               aria-label="Speaker notes"
               aria-pressed={notesShown}
               title="Speaker notes: anyone who sees this screen sees them"
-              className={cn(
-                BAR_BUTTON,
-                notesShown ? "bg-accent/20 text-accent" : "text-sub hover:text-text"
-              )}
+              className={cn(BAR_BUTTON, notesShown ? DAB : "text-sub hover:text-text")}
             >
               <NotebookPen className={BAR_ICON} />
             </button>
@@ -513,15 +482,12 @@ function PresentationModeImpl({
               aria-label="Laser pointer"
               aria-pressed={laserOn}
               title="Laser pointer (X): point, and everyone sees a fading trail"
-              className={cn(
-                BAR_BUTTON,
-                laserOn ? "bg-accent/20 text-accent" : "text-sub hover:text-text"
-              )}
+              className={cn(BAR_BUTTON, laserOn ? DAB : "text-sub hover:text-text")}
             >
               <WandSparkles className={BAR_ICON} />
             </button>
           )}
-          <div style={{ width: 1, height: 18, background: "#475569", margin: "0 4px" }} />
+          <BarDivider className="mx-0.5" />
           <button
             type="button"
             onClick={onExit}

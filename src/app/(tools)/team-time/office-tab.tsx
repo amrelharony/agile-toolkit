@@ -7,6 +7,7 @@ import { officeGroups } from "@/lib/team-time/office";
 import { cn } from "@/lib/utils";
 import type { TeamTimeCtx } from "./context";
 import { WEEK_ORDER } from "./fields";
+import { OfficeDesks } from "./office-desks";
 
 /**
  * Office days: for each office (each zone, for people who name none) with
@@ -47,7 +48,12 @@ export function OfficeTab({ ctx }: { ctx: TeamTimeCtx }) {
                       g.anchorDays.includes(d) ? "border-success bg-success/10" : "border-border"
                     )}
                   >
-                    <span className="font-medium text-text">
+                    <OfficeDesks
+                      names={g.inOn[d].map(ctx.name)}
+                      seats={g.people.length}
+                      anchor={g.anchorDays.includes(d)}
+                    />
+                    <span className="mt-1.5 block font-medium text-text">
                       {WEEKDAY_LABEL[d]} ({g.inOn[d].length})
                     </span>
                     <span className="block break-words text-sub">

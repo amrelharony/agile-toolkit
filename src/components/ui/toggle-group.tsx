@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 
 export interface ToggleOption<T extends string | number> {
@@ -10,6 +12,12 @@ export interface ToggleOption<T extends string | number> {
   ariaLabel?: string;
   /** Extra context shown as a tooltip and read by screen readers. */
   description?: string;
+  /**
+   * A picture of this choice (lib/ink/drawings/options), for options that differ
+   * in kind. It makes the option a tile: the drawing over the word, a tick on
+   * its corner once it is chosen. Give it to every option of a group or to none.
+   */
+  art?: InkDrawing;
   disabled?: boolean;
 }
 
@@ -21,6 +29,8 @@ export interface ToggleGroupProps<T extends string | number> {
   onValueChange: (value: T) => void;
   className?: string;
   size?: "sm" | "md";
+  /** Tiles only: print each option's `description` under its word, where a finger can read it. */
+  showDescriptions?: boolean;
   /** Ids of the hint and error that describe the group. */
   "aria-describedby"?: string;
 }
@@ -50,6 +60,7 @@ export function ToggleGroup<T extends string | number>({
   onValueChange,
   className,
   size = "md",
+  showDescriptions = false,
   "aria-describedby": describedBy,
 }: ToggleGroupProps<T>) {
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
@@ -75,7 +86,12 @@ export function ToggleGroup<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       aria-describedby={describedBy}
-      className={cn("inline-flex max-w-full flex-wrap gap-1", className)}
+      className={cn(
+        "inline-flex max-w-full flex-wrap gap-1",
+        // Laid out as a grid, a tile is as wide as its cell, however narrow that is.
+        options.some((o) => o.art) && "[&.grid>*]:min-w-0",
+        className
+      )}
     >
       {options.map((option, i) => {
         const checked = option.value === value;
@@ -110,16 +126,30 @@ export function ToggleGroup<T extends string | number>({
               // any width, so a one-letter option ("1", "No") is a full tap.
               size === "sm" ? "min-h-8 px-2.5 text-xs" : "min-h-9 px-3 text-sm",
               "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+              option.art && "min-w-[6.5rem] flex-col justify-start gap-1 px-2.5 py-2 text-center",
+              // On paper without its picture: the word in the middle, the tick before it.
+              option.art &&
+                "print:flex-row print:flex-wrap print:content-center print:justify-center",
               checked
                 ? "border-accent bg-accent/15 text-text"
                 : "border-border bg-card text-sub hover:border-accent/40 hover:text-text"
             )}
           >
+            {option.art && <ChoicePicture drawing={option.art} chosen={checked} />}
             {typeof option.label === "string" ? (
               // A deck's or a person's name can be one long word: it breaks inside the button.
               <span className="min-w-0">{option.label}</span>
             ) : (
               option.label
+            )}
+            {option.art && showDescriptions && option.description && (
+              // The button's title already says this to a screen reader.
+              <span
+                className="min-w-0 text-xs font-normal text-sub print:basis-full"
+                aria-hidden="true"
+              >
+                {option.description}
+              </span>
             )}
           </button>
         );

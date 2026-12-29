@@ -38,9 +38,11 @@ import { AmrStill } from "@/components/shared/amr-still";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import type { Kudos } from "@/lib/stores/workspace-types";
 import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
+import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import { KudosCard } from "./kudos-card";
 import { KudosThreadReply } from "./kudos-thread-reply";
+import { Pinned } from "./pinned";
 import { cardName, designFor } from "@/lib/kudos/card-designs";
 import { useKudosThread } from "../use-kudos-thread";
 
@@ -141,6 +143,9 @@ function buildFeed(kudos: Kudos[]): FeedEntry[] {
   return entries;
 }
 
+/** Two cards side by side where the wall itself is wide enough, never by the window. */
+const WALL = "grid grid-cols-1 items-start gap-5 pt-2 @2xl:grid-cols-2 @2xl:gap-x-6";
+
 export function KudosWall({
   kudos,
   highlightToProfileId,
@@ -193,39 +198,11 @@ export function KudosWall({
   // new positions on every realtime insert.
   if (reducedMotion) {
     return (
-      <div role="feed" aria-busy={false} className="flex flex-col gap-3">
-        {ordered.map((entry) => (
-          <WallEntry
-            key={entry.parent.id}
-            entry={entry}
-            highlightToProfileId={highlightToProfileId}
-            viewerProfileId={viewerProfileId}
-            onAddReaction={onAddReaction}
-            onSendReply={onSendReply}
-            replyFromName={replyFromName}
-            replyFromProfileId={replyFromProfileId}
-            isReplyOpen={thread.isExpanded(entry.parent.id)}
-            onToggleReply={thread.toggleExpand}
-            cardActions={cardActions}
-          />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div role="feed" aria-busy={false} className="flex flex-col gap-3">
-      <AnimatePresence initial={false}>
-        {ordered.map((entry) => (
-          <motion.div
-            key={entry.parent.id}
-            layout
-            initial={{ opacity: 0, scale: 0.92, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 240, damping: 22 }}
-          >
+      <div className="@container">
+        <div role="feed" aria-busy={false} className={WALL}>
+          {ordered.map((entry) => (
             <WallEntry
+              key={entry.parent.id}
               entry={entry}
               highlightToProfileId={highlightToProfileId}
               viewerProfileId={viewerProfileId}
@@ -237,9 +214,41 @@ export function KudosWall({
               onToggleReply={thread.toggleExpand}
               cardActions={cardActions}
             />
-          </motion.div>
-        ))}
-      </AnimatePresence>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="@container">
+      <div role="feed" aria-busy={false} className={WALL}>
+        <AnimatePresence initial={false}>
+          {ordered.map((entry) => (
+            <motion.div
+              key={entry.parent.id}
+              layout
+              initial={{ opacity: 0, scale: 0.92, y: -8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 240, damping: 22 }}
+            >
+              <WallEntry
+                entry={entry}
+                highlightToProfileId={highlightToProfileId}
+                viewerProfileId={viewerProfileId}
+                onAddReaction={onAddReaction}
+                onSendReply={onSendReply}
+                replyFromName={replyFromName}
+                replyFromProfileId={replyFromProfileId}
+                isReplyOpen={thread.isExpanded(entry.parent.id)}
+                onToggleReply={thread.toggleExpand}
+                cardActions={cardActions}
+              />
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -287,21 +296,29 @@ function WallEntry({
       aria-label={kudosAriaLabel(parent)}
       className={highlighted ? "rounded-xl ring-2 ring-accent/60 ring-offset-2 ring-offset-bg" : ""}
     >
-      <KudosCard
-        kudos={parent}
-        compact
-        viewerProfileId={viewerProfileId}
-        onAddReaction={onAddReaction}
-        onToggleReply={onSendReply ? onToggleReply : undefined}
-        isReplyOpen={isReplyOpen}
-      />
-      {cardActions && <div className="mt-1.5">{cardActions(parent)}</div>}
+      <Pinned id={parent.id} level={highlighted} under={stackOpen ? 0 : clusterSiblings.length}>
+        <KudosCard
+          kudos={parent}
+          compact
+          viewerProfileId={viewerProfileId}
+          onAddReaction={onAddReaction}
+          onToggleReply={onSendReply ? onToggleReply : undefined}
+          isReplyOpen={isReplyOpen}
+        />
+      </Pinned>
+      {/* A pile keeps its room when it is opened, so the button stays under the finger. */}
+      {cardActions && (
+        <div className={clusterSiblings.length > 0 ? "mt-5" : "mt-2.5"}>{cardActions(parent)}</div>
+      )}
       {clusterSiblings.length > 0 && (
         <button
           type="button"
           onClick={() => setStackOpen((v) => !v)}
           aria-expanded={stackOpen}
-          className="min-touch-coarse mt-1.5 ml-2 inline-flex items-center gap-1 rounded-md border border-border bg-surface-deep/60 px-2 py-0.5 text-xs text-sub hover:text-text"
+          className={cn(
+            "min-touch-coarse ml-2 inline-flex items-center gap-1 rounded-md border border-border bg-surface-deep/60 px-2 py-0.5 text-xs text-sub hover:text-text",
+            cardActions ? "mt-1.5" : "mt-5"
+          )}
         >
           {stackOpen ? (
             <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -337,9 +354,10 @@ function WallEntry({
         />
       )}
       {replies.length > 0 && (
-        <div className="ml-3 sm:ml-6 mt-2 flex flex-col gap-2 border-l-2 border-border pl-3">
-          {replies.map((r) => (
-            <article key={r.id} aria-label={kudosAriaLabel(r)}>
+        <div className="ml-3 mt-4 flex flex-col gap-3 pl-4 sm:ml-5 sm:pl-6">
+          {replies.map((r, i) => (
+            <article key={r.id} aria-label={kudosAriaLabel(r)} className="relative">
+              <Twig last={i === replies.length - 1} />
               <KudosCard
                 kudos={r}
                 compact
@@ -351,6 +369,18 @@ function WallEntry({
         </div>
       )}
     </article>
+  );
+}
+
+/** The line from a card to its reply, as `.ink-tree` draws it: that one wants a list. */
+function Twig({ last }: { last: boolean }) {
+  return (
+    <span aria-hidden="true" className="pointer-events-none">
+      <span className="absolute -left-4 -top-4 h-10 w-4 rounded-bl-[0.9rem] border-b-2 border-l-2 border-sub sm:-left-6 sm:w-6" />
+      {!last && (
+        <span className="absolute -bottom-3 -left-4 top-2 border-l-2 border-sub sm:-left-6" />
+      )}
+    </span>
   );
 }
 

@@ -59,7 +59,7 @@ describe("HowItWorks", () => {
     const { container } = render(await panel("kanban"));
     const header = container.querySelector("summary")!;
     const heading = header.querySelector("h2")!;
-    const teaser = header.querySelector("span")!;
+    const teaser = header.querySelector("h2 + span")!;
     expect(heading.textContent).toBe("How this works");
     // The guide's own sentence and nothing else: the header adds no dash.
     expect(teaser.textContent).toBe(guide.summary);

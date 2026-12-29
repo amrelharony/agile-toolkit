@@ -6,6 +6,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { TeamMember } from "@/lib/stores/workspace-types";
+import { GroupTable, SitOutBench } from "@/lib/realtime/show-room/renderers/team-mixer-table";
 import { BROKEN_KINDS, groupLabel, roundGroupsText } from "@/lib/team-mixer/model";
 import type { MixerRound } from "@/lib/team-mixer/state";
 import { findRosterMember } from "@/lib/team/names";
@@ -74,31 +75,45 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
     >
       <div className="space-y-4">
         {round.title && <p className="break-words text-sm text-sub">{round.title}</p>}
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label={`Round ${number}`}>
+        <ul
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
+          aria-label={`Round ${number}`}
+        >
           {round.groups.map((g, i) => (
-            <li key={i} className="min-w-0 rounded-lg border border-border bg-card p-3">
-              <p className="break-words font-semibold text-text">
-                {label(i)}
-                {g.name && (
-                  <span className="ml-1.5 text-xs font-normal text-sub">{placeLabel(i)}</span>
-                )}
-              </p>
-              <ul className="mt-1.5 space-y-1" aria-label={label(i)}>
-                {g.people.map((p) => {
-                  const trait = traitOf(roster, p, round.balance);
-                  return (
-                    <li key={p} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                      <span className="min-w-0 break-words text-text">{p}</span>
-                      {trait && <span className="break-words text-xs text-sub">{trait}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
+            <li
+              key={i}
+              className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 print:break-inside-avoid"
+            >
+              <div className="min-w-0 flex-1 basis-24">
+                <p className="break-words font-semibold text-text">
+                  {label(i)}
+                  {g.name && (
+                    <span className="ml-1.5 text-xs font-normal text-sub">{placeLabel(i)}</span>
+                  )}
+                </p>
+                <ul className="mt-1.5 space-y-1" aria-label={label(i)}>
+                  {g.people.map((p) => {
+                    const trait = traitOf(roster, p, round.balance);
+                    return (
+                      <li key={p} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span className="min-w-0 break-words text-text">{p}</span>
+                        {trait && <span className="break-words text-xs text-sub">{trait}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <GroupTable people={g.people} number={i + 1} />
             </li>
           ))}
         </ul>
         {round.sitOut.length > 0 && (
-          <p className="text-sm text-text">Sitting out: {round.sitOut.join(", ")}</p>
+          <div className="flex items-center gap-3">
+            <SitOutBench people={round.sitOut} />
+            <p className="min-w-0 break-words text-sm text-text">
+              Sitting out: {round.sitOut.join(", ")}
+            </p>
+          </div>
         )}
 
         {round.issues.length > 0 && (
@@ -130,34 +145,42 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
             <ArrowRightLeft className="h-4 w-4 text-sub" aria-hidden="true" />
             <p className="text-sm font-medium text-text">Move someone</p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <Field label="Who" error={moveError && !who ? moveError : undefined}>
-              {(props) => (
-                <NativeSelect {...props} value={who} onChange={(e) => setWho(e.target.value)}>
-                  <option value="">Pick someone</option>
-                  {everyone.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-            </Field>
-            <Field label="To" error={moveError && who ? moveError : undefined}>
-              {(props) => (
-                <NativeSelect {...props} value={to} onChange={(e) => setTo(e.target.value)}>
-                  <option value="">Pick a {word.toLowerCase()}</option>
-                  {round.groups.map((_, i) => (
-                    <option key={i} value={String(i)}>
-                      {label(i)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-            </Field>
-            <Button type="button" variant="outline" onClick={move} aria-describedby={`${id}-move`}>
-              Move
-            </Button>
+          <div className="@container">
+            <div className="grid gap-3 @[18rem]:grid-cols-2 @md:grid-cols-[1fr_1fr_auto] @md:items-end">
+              <Field label="Who" error={moveError && !who ? moveError : undefined}>
+                {(props) => (
+                  <NativeSelect {...props} value={who} onChange={(e) => setWho(e.target.value)}>
+                    <option value="">Pick someone</option>
+                    {everyone.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+              <Field label="To" error={moveError && who ? moveError : undefined}>
+                {(props) => (
+                  <NativeSelect {...props} value={to} onChange={(e) => setTo(e.target.value)}>
+                    <option value="">Pick a {word.toLowerCase()}</option>
+                    {round.groups.map((_, i) => (
+                      <option key={i} value={String(i)}>
+                        {label(i)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+              <Button
+                type="button"
+                variant="outline"
+                className="@[18rem]:col-span-2 @md:col-span-1"
+                onClick={move}
+                aria-describedby={`${id}-move`}
+              >
+                Move
+              </Button>
+            </div>
           </div>
           <p id={`${id}-move`} className="text-xs text-sub">
             For someone who must leave early or join late. The next round still avoids who sat

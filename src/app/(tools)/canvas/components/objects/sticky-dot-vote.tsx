@@ -5,13 +5,15 @@ import { CANVAS_BOARD_ATTR } from "@/lib/whiteboard/keyboard";
 import { noteText } from "@/lib/whiteboard/search";
 import type { Rect } from "@/lib/geometry/bbox";
 import { WORLD_FOOT_PAIR_FIRST_CLASS, WORLD_FOOT_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
+import { COUNT_FONT, StickDots } from "./drawn-parts";
 
 /**
  * A sticky's dot vote (Canvas round 2, PR 15), at its bottom-right corner:
- * while this person places dots, a button with their dots on it ("●2")
- * that adds one (Shift-click takes one off) and, once there is one, a "−"
- * that takes one off; else the count it shows (this person's own before
- * the reveal, everyone's after it, the stamped count once the vote ends).
+ * while this person places dots, a button with their dots on it (stick-on
+ * dots and "2") that adds one (Shift-click takes one off) and, once there
+ * is one, a "−" that takes one off; else the count it shows (this person's
+ * own before the reveal, everyone's after it, the stamped count once the
+ * vote ends). They stand on a slip of the note's own paper, in its ink.
  *
  * Kept off a Sent badge's half over the note's foot (9 px: canvas-world-
  * layer's SentBadge), and its presses are its own, never the note's. On a
@@ -46,7 +48,8 @@ export const DOT_VOTE_INSET = { right: 4, bottom: 12 } as const;
 /** A button's height, px (world). */
 const DOT_H = 22;
 
-const PILL: React.CSSProperties = {
+/** On the note's own colours (sticky-object sets both), so it reads on any of them. */
+const TAG: React.CSSProperties = {
   position: "relative",
   display: "inline-flex",
   alignItems: "center",
@@ -54,22 +57,30 @@ const PILL: React.CSSProperties = {
   gap: 2,
   height: DOT_H,
   minWidth: DOT_H,
-  padding: "0 6px",
-  borderRadius: 999,
-  border: "none",
+  boxSizing: "border-box",
+  padding: "0 4px 0 3px",
+  border: "1.25px solid var(--note-ink, currentColor)",
+  borderRadius: "7px 5px 8px 6px / 6px 8px 5px 7px",
   fontSize: 12,
   fontWeight: 700,
-  lineHeight: `${DOT_H}px`,
-  fontFamily: "ui-monospace, SFMono-Regular, monospace",
-  background: "rgba(0,0,0,0.62)",
-  color: "#f8fafc",
+  lineHeight: 1,
+  fontFamily: COUNT_FONT,
+  background: "color-mix(in srgb, white 45%, var(--note, var(--card)))",
+  color: "inherit",
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
 
-const BADGE: React.CSSProperties = { ...PILL, cursor: "inherit", pointerEvents: "none" };
-/** "−": over the add button, whose hit area grows left under it (lib/touch-hit). */
-const TAKE: React.CSSProperties = { ...PILL, zIndex: 1 };
+const BADGE: React.CSSProperties = { ...TAG, cursor: "inherit", pointerEvents: "none" };
+/** "−", in a pen ring: over the add button, whose hit area grows left under it (lib/touch-hit). */
+const TAKE: React.CSSProperties = {
+  ...TAG,
+  padding: 0,
+  borderRadius: "52% 48% 50% 50% / 49% 52% 48% 51%",
+  zIndex: 1,
+};
+/** Ten or more of one person's take two figures, so fewer dots keep the pair in stickyDotBox. */
+const buttonDots = (mine: number) => (mine > 9 ? 3 : 5);
 
 const ROW: React.CSSProperties = {
   position: "absolute",
@@ -204,9 +215,9 @@ function DotRow({
         aria-label={addName}
         title="Add a dot (Shift-click takes one off)"
         onClick={(e) => cast(id, e.shiftKey ? -1 : 1)}
-        style={PILL}
+        style={TAG}
       >
-        <span aria-hidden="true">●</span>
+        <StickDots n={mine} most={buttonDots(mine)} />
         {mine}
       </button>
     </div>
@@ -233,7 +244,7 @@ export function StickyDotVote({
   return (
     <div data-dot-count={id} style={ROW}>
       <span role="img" aria-label={count === 1 ? "1 vote" : `${count} votes`} style={BADGE}>
-        <span aria-hidden="true">●</span>
+        <StickDots n={count} />
         {count}
       </span>
     </div>

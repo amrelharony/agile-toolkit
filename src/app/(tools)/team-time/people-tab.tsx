@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Clock, Pencil, Trash2, UserPlus } from "lucide-react";
+import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { DayClock } from "@/components/ink/day-clock";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import type { TeamTimePerson } from "@/lib/stores/workspace-types";
@@ -10,7 +12,7 @@ import { daysLabel, hoursText, localTimeText, placeLabel } from "@/lib/team-time
 import { editedPerson, newPerson, personRows, type PersonRow } from "@/lib/team-time/model";
 import { burden } from "@/lib/team-time/slots";
 import type { PersonValues } from "@/lib/team-time/validate";
-import { currentZoneName, offsetLabel, offsetMinutes } from "@/lib/team-time/zones";
+import { currentZoneName, localClock, offsetLabel, offsetMinutes } from "@/lib/team-time/zones";
 import { undoable } from "@/lib/utils/undoable";
 import type { TeamTimeCtx } from "./context";
 import { PersonForm, blankDraft, draftOf } from "./person-form";
@@ -141,32 +143,45 @@ export function PeopleTab({ ctx }: { ctx: TeamTimeCtx }) {
                   formFor(row)
                 ) : (
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="break-words font-medium text-text">
-                        {shown}
-                        {!row.member && <span className="ml-2 text-xs text-sub">guest</span>}
-                      </p>
+                    <div className="flex min-w-0 items-start gap-3">
                       {p ? (
-                        <>
-                          <p className="text-sm text-sub">
-                            {placeLabel(p)} · {currentZoneName(p.timeZone)} (
-                            {offsetLabel(offsetMinutes(p.timeZone, nowMs))})
-                          </p>
-                          <p className="text-sm text-text">
-                            {hoursText(p)} their time · {daysLabel(p.workingDays)}
-                            {p.officeDays?.length
-                              ? ` · in the office ${daysLabel(p.officeDays)}`
-                              : ""}
-                          </p>
-                          <p className="flex items-center gap-1 text-xs text-sub">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            Now {localTimeText(p.timeZone, nowMs)},{" "}
-                            {inHours ? "in hours" : "outside hours"}
-                          </p>
-                        </>
+                        <DayClock
+                          minute={localClock(p.timeZone, nowMs).minute}
+                          off={!inHours}
+                          className="h-14 w-14"
+                        />
                       ) : (
-                        <p className="text-sm text-sub">No time zone yet.</p>
+                        <NoClock />
                       )}
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="break-words font-medium text-text">
+                          <span className="mr-1.5 inline-flex align-middle">
+                            <PersonBadge name={shown} className="h-7 w-7" />
+                          </span>
+                          {shown}
+                          {!row.member && <span className="ml-2 text-xs text-sub">guest</span>}
+                        </p>
+                        {p ? (
+                          <>
+                            <p className="text-sm text-sub">
+                              {placeLabel(p)} · {currentZoneName(p.timeZone)} (
+                              {offsetLabel(offsetMinutes(p.timeZone, nowMs))})
+                            </p>
+                            <p className="text-sm text-text">
+                              {hoursText(p)} their time · {daysLabel(p.workingDays)}
+                              {p.officeDays?.length
+                                ? ` · in the office ${daysLabel(p.officeDays)}`
+                                : ""}
+                            </p>
+                            <p className="text-xs text-sub">
+                              Now {localTimeText(p.timeZone, nowMs)},{" "}
+                              {inHours ? "in hours" : "outside hours"}
+                            </p>
+                          </>
+                        ) : (
+                          <p className="text-sm text-sub">No time zone yet.</p>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {p ? (
@@ -212,5 +227,27 @@ export function PeopleTab({ ctx }: { ctx: TeamTimeCtx }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** Where the clock of somebody without a time zone will hang. */
+function NoClock() {
+  return (
+    <svg
+      viewBox="0 0 41 40"
+      className="pointer-events-none h-14 w-14 shrink-0"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle
+        cx={18}
+        cy={23}
+        r={14.4}
+        fill="none"
+        className="ink-rule ink-tone-sub"
+        strokeWidth={1.4}
+        strokeDasharray="2.6 3.4"
+      />
+    </svg>
   );
 }

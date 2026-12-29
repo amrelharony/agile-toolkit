@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Eye, Loader2 } from "lucide-react";
+import { Eye } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { AmrStill } from "@/components/shared/amr-still";
+import { GUEST_ROLE_ART } from "@/lib/ink/drawings/options/canvas-people";
 import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
 import { CANVAS_BOARD_ATTR, claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
+import { BAR_CORNERS, BOARD_PAPER, PILL_CORNERS } from "./bar-parts";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**
@@ -47,12 +51,12 @@ export function GuestSyncState({ synced }: { synced: boolean }) {
       className={`pointer-events-none absolute inset-0 flex items-center justify-center p-4 ${BOARD_Z.syncState}`}
     >
       <div
-        className={`flex items-center gap-2 border border-border bg-card/95 px-4 py-2 text-sm text-sub shadow-lg backdrop-blur-sm ${waiting ? "rounded-2xl" : "rounded-full"}`}
+        className={`flex items-center gap-2 px-4 py-2 text-sm text-text ${BOARD_PAPER} ${PILL_CORNERS}`}
       >
         {waiting ? (
           <AmrStill picture={AMR_WAITING_FOR_HOST} size="sm" decorative />
         ) : (
-          <Loader2 className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+          <InkSpinner />
         )}
         {waiting ? "Waiting for the host…" : "Syncing board…"}
       </div>
@@ -164,6 +168,9 @@ export function GuestRoleCard(props: {
   if (!open) return null;
   const { title, body } = ROLE_CARD[role];
   const close = () => closeRef.current();
+  const picture = (
+    <InkArt drawing={GUEST_ROLE_ART[role]} still rich className="h-16 w-16 shrink-0" />
+  );
   const buttons = (
     <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
       {onFollow ? (
@@ -206,9 +213,12 @@ export function GuestRoleCard(props: {
         label="Your role on this board"
         closeLabel="Close, got it"
         data-testid="guest-role-card"
-        bodyClassName="px-3 pb-3"
+        bodyClassName="px-3 pb-3 pt-3"
       >
-        <p className="text-sm text-sub">{body}</p>
+        <div className="flex items-center gap-3">
+          {picture}
+          <p className="text-sm text-sub">{body}</p>
+        </div>
         {buttons}
       </CanvasSheet>
     );
@@ -222,17 +232,22 @@ export function GuestRoleCard(props: {
       aria-describedby={bodyId}
       data-testid="guest-role-card"
       data-canvas-export-ignore="true"
-      className="absolute bottom-[calc(4rem+var(--board-bottom-note,0px))] left-1/2 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 rounded-xl border border-border bg-card/95 p-4 shadow-lg backdrop-blur-sm pointer-coarse:bottom-[calc(8rem+var(--board-bottom-note,0px))]"
+      className={`absolute bottom-[calc(4rem+var(--board-bottom-note,0px))] left-1/2 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 p-4 pointer-coarse:bottom-[calc(8rem+var(--board-bottom-note,0px))] ${BOARD_PAPER} ${BAR_CORNERS}`}
       style={{ zIndex: BOARD_Z.roleCard }}
       // Tab goes from one of its buttons to the next, not round the board.
       {...{ [BOARD_PANEL_ATTR]: "" }}
     >
-      <h2 id={headingId} className="text-sm font-semibold text-text">
-        {title}
-      </h2>
-      <p id={bodyId} className="mt-1 text-sm text-sub">
-        {body}
-      </p>
+      <div className="flex items-center gap-3">
+        {picture}
+        <div className="min-w-0">
+          <h2 id={headingId} className="text-sm font-semibold text-text">
+            {title}
+          </h2>
+          <p id={bodyId} className="mt-1 text-sm text-sub">
+            {body}
+          </p>
+        </div>
+      </div>
       {buttons}
     </section>
   );

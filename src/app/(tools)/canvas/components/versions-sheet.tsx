@@ -8,8 +8,9 @@
  * open it as a board of its own.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, CopyPlus, History, RotateCcw } from "lucide-react";
+import { PIGMENT_VAR, type InkTone } from "@/lib/ink/types";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   keepVersion,
@@ -53,6 +54,13 @@ export function reasonLine(v: Pick<BoardVersion, "why" | "gone">): string {
   return "While you worked";
 }
 
+/** A version's knot: kept as work went on, or because something was about to go. */
+const WHY_TONE: Partial<Record<BoardVersion["why"], InkTone>> = {
+  opened: "info",
+  deleted: "danger",
+  restored: "warning",
+};
+
 /** "Since then: 3 added, 1 deleted.", or that nothing has changed. */
 export function sinceLine(diff: { added: number; changed: number; deleted: number }): string {
   const parts = [
@@ -79,6 +87,7 @@ function VersionPicture({ version }: { version: BoardVersion }) {
       photo: "#8b98a5",
       plain: "#8b98a5",
     };
+    const line = style.getPropertyValue("--text").trim() || named.plain;
     const { boxes, colors } = version;
     ctx.clearRect(0, 0, el.width, el.height);
     if (boxes.length === 0) return;
@@ -100,10 +109,11 @@ function VersionPicture({ version }: { version: BoardVersion }) {
         Math.max(2, bh * scale),
       ] as const;
       ctx.fillRect(...box);
-      if (fill === "frame") {
-        ctx.strokeStyle = named.plain;
-        ctx.strokeRect(...box);
-      }
+      // The pen line round everything on the board, thinner here as all is smaller.
+      ctx.globalAlpha = 0.6;
+      ctx.strokeStyle = line;
+      ctx.strokeRect(...box);
+      ctx.globalAlpha = 1;
     }
   }, [version]);
   return (
@@ -309,9 +319,14 @@ export default function VersionsSheet({
           {days.map(({ day, list }) => (
             <section key={day} aria-label={day}>
               <h3 className="px-2 pb-1 pt-3 text-xs font-medium text-sub">{day}</h3>
-              <ol>
+              <ol className="ink-thread">
                 {list.map((v) => (
-                  <li key={v.id}>
+                  // The knot is level with the time it was kept at.
+                  <li
+                    key={v.id}
+                    className="pl-6 [--knot:0.95rem]"
+                    style={{ "--note": PIGMENT_VAR[WHY_TONE[v.why] ?? "accent"] } as CSSProperties}
+                  >
                     <button
                       ref={(el) => {
                         if (el) rows.current.set(v.id, el);

@@ -16,7 +16,8 @@
  */
 
 import { useState } from "react";
-import { Send, Loader2 } from "lucide-react";
+import { Send } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Kudos } from "@/lib/stores/workspace-types";
@@ -117,7 +118,7 @@ export function KudosThreadReply({ parent, fromName, fromProfileId, onSend, onSe
         className="bg-accent text-bg hover:bg-accent/80 gap-1.5 self-stretch sm:self-start"
       >
         {submitting ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <InkSpinner className="h-3.5 w-3.5" />
         ) : (
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
         )}

@@ -15,8 +15,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, nameTooltipStyle, valueAxis } from "@/components/charts/chart-theme";
+import { BarValues, barMark, columnMark, dotMark } from "@/components/charts/marks";
+import { useNameAxis } from "@/components/charts/name-axis";
+import { ruledColumns, ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { ControlLimits } from "@/lib/analytics/control-chart";
 
 /** ChartCard's ResponsiveContainer injects these. */
@@ -29,7 +33,7 @@ interface SizeProps {
 const cutWord = (word: string) => (word.length < 18 ? word : `${word.slice(0, 16)}…`);
 
 /**
- * A test's name on the axis: 24 characters over two lines. A word one line
+ * A test's name on a phone's axis: 24 characters over two lines. A word one line
  * can't hold goes on to the second after a ".", "/" or "_" ("LoginService."
  * "signsTheU…"), or the chart's edge cuts off its start.
  */
@@ -41,9 +45,6 @@ export const shortName = (name: string) => {
   return s.length > 24 ? `${s.slice(0, 23).replace(/…$/, "")}…` : s;
 };
 
-/** A tooltip no wider than a phone's chart, whatever the name in it. */
-const WRAPPED = { maxWidth: 190, whiteSpace: "normal", overflowWrap: "anywhere" } as const;
-
 /** The worst offenders as horizontal bars, so long test names fit a phone. */
 export function FlakiestTestsChart({
   data,
@@ -53,45 +54,35 @@ export function FlakiestTestsChart({
   data: Array<{ name: string; failureRatePct: number; flagged: boolean }>;
 }) {
   const chartMotion = useChartMotion();
+  const wide = useMediaQuery("(min-width: 640px)");
+  const rows = data.map((d) => ({ ...d, label: wide ? d.name : shortName(d.name) }));
+  const nameAxis = useNameAxis(rows.map((d) => d.label));
   return (
     <BarChart
       accessibilityLayer={false}
       width={width}
       height={height}
-      data={data.map((d) => ({ ...d, label: shortName(d.name) }))}
+      data={rows}
       layout="vertical"
-      margin={{ top: 4, right: 16, left: 0, bottom: 0 }}
+      margin={{ top: 4, right: 44, left: 8, bottom: 0 }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} horizontal={false} />
-      <XAxis
-        type="number"
-        unit="%"
-        domain={[0, 100]}
-        tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-        axisLine={false}
-        tickLine={false}
-      />
-      <YAxis
-        type="category"
-        dataKey="label"
-        width={120}
-        tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-        axisLine={false}
-        tickLine={false}
-      />
+      <CartesianGrid {...ruledColumns} />
+      <XAxis {...valueAxis} type="number" unit="%" domain={[0, 100]} />
+      <YAxis dataKey="label" {...nameAxis} />
       {/* The name in full: two on the axis can be cut to the same letters. */}
       <Tooltip
-        contentStyle={{ ...chartTheme.tooltipStyle, ...WRAPPED }}
+        contentStyle={nameTooltipStyle}
         labelFormatter={(label, items) => items[0]?.payload?.name ?? label}
         formatter={(v) => `${v}%`}
       />
-      <Bar {...chartMotion} dataKey="failureRatePct" name="Failure rate" radius={[0, 4, 4, 0]}>
+      <Bar {...chartMotion} {...barMark} dataKey="failureRatePct" name="Failure rate">
         {data.map((d, i) => (
           <Cell
             key={`cell-${i}`}
             fill={d.flagged ? chartTheme.colors.red : chartTheme.colors.cyan}
           />
         ))}
+        <BarValues lying format={(v) => `${v}%`} />
       </Bar>
     </BarChart>
   );
@@ -110,29 +101,21 @@ export function WeeklyNewChart({
       width={width}
       height={height}
       data={data}
-      margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+      margin={{ top: 22, right: 12, left: -12, bottom: 0 }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-      <XAxis
-        dataKey="week"
-        tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-        axisLine={false}
-        tickLine={false}
-      />
-      <YAxis
-        allowDecimals={false}
-        tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-        axisLine={false}
-        tickLine={false}
-      />
+      <CartesianGrid {...ruledRows} />
+      <XAxis {...baseAxis} dataKey="week" />
+      <YAxis {...valueAxis} allowDecimals={false} />
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Bar
         {...chartMotion}
+        {...columnMark}
         dataKey="count"
         name="New flaky tests"
         fill={chartTheme.colors.cyan}
-        radius={[4, 4, 0, 0]}
-      />
+      >
+        <BarValues />
+      </Bar>
     </BarChart>
   );
 }
@@ -154,26 +137,16 @@ export function WeeklyControlChart({
         data={data}
         margin={{ top: 8, right: 32, left: -12, bottom: 0 }}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-        <XAxis
-          dataKey="week"
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          allowDecimals={false}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="week" />
+        <YAxis {...valueAxis} allowDecimals={false} />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <ReferenceLine
           y={control.centerLine}
           stroke={chartTheme.colors.cyan}
           strokeDasharray="2 4"
           strokeOpacity={0.55}
-          label={{ value: "X̄", fill: chartTheme.colors.cyan, fontSize: 11, position: "right" }}
+          label={{ value: "X̄", fill: chartTheme.colors.cyan, fontSize: 12, position: "right" }}
           ifOverflow="extendDomain"
         />
         <ReferenceLine
@@ -181,7 +154,7 @@ export function WeeklyControlChart({
           stroke={chartTheme.colors.red}
           strokeDasharray="2 4"
           strokeOpacity={0.55}
-          label={{ value: "UCL", fill: chartTheme.colors.red, fontSize: 11, position: "right" }}
+          label={{ value: "UCL", fill: chartTheme.colors.red, fontSize: 12, position: "right" }}
           ifOverflow="extendDomain"
         />
         <ReferenceLine
@@ -189,7 +162,7 @@ export function WeeklyControlChart({
           stroke={chartTheme.colors.green}
           strokeDasharray="2 4"
           strokeOpacity={0.55}
-          label={{ value: "LCL", fill: chartTheme.colors.green, fontSize: 11, position: "right" }}
+          label={{ value: "LCL", fill: chartTheme.colors.green, fontSize: 12, position: "right" }}
           ifOverflow="extendDomain"
         />
         <Line
@@ -199,7 +172,7 @@ export function WeeklyControlChart({
           name="New flaky tests"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ fill: chartTheme.colors.cyan, r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
         />
       </LineChart>
     </ResponsiveContainer>

@@ -3,6 +3,7 @@ import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { csvCell } from "./csv";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 import { openForPicture } from "./open-for-picture";
+import { paintDrawings } from "./paint-drawings";
 
 /**
  * Strip path separators, control characters, and leading dots so a download
@@ -94,52 +95,6 @@ function exportBackground(): string {
   return THEME_COLORS.light;
 }
 
-/** What a class can paint a part of an SVG with. */
-const SVG_PAINT = [
-  "color",
-  "display",
-  "fill",
-  "fill-opacity",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "opacity",
-  "stroke",
-  "stroke-dasharray",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-opacity",
-  "stroke-width",
-  "visibility",
-];
-
-/**
- * Writes the paint of every SVG part that has a class onto the part itself,
- * and returns the way back. html-to-image copies the parts of an SVG as they
- * stand, without their stylesheet, so a box or a line coloured by a class
- * (the dependency map, the hand-inked drawings) came out solid black.
- */
-function paintSvgParts(root: HTMLElement): () => void {
-  const parts = Array.from(root.querySelectorAll<SVGElement>("svg [class]")).map((part) => {
-    const computed = getComputedStyle(part);
-    return {
-      part,
-      before: part.getAttribute("style"),
-      paint: SVG_PAINT.map((name) => [name, computed.getPropertyValue(name)] as const),
-    };
-  });
-  // Every part read before any is written: a read after a write lays the page out again.
-  for (const { part, paint } of parts) {
-    for (const [name, value] of paint) if (value) part.style.setProperty(name, value);
-  }
-  return () => {
-    for (const { part, before } of parts) {
-      if (before === null) part.removeAttribute("style");
-      else part.setAttribute("style", before);
-    }
-  };
-}
-
 /**
  * Gives every empty field its placeholder's colour as its text fill, and
  * returns the way back. html-to-image writes a field's text fill onto the
@@ -200,10 +155,14 @@ export async function exportToPNG(
       try {
         // A part that watches its own size draws itself again in the next frames.
         if (undo[0]) await new Promise((resolve) => setTimeout(resolve, 120));
-        undo.push(paintSvgParts(element), paintPlaceholders(element));
+        undo.push(paintDrawings(element), paintPlaceholders(element));
         return await toPng(element, {
           backgroundColor: exportBackground(),
           pixelRatio,
+          // A chart reaches 8 px past its card's words on both sides (-mx-2). The
+          // copy kept that margin, slid out of its frame by as much, and the name up
+          // the chart's side was cut in two.
+          style: { margin: "0" },
           // A picture that can't be fetched (a kudos card's panel offline, say)
           // is left blank instead of failing the whole export, and so is one
           // that came back as an error page (any status but 404), which fails

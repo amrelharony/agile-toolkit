@@ -13,11 +13,13 @@
  * boards).
  */
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import { X, Tag } from "lucide-react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCanvasStore } from "../use-canvas-store";
+import { scrollFadeMask, scrollFadeStyle, useScrollEdges } from "../hooks/use-scroll-edges";
 import { BOARD_Z } from "../lib/layers";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
 
 interface Props {
   objects: readonly WhiteboardObject[];
@@ -54,6 +56,21 @@ export function useBoardTags(objects: readonly WhiteboardObject[]) {
   return { tags, tagFilter, toggleTagFilter, setTagFilter };
 }
 
+/** The chips, scrolling inside the bar's edge and fading at an end that hides more. */
+function ChipStrip({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mask = scrollFadeMask("x", useScrollEdges(ref, "x"));
+  return (
+    <div
+      ref={ref}
+      className="flex min-w-0 items-center gap-1 overflow-x-auto px-2 py-1 [mask-image:var(--scroll-fade)] [-webkit-mask-image:var(--scroll-fade)]"
+      style={scrollFadeStyle(mask)}
+    >
+      {children}
+    </div>
+  );
+}
+
 function TagFilterRowImpl({ objects }: Props) {
   const { tags, tagFilter, toggleTagFilter, setTagFilter } = useBoardTags(objects);
 
@@ -62,53 +79,46 @@ function TagFilterRowImpl({ objects }: Props) {
   return (
     <div
       data-canvas-export-ignore="true"
-      // maskImage fades out the right edge of the chip strip when it
-      // overflows horizontally, so users get a visual hint that more
-      // chips are scrollable. Both `maskImage` and the vendor-prefixed
-      // `WebkitMaskImage` are set for Safari < 15.4.
-      style={{
-        maskImage: "linear-gradient(to right, black 0%, black calc(100% - 24px), transparent 100%)",
-        WebkitMaskImage:
-          "linear-gradient(to right, black 0%, black calc(100% - 24px), transparent 100%)",
-      }}
       // Centred below the top bars, which end at 58 px with a mouse and at
       // 66 px on touch (bar-parts' BAR). A compact board (every board under `sm`) filters from its
       // Board menu (Filter by tag) instead.
-      className={`absolute top-[4.125rem] pointer-coarse:top-[4.625rem] left-1/2 -translate-x-1/2 max-w-[80vw] flex items-center gap-1 bg-surface/95 border border-border rounded-lg px-2 py-1 shadow-md backdrop-blur-sm ${BOARD_Z.tagFilter} overflow-x-auto compact-board:!hidden`}
+      className={`absolute top-[4.125rem] pointer-coarse:top-[4.625rem] left-1/2 -translate-x-1/2 max-w-[80vw] flex ${BAR_CORNERS} ${BOARD_PAPER} ${BOARD_Z.tagFilter} compact-board:!hidden`}
       aria-label="Filter objects by tag"
       // The selection's bars keep below it (use-stage-chrome-insets).
       data-board-chrome="top"
     >
-      <Tag className="w-3 h-3 text-sub flex-shrink-0" aria-hidden="true" />
-      {tags.map(([t, n]) => {
-        const active = tagFilter.includes(t);
-        return (
+      <ChipStrip>
+        <Tag className="w-3 h-3 text-sub flex-shrink-0" aria-hidden="true" />
+        {tags.map(([t, n]) => {
+          const active = tagFilter.includes(t);
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={active}
+              onClick={() => toggleTagFilter(t)}
+              className={`min-touch-coarse inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-mono transition-colors ${
+                active
+                  ? "bg-accent/20 text-accent border border-accent/50"
+                  : "bg-surface-deep text-sub border border-transparent hover:text-text hover:border-border"
+              }`}
+            >
+              {t}
+              <span className={`text-xs ${active ? "text-accent" : "text-sub"}`}>{n}</span>
+            </button>
+          );
+        })}
+        {tagFilter.length > 0 && (
           <button
-            key={t}
             type="button"
-            aria-pressed={active}
-            onClick={() => toggleTagFilter(t)}
-            className={`min-touch-coarse inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-mono transition-colors ${
-              active
-                ? "bg-accent/20 text-accent border border-accent/50"
-                : "bg-surface-deep text-sub border border-transparent hover:text-text hover:border-border"
-            }`}
+            aria-label="Clear tag filter"
+            onClick={() => setTagFilter([])}
+            className="min-touch-coarse -m-1 p-1 ml-1 shrink-0 text-sub hover:text-text"
           >
-            {t}
-            <span className={`text-xs ${active ? "text-accent" : "text-sub"}`}>{n}</span>
+            <X className="w-3 h-3" aria-hidden="true" />
           </button>
-        );
-      })}
-      {tagFilter.length > 0 && (
-        <button
-          type="button"
-          aria-label="Clear tag filter"
-          onClick={() => setTagFilter([])}
-          className="min-touch-coarse -m-1 p-1 ml-1 shrink-0 text-sub hover:text-text"
-        >
-          <X className="w-3 h-3" aria-hidden="true" />
-        </button>
-      )}
+        )}
+      </ChipStrip>
     </div>
   );
 }

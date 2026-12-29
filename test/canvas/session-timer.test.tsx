@@ -111,6 +111,7 @@ import {
   NO_ASIDE,
   PILL_ASIDE_MIN_W,
   SESSION_TIMER_ASIDE_VAR,
+  SESSION_TIMER_END_VAR,
   SESSION_TIMER_PILL_BESIDE_AMR,
   SESSION_TIMER_PILL_COMPACT,
   SESSION_TIMER_PILL_MAX,
@@ -1552,6 +1553,29 @@ describe("on a phone, 375 x 812", () => {
     expect(main).toHaveClass("pointer-coarse:min-h-11");
     fireEvent.click(main);
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells the board how far down it reaches, for the touch tips to stand under it, while it is up", () => {
+    asOwner();
+    act(() => void startBoardTimer(300_000, "Silent writing"));
+    measureAs(box(0, 0, 375, 600), box(8, 8, 359, 44));
+    function Phone() {
+      const ref = useRef<HTMLDivElement>(null);
+      return (
+        <div>
+          <div data-board-chrome="top" data-testid="top-chrome" />
+          <div ref={ref} data-testid="board">
+            <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={vi.fn()} />
+          </div>
+        </div>
+      );
+    }
+    render(<Phone />);
+    const end = () => screen.getByTestId("board").style.getPropertyValue(SESSION_TIMER_END_VAR);
+    expect(end()).toMatch(/^\d+px$/);
+    expect(parseInt(end(), 10)).toBeGreaterThan(parseInt(pill().style.top, 10));
+    act(() => void stopBoardTimer());
+    expect(end()).toBe("");
   });
 
   it("the sheet comes from the bottom: presets, an m:ss field and a label, all 44 px", () => {

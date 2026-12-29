@@ -16,7 +16,7 @@ import { part } from "@/components/shared/page-part";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { useDraftDay } from "@/hooks/use-today";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
-import type { CharterCheckIn, Sprint } from "@/lib/stores/workspace-types";
+import type { CharterCheckIn, CharterCheckInResult, Sprint } from "@/lib/stores/workspace-types";
 import {
   CHECK_IN_NOTE_MAX,
   TREND_MIN_ROUNDS,
@@ -33,6 +33,7 @@ import {
   type CheckInField,
   type CheckInValues,
 } from "./form";
+import { RoundStrip, type RoundResult } from "./marks";
 import { MARK_GROUP_PREFIX } from "./rule-card";
 import {
   adherenceChartText,
@@ -58,6 +59,7 @@ const AdherenceChart = dynamic(
 export function SaveRoundForm({
   marked,
   total,
+  marks,
   today,
   sprints,
   onSave,
@@ -66,6 +68,8 @@ export function SaveRoundForm({
   /** Rules marked Working, Partly or Not working in this round. */
   marked: number;
   total: number;
+  /** Every rule in the charter's order, with what this round says of it so far. */
+  marks: readonly RoundResult[];
   /** YYYY-MM-DD, local: the latest day a round can be dated. */
   today: string;
   /** Every sprint, newest first. */
@@ -109,9 +113,12 @@ export function SaveRoundForm({
         </Button>
       }
     >
-      <p className="text-sm text-text" aria-live="polite">
-        {marked} of {total} {total === 1 ? "rule" : "rules"} marked in this round.
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <RoundStrip results={marks} />
+        <p className="text-sm text-text" aria-live="polite">
+          {marked} of {total} {total === 1 ? "rule" : "rules"} marked in this round.
+        </p>
+      </div>
       {errors.rules && (
         <p className="text-xs text-danger" role="alert">
           {errors.rules}
@@ -218,6 +225,12 @@ function RoundDayInput({
   );
 }
 
+const ORDER: readonly CharterCheckInResult[] = ["working", "partly", "not_working"];
+
+/** What a round found, the good news first: the shape of a round is easier to compare than its order. */
+const resultsInOrder = (round: CharterCheckIn) =>
+  Object.values(round.results ?? {}).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+
 /** One saved round: its day and note edited in place, and Delete (with Undo). */
 function RoundRow({
   round,
@@ -235,11 +248,13 @@ function RoundRow({
   onDelete: (round: CharterCheckIn) => void;
 }) {
   const a = checkInAdherence(round);
+  const found = resultsInOrder(round);
   const sprint = sprintName(round.sprintId);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
       <RoundDayInput round={round} today={today} onDate={onDate} />
       <span className="min-w-0 flex-1 basis-40 text-sm text-text">
+        <RoundStrip results={found} className="mb-0.5" />
         {adherencePhrase(a)}
         <span className="text-sub">
           {" "}

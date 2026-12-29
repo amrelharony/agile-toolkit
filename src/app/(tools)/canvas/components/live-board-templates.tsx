@@ -3,16 +3,20 @@
 import { useId, useMemo } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import type { Rect } from "@/lib/geometry/bbox";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { SPRINT_BOARD, STORY_MAP } from "@/lib/ink/drawings/options/canvas-tools";
+import type { InkDrawing } from "@/lib/ink/types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { pickDefaultSprint, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { isClosedSprint } from "../../kanban/sprint-view";
 import { boardUndoable } from "../lib/board-undoable";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
@@ -26,6 +30,7 @@ import {
   sprintStories,
   storyMapDoc,
 } from "../lib/live-boards";
+import { PAPER_CARD } from "./bar-parts";
 
 type LiveKind = "sprint-board" | "story-map";
 
@@ -63,6 +68,19 @@ function sprintNote(sprint: Sprint, planned: number): string {
     return `No stories planned into ${sprint.name} yet. Their cards appear as you plan them in.`;
   }
   return `${plural(planned, "story", "stories")} in ${sprint.name}.`;
+}
+
+/** What a live board looks like, beside its name and what it does. */
+function CardHead({ entry, drawing }: { entry: (typeof ENTRIES)[number]; drawing: InkDrawing }) {
+  return (
+    <div className="flex items-start gap-3">
+      <InkArt drawing={drawing} still className="-ml-1 h-16 w-16 shrink-0" />
+      <div className="min-w-0 space-y-1">
+        <div className="font-semibold text-sm text-text">{entry.name}</div>
+        <p className="text-xs text-sub">{entry.description}</p>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -166,9 +184,8 @@ export function LiveBoardTemplates({
       {/* One column on a phone, as the gallery's templates are. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 compact-board:!grid-cols-1 gap-3">
         {sprintEntry && (
-          <div className="border border-border rounded-lg p-4 bg-surface-deep flex flex-col gap-2 min-w-0">
-            <div className="font-semibold text-sm text-text">{sprintEntry.name}</div>
-            <p className="text-xs text-sub">{sprintEntry.description}</p>
+          <div className={cn("p-4 flex flex-col gap-2 min-w-0", PAPER_CARD)}>
+            <CardHead entry={sprintEntry} drawing={SPRINT_BOARD} />
             {sprints.length === 0 ? (
               <p id={sprintNoteId} className="text-xs text-sub">
                 No sprints yet.{" "}
@@ -206,9 +223,8 @@ export function LiveBoardTemplates({
           </div>
         )}
         {mapEntry && (
-          <div className="border border-border rounded-lg p-4 bg-surface-deep flex flex-col gap-2 min-w-0">
-            <div className="font-semibold text-sm text-text">{mapEntry.name}</div>
-            <p className="text-xs text-sub">{mapEntry.description}</p>
+          <div className={cn("p-4 flex flex-col gap-2 min-w-0", PAPER_CARD)}>
+            <CardHead entry={mapEntry} drawing={STORY_MAP} />
             <p id={mapNoteId} className="text-xs text-sub">
               {mapCards === 0 ? (
                 <>

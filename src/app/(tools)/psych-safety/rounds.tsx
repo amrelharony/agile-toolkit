@@ -1,8 +1,10 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { IconButton } from "@/components/ui/icon-button";
 import { fmt } from "@/lib/charts/chart-text";
+import { TAKEN_ART } from "@/lib/ink/drawings/options/psych-safety";
 import type { PsychSafetyRound, Sprint } from "@/lib/stores/workspace-types";
 import { ROUND_NAME_MAX, roundDateProblem, roundResult } from "@/lib/psych-safety/instrument";
 import { DayField } from "../health-check/day-field";
@@ -28,7 +30,7 @@ export interface RoundListProps {
 
 /**
  * Every round, newest first: its name and day edited in place, how it was
- * taken, how many answered, its team score (from five responses), and
+ * taken (in words and a picture), how many answered, its team score (from five responses), and
  * Delete with Undo. The legacy round (the answer sheets kept before
  * rounds) is read-only. A day is kept when the field is left, not as it
  * is typed: the list is sorted by it, so a half-typed year would move the
@@ -52,26 +54,29 @@ export function RoundList({
         const editable = !readOnly && r.source !== "legacy";
         return (
           <li key={r.id} className="flex flex-col gap-2 p-3 md:flex-row md:items-end md:gap-4">
-            <div className="min-w-0 flex-1 space-y-1">
-              {editable ? (
-                <NameField
-                  name={r.name}
-                  label={`Name of the round ${r.name}`}
-                  maxLength={ROUND_NAME_MAX}
-                  onRename={(next) => onRename(r, next)}
-                  className="max-w-sm"
-                />
-              ) : (
-                <p className="text-sm font-medium text-text">{r.name}</p>
-              )}
-              <p className="text-xs text-sub">
-                {SOURCE[r.source]} · {r.responses} {r.responses === 1 ? "response" : "responses"}
-                {sprint ? ` · ${sprint.name}` : ""}
-                {" · "}
-                {result && result.teamScore !== null
-                  ? `team score ${fmt(result.teamScore)}/5`
-                  : "too few responses to show"}
-              </p>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <InkArt drawing={TAKEN_ART[r.source]} still className="ink-slot h-10 w-10 shrink-0" />
+              <div className="min-w-0 flex-1 space-y-1">
+                {editable ? (
+                  <NameField
+                    name={r.name}
+                    label={`Name of the round ${r.name}`}
+                    maxLength={ROUND_NAME_MAX}
+                    onRename={(next) => onRename(r, next)}
+                    className="max-w-sm"
+                  />
+                ) : (
+                  <p className="text-sm font-medium text-text">{r.name}</p>
+                )}
+                <p className="text-xs text-sub">
+                  {SOURCE[r.source]} · {r.responses} {r.responses === 1 ? "response" : "responses"}
+                  {sprint ? ` · ${sprint.name}` : ""}
+                  {" · "}
+                  {result && result.teamScore !== null
+                    ? `team score ${fmt(result.teamScore)}/5`
+                    : "too few responses to show"}
+                </p>
+              </div>
             </div>
             {editable ? (
               <DayField

@@ -32,6 +32,8 @@ import {
   VoteRoundPanel,
   type VoteRoundPanelProps,
 } from "@/components/collab/vote-room";
+import { choiceArt, scaleArt } from "@/components/collab/vote-room/answer-art";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/quick-vote";
 import type { RoundResult } from "@/lib/realtime/vote-room/kinds";
 import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
 import type { ChoiceRoundResult } from "@/lib/realtime/vote-room/choice";
@@ -62,6 +64,33 @@ export function usePageRoom(onRoomChange?: (open: boolean) => void): {
   // The page went: so did its room.
   useEffect(() => () => setQuickVoteRoom(null), []);
   return { roomMinN, onLiveChange };
+}
+
+/**
+ * The round's answers as cards. Each keeps its option's hint (ESVP's, the
+ * Roman vote's, value poker's meanings), and what its card pictures.
+ */
+export function cardsOf(round: QuickVoteRound | null): CardAnswer[] {
+  if (round?.kind === "scale") {
+    const { id, scale } = round.questionnaire;
+    const art = scaleArt(id, scale);
+    return scale.points.map((p, i) =>
+      art
+        ? { text: p.label, art: art[i] }
+        : { text: p.label, step: { at: i + 1, of: scale.points.length } }
+    );
+  }
+  if (round?.kind === "choice") {
+    const art = choiceArt(round.sheet);
+    const worth = readSheetId(round.sheet.id).presetId === "value-poker";
+    return round.sheet.options.map((o, i) => ({
+      text: o.text,
+      ...(o.hint ? { hint: o.hint } : {}),
+      ...(art ? { art: art[i] } : {}),
+      ...(worth ? { coins: Number(o.text) } : {}),
+    }));
+  }
+  return [];
 }
 
 export interface RunRoundProps {
@@ -191,15 +220,7 @@ export function RunRound({
       break;
   }
 
-  // Each card keeps its option's hint (ESVP's, the Roman vote's, value poker's meanings).
-  const cardAnswers: CardAnswer[] =
-    round?.kind === "scale"
-      ? round.questionnaire.scale.points.map((p) => ({ text: p.label }))
-      : round?.kind === "choice"
-        ? round.sheet.options.map((o) =>
-            o.hint ? { text: o.text, hint: o.hint } : { text: o.text }
-          )
-        : [];
+  const cardAnswers = cardsOf(round);
   const cardsOk = preset.cards && cardAnswers.length > 0 && !blockedReason;
 
   return (
@@ -288,6 +309,7 @@ export function RunRound({
           title={round.kind === "scale" ? round.questionnaire.title : round.sheet.title}
           answers={cardAnswers}
           feelings={preset.id === "feelings"}
+          formatArt={FORMAT_ART[preset.id]}
         />
       )}
     </div>

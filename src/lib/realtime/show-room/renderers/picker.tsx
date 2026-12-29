@@ -18,7 +18,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { PickerWheel, wheelLabel } from "@/components/picker/picker-wheel";
+import { NameCard } from "@/components/picker/name-card";
+import { PickerWheel, sliceTone, wheelLabel } from "@/components/picker/picker-wheel";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { SPIN_MS, landingRotation, wheelSlices } from "@/lib/picker/wheel";
 import { cn } from "@/lib/utils";
@@ -82,16 +83,21 @@ export function WheelFrameView({ payload, frame, surface }: ShowRendererProps<Wh
         label={wheelLabel(payload.names.length)}
         className={surface === "phone" ? "max-w-xs" : "max-w-48"}
       />
-      <p
-        role={surface === "phone" ? "status" : undefined}
-        className={cn(
-          "break-words",
-          landed ? "font-bold text-text" : "text-sub",
-          surface === "phone" ? "text-2xl sm:text-3xl" : "text-base"
-        )}
+      <NameCard
+        tone={landed ? sliceTone(payload.winner, payload.names.length) : null}
+        className={surface === "phone" ? undefined : "min-h-11 max-w-48"}
       >
-        {landed ? name : "Spinning…"}
-      </p>
+        <p
+          role={surface === "phone" ? "status" : undefined}
+          className={cn(
+            "min-w-0 break-words",
+            landed ? "font-bold text-text" : "text-sub",
+            surface === "phone" ? "text-2xl sm:text-3xl" : "text-base"
+          )}
+        >
+          {landed ? name : "Spinning…"}
+        </p>
+      </NameCard>
     </div>
   );
 }

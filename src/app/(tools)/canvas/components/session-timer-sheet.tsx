@@ -1,7 +1,10 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { Bell, BellOff, Pause, Play, Square, Timer } from "lucide-react";
+import { Bell, BellOff, Pause, Play, Square } from "lucide-react";
+import { MiniDial, clockColor } from "@/components/ink/mini-dial";
+import { Stopwatch } from "@/components/ink/stopwatch";
+import { nib } from "@/lib/ink/draft";
 import { cn } from "@/lib/utils";
 import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
 import {
@@ -24,6 +27,7 @@ import {
 } from "../hooks/use-session-timer";
 import { CanvasSheet } from "./canvas-sheet";
 import { SESSION_TIMER_TAKE_NAME } from "./session-timer-pill";
+import { TimerMark } from "./tool-marks";
 
 /** The length the sheet offers first: 5 minutes. */
 const FIRST_LENGTH_SEC = 300;
@@ -33,6 +37,47 @@ const BUTTON =
   "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
 const FIELD =
   "min-h-11 w-full min-w-0 rounded-lg border border-border bg-surface-deep px-3 text-sm text-text placeholder:text-sub";
+
+/** A preset: its dial over its minutes. */
+export const PRESET_BUTTON = "w-[3.25rem] flex-col gap-0.5 px-1.5 py-1.5 font-mono";
+const LONGEST_PRESET = Math.max(...SESSION_TIMER_PRESETS_MIN);
+
+/** A preset's minutes as a slice of the longest one's dial. */
+export function PresetDial({ min }: { min: number }) {
+  return (
+    <MiniDial left={min / LONGEST_PRESET} color="var(--accent)" className="h-[1.875rem] w-7" />
+  );
+}
+
+const HAND = nib("M20 23.4L20 4.6", 3, 5);
+
+/** The timer that runs, as a watch beside its digits: the time left round its rim, and a hand on where it ends. */
+function RunningWatch({ left, up, paused }: { left: number; up: boolean; paused: boolean }) {
+  const share = up ? 0 : Math.max(0, Math.min(1, left));
+  return (
+    <Stopwatch left={share} color={clockColor(share, false)} className="mb-1 mt-3 w-20 shrink-0">
+      <svg
+        viewBox="0 0 40 40"
+        className="h-10 w-10 shrink-0 overflow-visible"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {paused ? (
+          <path
+            className="ink-rule ink-tone-ink"
+            d="M15.4 13V27.4M24.8 12.8V27.2"
+            strokeWidth={4}
+          />
+        ) : (
+          <>
+            <path className="ink-fill-ink" d={HAND} transform={`rotate(${share * 360} 20 20)`} />
+            <circle cx={20} cy={20} r={2.8} className="ink-fill-ink" />
+          </>
+        )}
+      </svg>
+    </Stopwatch>
+  );
+}
 
 /**
  * The board's session timer, for its facilitators (the owner and the
@@ -79,7 +124,7 @@ export function SessionTimerSheet({ boardId }: { boardId: string }) {
       size="half"
       title={
         <>
-          <Timer className="h-4 w-4 text-accent" aria-hidden="true" />
+          <TimerMark className="h-5 w-5" aria-hidden="true" />
           Session timer
         </>
       }
@@ -87,57 +132,62 @@ export function SessionTimerSheet({ boardId }: { boardId: string }) {
       description="A timer everyone on the board sees."
       closeLabel="Close session timer"
       data-testid="session-timer-sheet"
-      bodyClassName="space-y-4 px-3 pb-4"
+      bodyClassName="space-y-4 px-3 pb-4 pt-3"
     >
       {t && (
-        <section aria-label="This timer" className="space-y-2">
-          <p className={cn("flex min-w-0 items-baseline gap-2", up ? "text-danger" : "text-text")}>
-            <span className="shrink-0 font-mono text-2xl font-semibold tabular-nums">
-              {up ? "Time's up" : formatTimerLeft(leftMs)}
-            </span>
-            {t.timer.label && <span className="min-w-0 truncate text-sm">{t.timer.label}</span>}
-            {paused && <span className="shrink-0 text-xs text-sub">Paused</span>}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {!up &&
-              (paused ? (
-                <button type="button" className={BUTTON} onClick={resumeBoardTimer}>
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  Resume
-                </button>
-              ) : (
-                <button type="button" className={BUTTON} onClick={pauseBoardTimer}>
-                  <Pause className="h-4 w-4" aria-hidden="true" />
-                  Pause
-                </button>
-              ))}
-            <button
-              type="button"
-              className={cn(BUTTON, "font-mono")}
-              aria-label={SESSION_TIMER_TAKE_NAME}
-              disabled={up}
-              onClick={() => nudgeBoardTimer(-SESSION_TIMER_STEP_MS)}
+        <section aria-label="This timer" className="flex items-center gap-4">
+          <RunningWatch left={leftMs / Math.max(1, t.timer.durationMs)} up={up} paused={paused} />
+          <div className="min-w-0 flex-1 space-y-2">
+            <p
+              className={cn("flex min-w-0 items-baseline gap-2", up ? "text-danger" : "text-text")}
             >
-              −1m
-            </button>
-            <button
-              type="button"
-              className={cn(BUTTON, "font-mono")}
-              aria-label={SESSION_TIMER_ADD_NAME}
-              onClick={() => nudgeBoardTimer(SESSION_TIMER_STEP_MS)}
-            >
-              +1m
-            </button>
-            <button
-              type="button"
-              className={cn(BUTTON, "text-danger hover:bg-danger/10")}
-              onClick={() => {
-                if (stopBoardTimer()) close();
-              }}
-            >
-              <Square className="h-4 w-4" aria-hidden="true" />
-              Stop
-            </button>
+              <span className="shrink-0 font-mono text-2xl font-semibold tabular-nums">
+                {up ? "Time's up" : formatTimerLeft(leftMs)}
+              </span>
+              {t.timer.label && <span className="min-w-0 truncate text-sm">{t.timer.label}</span>}
+              {paused && <span className="shrink-0 text-xs text-sub">Paused</span>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!up &&
+                (paused ? (
+                  <button type="button" className={BUTTON} onClick={resumeBoardTimer}>
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    Resume
+                  </button>
+                ) : (
+                  <button type="button" className={BUTTON} onClick={pauseBoardTimer}>
+                    <Pause className="h-4 w-4" aria-hidden="true" />
+                    Pause
+                  </button>
+                ))}
+              <button
+                type="button"
+                className={cn(BUTTON, "font-mono")}
+                aria-label={SESSION_TIMER_TAKE_NAME}
+                disabled={up}
+                onClick={() => nudgeBoardTimer(-SESSION_TIMER_STEP_MS)}
+              >
+                −1m
+              </button>
+              <button
+                type="button"
+                className={cn(BUTTON, "font-mono")}
+                aria-label={SESSION_TIMER_ADD_NAME}
+                onClick={() => nudgeBoardTimer(SESSION_TIMER_STEP_MS)}
+              >
+                +1m
+              </button>
+              <button
+                type="button"
+                className={cn(BUTTON, "text-danger hover:bg-danger/10")}
+                onClick={() => {
+                  if (stopBoardTimer()) close();
+                }}
+              >
+                <Square className="h-4 w-4" aria-hidden="true" />
+                Stop
+              </button>
+            </div>
           </div>
         </section>
       )}
@@ -163,10 +213,11 @@ export function SessionTimerSheet({ boardId }: { boardId: string }) {
                 }}
                 className={cn(
                   BUTTON,
-                  "font-mono",
-                  on && "border-accent/50 bg-accent/20 text-accent hover:bg-accent/20"
+                  PRESET_BUTTON,
+                  on && "border-accent bg-accent/20 text-accent hover:bg-accent/20"
                 )}
               >
+                <PresetDial min={min} />
                 {min}m
               </button>
             );

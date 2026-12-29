@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   DragOverlay,
@@ -14,8 +22,10 @@ import {
 import { GripVertical } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useMounted } from "@/hooks/use-mounted";
+import type { InkTone } from "@/lib/ink/types";
 import { SonifiedDndContext } from "@/lib/sonification/sonified-dnd-context";
 import { cn } from "@/lib/utils";
+import { notePaper } from "./board-art";
 
 /**
  * Auto-scroll on touch screens. On a phone the lanes are a swipe row, each
@@ -144,7 +154,7 @@ export function BoardDnd({
   );
 }
 
-/** A column cards can be dropped on; tinted while a card is over it. */
+/** A column cards can be dropped on; a dashed place is marked out in it while a card is over it. */
 export function DropColumn({
   id,
   className,
@@ -161,7 +171,7 @@ export function DropColumn({
       className={cn(
         className,
         "rounded-md transition-colors",
-        isOver && "bg-accent/5 ring-1 ring-accent/40"
+        isOver && "bg-accent/10 outline-dashed outline-2 outline-offset-2 outline-accent"
       )}
     >
       {children}
@@ -178,11 +188,13 @@ export function DraggableCard({
   id,
   disabled = false,
   className,
+  style,
   children,
 }: {
   id: string;
   disabled?: boolean;
   className?: string;
+  style?: CSSProperties;
   children: (grip: ReactNode) => ReactNode;
 }) {
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
@@ -200,17 +212,32 @@ export function DraggableCard({
     </span>
   );
   return (
-    <div ref={setNodeRef} className={cn(className, isDragging && "opacity-40")}>
+    <div ref={setNodeRef} className={cn(className, isDragging && "opacity-40")} style={style}>
       {children(grip)}
     </div>
   );
 }
 
-/** The card under the pointer while dragging: its title, on the card surface. */
-export function DragPreview({ title }: { title: string }) {
+/** The card under the pointer while dragging: its title on its own paper, tilted in the hand. */
+export function DragPreview({
+  title,
+  art,
+  tone,
+}: {
+  title: string;
+  /** The picture the card carries on its board. */
+  art?: ReactNode;
+  tone?: InkTone;
+}) {
   return (
-    <div className="max-w-[16rem] cursor-grabbing rounded-md border border-accent/40 bg-card p-2 text-xs font-medium text-text shadow-lg">
-      {title}
+    <div className="max-w-[16rem] cursor-grabbing">
+      <div
+        className="ink-note flex rotate-2 items-center gap-2 p-2 text-xs font-medium text-text"
+        style={notePaper(tone)}
+      >
+        {art}
+        <span className="min-w-0 break-words">{title}</span>
+      </div>
     </div>
   );
 }

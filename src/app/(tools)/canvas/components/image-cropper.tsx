@@ -18,6 +18,7 @@ import type { ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { HANDLE_DOT_COARSE, HANDLE_HIT_COARSE } from "../lib/handle-subset";
 import { BOARD_Z } from "../lib/layers";
 import { safeImageSrc } from "../lib/object-render-utils";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
 import { BAR_EDGE_MARGIN, anchorScreenY, clampBarCenterX, useElementWidth } from "./property-panel";
 
 /** Said when the picture to crop didn't load. */
@@ -360,7 +361,11 @@ export function ImageCropper({
         aria-label="Crop"
         data-board-bar=""
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute flex w-max -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border bg-surface/95 px-1.5 py-0.5 shadow-lg backdrop-blur-sm"
+        className={cn(
+          "absolute flex w-max -translate-x-1/2 items-center gap-0.5 px-1.5 py-0.5",
+          BAR_CORNERS,
+          BOARD_PAPER
+        )}
         style={bar}
       >
         <CropButton

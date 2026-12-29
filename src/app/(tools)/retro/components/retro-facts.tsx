@@ -9,10 +9,15 @@
  */
 
 import { useId } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, ChevronDown, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { FactLine } from "../facts-text";
+import { FACT_ART } from "./retro-art";
+
+/** Its lines only, for a fact nobody has written down yet. */
+const NOTHING_BEHIND_IT = "opacity-55 [&_.ink-fill:not(.ink-fill-paper)]:hidden";
 
 const LINK =
   "inline-flex items-center gap-0.5 whitespace-nowrap rounded text-xs text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -53,9 +58,17 @@ export function RetroFactsPanel({
         {lines.map((line) => (
           <div
             key={line.key}
-            className="flex flex-col gap-0.5 px-4 py-2 sm:flex-row sm:items-baseline sm:gap-4"
+            className="relative flex min-h-[3.25rem] flex-col justify-center gap-0.5 py-2 pl-16 pr-4 print:pl-4 sm:flex-row sm:items-center sm:justify-start sm:gap-4"
           >
             <dt className="shrink-0 text-xs font-semibold uppercase tracking-wide text-sub sm:w-40">
+              <InkArt
+                drawing={FACT_ART[line.key]}
+                still
+                className={cn(
+                  "absolute left-4 top-1/2 h-9 w-9 -translate-y-1/2",
+                  line.missing && NOTHING_BEHIND_IT
+                )}
+              />
               {line.label}
             </dt>
             <dd

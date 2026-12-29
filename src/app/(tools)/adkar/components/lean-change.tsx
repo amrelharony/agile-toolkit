@@ -16,6 +16,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Lightbulb, ListChecks, Plus, Trash2, Waypoints } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { MapDot } from "@/components/ink/map-dot";
 import { DayInput } from "@/components/shared/day-input";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
@@ -60,6 +63,7 @@ import {
   type NewLeanItem,
 } from "@/lib/adkar/lean-change";
 import { cleanDay, dayText } from "@/lib/adkar/read";
+import { EXPERIMENT_ART } from "@/lib/ink/drawings/options/adkar";
 import { ADKAR_AI_SENDS } from "@/lib/site/org-disclosure";
 import { cutText } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
@@ -67,6 +71,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { Lens } from "./lens";
 import { NoteInput } from "./note-input";
+import { OptionsMap, optionDots } from "./options-map";
 
 type Suggestion = LeanOptionsOutput["items"][number];
 
@@ -319,6 +324,7 @@ export function LeanChange({ initiative: i, lens }: { initiative: AdkarInitiativ
   };
 
   const blocker = leanOptionsBlocker(i);
+  const dots = optionDots(lean.options);
 
   return (
     <div ref={rootRef} className="space-y-5">
@@ -410,40 +416,57 @@ export function LeanChange({ initiative: i, lens }: { initiative: AdkarInitiativ
             Which ways could the change go? Rate each one&apos;s value and cost from 1 to 5.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {lean.options.map((o, k) => (
-              <li key={o.id} className="space-y-2 rounded-md border border-border bg-card p-3">
-                <div className="flex items-start gap-2">
-                  <p className="min-w-0 flex-1 break-words text-sm font-medium text-text">
-                    {o.text}
-                  </p>
-                  <IconButton
-                    label={`Delete the option “${short(o.text)}”`}
-                    icon={<Trash2 className="h-3.5 w-3.5" />}
-                    className="text-sub hover:text-danger"
-                    data-lean-delete="option"
-                    onClick={() => remove("option", o, k)}
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {(["value", "cost"] as const).map((key) => (
-                    <ScalePicker
-                      key={key}
-                      label={key === "value" ? "Value" : "Cost"}
-                      groupLabel={`${key === "value" ? "Value" : "Cost"} of “${short(o.text)}”`}
-                      steps={SCALE}
-                      value={o[key] ?? null}
-                      size="sm"
-                      onValueChange={(v) =>
-                        lens.change((x) => withOptionScores(x, o.id, { [key]: v }))
-                      }
-                      onClear={() => lens.change((x) => withOptionScores(x, o.id, { [key]: null }))}
-                    />
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="@container">
+            <div className="grid gap-3 @3xl:grid-cols-[15rem_minmax(0,1fr)]">
+              <OptionsMap dots={dots} className="mx-auto" />
+              <ul className="space-y-2">
+                {lean.options.map((o, k) => (
+                  <li
+                    key={o.id}
+                    className="space-y-2 rounded-md border border-border bg-card p-3 @container"
+                  >
+                    <div className="flex items-start gap-2">
+                      {dots.some((d) => d.id === o.id) ? (
+                        <MapDot className="h-6 w-6 bg-accent">{k + 1}</MapDot>
+                      ) : (
+                        <InkCircle seed={k} tone="sub" decorative className="h-6 w-6 text-sub">
+                          {k + 1}
+                        </InkCircle>
+                      )}
+                      <p className="min-w-0 flex-1 break-words text-sm font-medium text-text">
+                        {o.text}
+                      </p>
+                      <IconButton
+                        label={`Delete the option “${short(o.text)}”`}
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                        className="text-sub hover:text-danger"
+                        data-lean-delete="option"
+                        onClick={() => remove("option", o, k)}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+                      {(["value", "cost"] as const).map((key) => (
+                        <ScalePicker
+                          key={key}
+                          label={key === "value" ? "Value" : "Cost"}
+                          groupLabel={`${key === "value" ? "Value" : "Cost"} of “${short(o.text)}”`}
+                          steps={SCALE}
+                          value={o[key] ?? null}
+                          size="sm"
+                          onValueChange={(v) =>
+                            lens.change((x) => withOptionScores(x, o.id, { [key]: v }))
+                          }
+                          onClear={() =>
+                            lens.change((x) => withOptionScores(x, o.id, { [key]: null }))
+                          }
+                        />
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         )}
         <AddLeanForm kind="option" lean={lean} onAdd={(f) => add("option", f)} />
       </Section>
@@ -467,6 +490,12 @@ export function LeanChange({ initiative: i, lens }: { initiative: AdkarInitiativ
               return (
                 <li key={e.id} className="space-y-2 rounded-md border border-border bg-card p-3">
                   <div className="flex items-start gap-2">
+                    <InkArt
+                      drawing={EXPERIMENT_ART[e.stage]}
+                      still
+                      rich
+                      className="-ml-1 h-11 w-11 shrink-0"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="break-words text-sm font-medium text-text">{e.text}</p>
                       {e.expect && (

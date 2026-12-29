@@ -11,6 +11,7 @@ import Link from "@/components/motion/transition-link";
 import { Users } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { changedRecently, type TeamStability } from "@/lib/flow/stability";
+import { TeamStrip } from "./team-strip";
 
 const names = (list: readonly string[]) => (list.length ? list.join(", ") : "—");
 
@@ -53,6 +54,7 @@ export function StabilitySection({
               &apos;s range.
             </p>
           )}
+          <TeamStrip rows={rows} />
           <div className="relative overflow-x-auto rounded-lg border border-border">
             <table className="w-full min-w-[36rem] text-sm">
               <caption className="sr-only">

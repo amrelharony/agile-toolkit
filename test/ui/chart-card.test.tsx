@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { BarChart3 } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ChartTable } from "@/lib/charts/chart-text";
@@ -156,7 +157,7 @@ describe("ChartCard", () => {
     expect(title).toHaveClass("lg:truncate", "break-words");
     // Capped at the room beside the icon, so a long title wraps next to it
     // rather than dropping below it.
-    expect(title).toHaveClass("max-lg:max-w-[calc(100%-1.5rem)]");
+    expect(title).toHaveClass("max-lg:max-w-[calc(100%-1.75rem)]");
     expect(title).not.toHaveClass("truncate");
     expect(title).not.toHaveClass("sm:truncate");
     // The badge never splits over lines (its border broke open on each), and
@@ -204,7 +205,8 @@ describe("ChartCard", () => {
         .replace(/ id="[^"]*"/g, "");
     expect(next.innerHTML).toContain("<figure");
     expect(normalize(next.innerHTML)).toBe(legacy.innerHTML);
-    expect(next.querySelector("[aria-hidden='true'][style]")).toBeNull();
+    // The plot stays readable: only the icon's dab of paint is hidden and styled.
+    expect(next.querySelector("[aria-hidden='true'][style]:not(.tone-mark)")).toBeNull();
   });
 });
 
@@ -367,18 +369,20 @@ function LegacyChartCard({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  // The header classes are today's (the 2026-11 phone fix: the title wraps
+  // The header is today's (the 2026-12 dab under the icon; since the 2026-11 phone fix the title wraps
   // and the badge stays one pill below lg); the structure is the old card's.
   return (
     <Card className={cn(className)}>
       <CardHeader className={cn(headerExtras && "pb-2")}>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <CardTitle className="text-sm flex items-center gap-2 min-w-0 flex-1 max-lg:flex-wrap max-lg:basis-auto">
-            {Icon && <Icon className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />}
+            {Icon && (
+              <HeadingIcon icon={Icon} seed={typeof title === "string" ? title : undefined} />
+            )}
             <span
               className={cn(
                 "min-w-0 break-words lg:truncate",
-                Icon && "max-lg:max-w-[calc(100%-1.5rem)]"
+                Icon && "max-lg:max-w-[calc(100%-1.75rem)]"
               )}
             >
               {title}

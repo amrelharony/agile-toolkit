@@ -112,6 +112,8 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 
 beforeAll(async () => {
   await loadSendToMenuItems();
+  // The ROTI's panel loads on its first use, which can take longer than a query waits.
+  await import("@/app/(tools)/training-planner/roti-round");
 });
 
 const AT = "2026-11-20T09:00:00.000Z";

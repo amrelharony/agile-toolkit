@@ -20,6 +20,7 @@ import { ScrollText, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { Tally } from "@/components/ink/tally";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
@@ -407,6 +408,10 @@ function SessionProceedings({
           {isPlaced(e, session) ? placeName(e, session) : "Not placed"} · {notes.length}{" "}
           {notes.length === 1 ? "note" : "notes"} · {actions.length}{" "}
           {actions.length === 1 ? "action" : "actions"}
+        </span>
+        <span className="ml-auto flex items-center gap-2" aria-hidden="true">
+          <Tally count={notes.length} shape="sheet" tone="accent2" itemClassName="h-4 w-4" />
+          <Tally count={actions.length} shape="slip" tone="success" itemClassName="h-4 w-4" />
         </span>
       </summary>
       <div ref={listRef} className="space-y-3 border-t border-border p-3">

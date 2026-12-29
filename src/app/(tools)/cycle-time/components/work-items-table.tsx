@@ -91,7 +91,7 @@ function DateCell({
         aria-label={`${what} of ${item.name || "item"}`}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className="h-8 w-40 input-toolkit"
+        className="h-8 w-40 input-toolkit print:w-32"
       />
       {error && (
         <p id={`${id}-error`} role="alert" className="mt-1 max-w-[12rem] text-xs text-danger">

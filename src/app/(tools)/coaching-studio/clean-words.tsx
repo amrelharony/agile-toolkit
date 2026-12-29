@@ -78,7 +78,7 @@ export function CleanWords({
         Note their words exactly as they say them. Pick one, and the questions below ask about it.
       </p>
       {words.length > 0 && (
-        <ul aria-label="Their words" className="flex flex-wrap gap-2">
+        <ul aria-label="Their words" className="flex flex-wrap gap-2.5">
           {words.map((w) => (
             <li key={w} className="flex min-w-0 items-center gap-1">
               <button
@@ -86,10 +86,10 @@ export function CleanWords({
                 aria-pressed={picked === w}
                 onClick={() => onPick(picked === w ? "" : w)}
                 className={cn(
-                  "min-h-9 min-w-0 break-words rounded-full border px-3 py-1 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11",
+                  "ink-note min-h-9 min-w-0 break-words px-3 py-1 text-left text-sm text-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11",
                   picked === w
-                    ? "border-accent bg-accent/10 font-medium text-text"
-                    : "border-border bg-card text-text hover:border-accent/40"
+                    ? "border-accent font-medium [--note:var(--pigment-warning)]"
+                    : "[--note:var(--card)] hover:[--note:color-mix(in_srgb,var(--pigment-warning)_40%,var(--card))]"
                 )}
               >
                 “{w}”

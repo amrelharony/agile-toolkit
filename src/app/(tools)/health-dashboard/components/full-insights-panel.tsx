@@ -18,7 +18,11 @@ export function FullInsightsPanel() {
           &mdash; cross-tool intelligence from your workspace
         </span>
       </div>
-      <InsightsEngine limit={6} compact />
+      <InsightsEngine
+        limit={6}
+        compact
+        empty={<p className="text-sm text-sub">No active signals to show for this workspace.</p>}
+      />
     </div>
   );
 }

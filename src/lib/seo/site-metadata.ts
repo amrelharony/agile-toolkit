@@ -35,12 +35,18 @@ export const SITE_METADATA: Metadata = {
     locale: "en_US",
     url: "./",
     siteName: "Agile Toolkit",
-    images: [{ url: SITE_SHARE_URL, ...SHARE_SIZE, alt: "Agile Toolkit, with Amr waving" }],
+    images: [
+      {
+        url: SITE_SHARE_URL,
+        ...SHARE_SIZE,
+        alt: "Agile Toolkit, with Amr waving beside five of its tools drawn in ink",
+      },
+    ],
   },
   // Takes its title, description and image from openGraph.
   twitter: { card: "summary_large_image" },
   icons: {
-    icon: [{ url: "/AT.svg", type: "image/svg+xml" }],
+    // Next publishes the adaptive tab icon from src/app/icon.svg.
     // iOS ignores SVG touch icons; a 180 px PNG.
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },

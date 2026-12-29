@@ -238,8 +238,9 @@ describe("Burnup's scope markers", () => {
       return { label, y, from: Number(el.getAttribute("x")) - width / 2, width };
     });
     const plotTop = Math.min(
-      ...Array.from(container.querySelectorAll(".recharts-cartesian-grid line")).map((l) =>
-        Number(l.getAttribute("y1"))
+      // Each line is a path that starts on its value: "M65 24C…".
+      ...Array.from(container.querySelectorAll(".recharts-cartesian-grid path")).map((l) =>
+        Number(/^M\S+ ([\d.]+)/.exec(l.getAttribute("d")!)![1])
       )
     );
     for (const a of boxes) {

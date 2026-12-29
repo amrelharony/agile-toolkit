@@ -48,11 +48,13 @@ import {
   leanUxHypothesisSource,
   scopeSource,
 } from "@/lib/product-canvas/sends";
+import { boxArt } from "@/lib/ink/drawings/options/product-canvas";
 import type { HandoffLink, HandoffRouteId } from "@/lib/handoffs/types";
 import { todayIso } from "@/lib/sprints/series";
 import type { Hypothesis, ProductCanvas, ProductCanvasItem } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
+import { EvidenceMark, TestFlask } from "./canvas-art";
 
 /** What a canvas's parts get from the page. */
 export interface CanvasHandle {
@@ -109,7 +111,10 @@ function EvidenceToggle({ handle, item }: { handle: CanvasHandle; item: ProductC
             onChange={() => set(v)}
             className="peer sr-only"
           />
-          <span className={CHIP}>{v === "fact" ? "Fact" : "Guess"}</span>
+          <span className={cn(CHIP, "gap-1 [&>svg]:opacity-60 peer-checked:[&>svg]:opacity-100")}>
+            <EvidenceMark evidence={v} chosen={(item.evidence ?? "assumption") === v} />
+            {v === "fact" ? "Fact" : "Guess"}
+          </span>
         </label>
       ))}
     </fieldset>
@@ -227,8 +232,9 @@ export function TestChip({ test }: { test: LinkedTest }) {
     <Link
       href="/hypothesis-tracker"
       data-test-state={test.state === "testing" ? test.status : test.result}
-      className="inline-flex min-touch-coarse items-center rounded-md border border-border px-2 py-1 text-xs text-sub hover:text-accent"
+      className="inline-flex min-touch-coarse items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs text-sub hover:text-accent"
     >
+      <TestFlask state={test.state === "testing" ? test.status : test.result} />
       {label}
     </Link>
   );
@@ -407,6 +413,7 @@ export function CanvasBox({
   return (
     <SectionItemsCard<ProductCanvasItem>
       def={def}
+      art={boxArt(canvas.format, def.id)}
       items={items}
       itemMax={textMaxOf(def)}
       onChange={onChange}

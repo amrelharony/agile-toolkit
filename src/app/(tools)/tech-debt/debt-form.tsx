@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { useDraftDay } from "@/hooks/use-today";
+import { WALLS, WEIGHTS } from "@/lib/ink/drawings/options/tech-debt";
 import { toScale } from "@/lib/risks/model";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import type { TechDebtItem } from "@/lib/stores/workspace-types";
@@ -188,6 +189,7 @@ export function DebtForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <ScalePicker
           label="Impact"
+          art={WALLS[draft.impact ?? 0]}
           size="sm"
           steps={DEBT_IMPACT_STEPS}
           value={draft.impact}
@@ -198,6 +200,7 @@ export function DebtForm({
         />
         <ScalePicker
           label="Effort"
+          art={WEIGHTS[draft.effort ?? 0]}
           size="sm"
           steps={DEBT_EFFORT_STEPS}
           value={draft.effort}

@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { InkTick } from "@/components/ink/ink-tick";
 
 /**
  * Renders the Markdown the tools export (lib per tool: `markdown.ts`) as
@@ -293,8 +294,13 @@ function List({
           }
         >
           {it.checked !== undefined && (
-            <span aria-hidden="true" className="mt-0.5 font-mono text-xs text-sub">
-              {it.checked ? "☑" : "☐"}
+            <span
+              aria-hidden="true"
+              className="relative mt-[0.2rem] h-4 w-4 shrink-0 rounded-[3px_4px_3px_5px] border-[1.5px] border-text/70 bg-card"
+            >
+              {it.checked && (
+                <InkTick still prints className="absolute -right-1.5 -top-1.5 h-5 w-5" />
+              )}
             </span>
           )}
           {/* min-w-0: in a checklist row this span is a flex item, which

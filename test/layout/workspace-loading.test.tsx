@@ -178,10 +178,10 @@ describe("pre-hydration placeholders reserve the tool's room", () => {
     // A short tool: the phone-only reserve.
     expect(status).toHaveClass(WORKSPACE_LOADING_RESERVE);
     expect(status).not.toHaveClass(WORKSPACE_LOADING_RESERVE_TALL);
-    // It fills the left column of the lg grid, beside the side panel.
+    // It fills the left column of the wide grid, beside the side panel.
     const column = status.parentElement!;
     expect(column).toHaveClass("min-w-0");
-    expect(column.parentElement).toHaveClass("grid", "lg:grid-cols-[minmax(0,1fr)_380px]");
+    expect(column.parentElement).toHaveClass("grid", "@[52rem]:grid-cols-[minmax(0,1fr)_380px]");
   });
 
   it.each([

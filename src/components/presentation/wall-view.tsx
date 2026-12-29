@@ -45,6 +45,10 @@ import {
 import { createPortal } from "react-dom";
 import { Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ClockFace } from "@/components/ink/day-clock";
+import { paintedIn } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
+import { useToolArt } from "@/components/ink/tool-art-context";
 import {
   startPresenting,
   stopPresenting,
@@ -80,6 +84,12 @@ export interface WallViewProps {
 
 function clock(now: number): string {
   return new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Minutes after midnight, on this screen's clock. */
+function minuteOfDay(now: number): number {
+  const at = new Date(now);
+  return at.getHours() * 60 + at.getMinutes();
 }
 
 /** What could take focus inside the wall's content. */
@@ -130,6 +140,7 @@ export function WallView({
   children,
 }: WallViewProps) {
   const presenting = usePresentation((s) => s.presenting);
+  const art = useToolArt();
   const [tick, setTick] = useState<WallTick>(() => ({ now: Date.now(), n: 0 }));
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -192,29 +203,41 @@ export function WallView({
       role="dialog"
       aria-labelledby={headingId}
       className="fixed inset-0 z-[90] overflow-y-auto overflow-x-hidden bg-bg text-text lg:overflow-hidden"
+      // Outside the tool's page in the document, so its colour is set again here.
+      style={paintedIn(art?.washes?.[0]?.tone)}
     >
       <div className="mx-auto flex min-h-full max-w-[120rem] flex-col gap-6 px-4 py-6 sm:px-10 sm:py-8 lg:h-full">
         {/* Clear of the Exit presentation button, top right. */}
-        <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 pr-14 sm:pr-48">
-          <h1
-            id={headingId}
-            ref={headingRef}
-            tabIndex={-1}
-            className="min-w-0 break-words text-3xl font-bold outline-none sm:text-5xl"
-          >
-            {title}
-          </h1>
-          <p className="font-data text-xl text-sub sm:text-2xl">
-            <span className="sr-only">Updated at </span>
-            {clock(tick.now)}
+        <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pr-14 sm:pr-48">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+            {/* Beside the clock its margins keep the header low; on a phone the clock is under it. */}
+            {art && (
+              <InkArt drawing={art} rich className="h-14 w-14 shrink-0 sm:-my-3 sm:h-20 sm:w-20" />
+            )}
+            <h1
+              id={headingId}
+              ref={headingRef}
+              tabIndex={-1}
+              className="min-w-0 break-words text-3xl font-bold outline-none sm:text-5xl"
+            >
+              {title}
+            </h1>
+          </div>
+          <p className="flex items-center gap-2.5 font-data text-xl text-sub sm:text-2xl">
+            <ClockFace minute={minuteOfDay(tick.now)} className="h-9 w-9 sm:h-11 sm:w-11" />
+            <span>
+              <span className="sr-only">Updated at </span>
+              {clock(tick.now)}
+            </span>
           </p>
         </header>
         {/* Nothing in here takes a click, a tap or focus (`useNothingToPress`),
-            but a screen reader reads it. Below lg the layer scrolls. */}
+            but a screen reader reads it. Below lg the layer scrolls. The
+            padding keeps the tape over a top row's cards from being cut. */}
         <div
           data-wall-content
           ref={contentRef}
-          className="flex-1 select-none text-xl pointer-events-none sm:text-2xl lg:min-h-0 lg:overflow-hidden lg:[zoom:1.4]"
+          className="flex-1 select-none pt-3 text-xl pointer-events-none sm:text-2xl lg:min-h-0 lg:overflow-hidden lg:[zoom:1.4]"
         >
           {content}
         </div>

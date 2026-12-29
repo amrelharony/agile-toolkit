@@ -11,9 +11,10 @@
  */
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { FileText, NotebookPen, Plus } from "lucide-react";
+import { NotebookPen, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useDraftDay } from "@/hooks/use-today";
 import type { AiSource } from "@/lib/ai/task-types";
 import { notebookTagInput, notebookTagTask } from "@/lib/ai/tasks/sm-notebook.lite";
+import {
+  ASK_AND_ANSWER,
+  EYE_OVER_PAGE,
+  FLASK,
+  THREE_BARRIERS,
+  TWO_CHAIRS,
+} from "@/lib/ink/drawings/options/sm-notebook";
+import type { InkDrawing } from "@/lib/ink/types";
 import {
   NOTEBOOK_EVENTS,
   NOTE_BODY_MAX,
@@ -50,6 +59,15 @@ import {
 /** The native selects, sized like the kit's Input (44 px on touch). */
 export const SELECT_CLASS =
   "flex h-11 pointer-coarse:min-h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-base text-text pointer-fine:md:text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+/** What each template is for. */
+const TEMPLATE_ART: Readonly<Record<string, InkDrawing>> = {
+  observation: EYE_OVER_PAGE,
+  coaching: ASK_AND_ANSWER,
+  experiment: FLASK,
+  "one-on-one": TWO_CHAIRS,
+  "impediment-pattern": THREE_BARRIERS,
+};
 
 interface Suggested {
   tags: string[];
@@ -136,21 +154,26 @@ export function NoteForm({
         onCancel={onCancel}
         className={className}
       >
-        <fieldset className="flex flex-wrap items-center gap-2">
+        <fieldset>
           <legend className="mb-1.5 text-xs font-medium text-sub">Start from a template</legend>
-          {NOTE_TEMPLATES.map((t) => (
-            <Button
-              key={t.id}
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-touch-coarse gap-1"
-              onClick={() => update(draftWithTemplate(draft, t))}
-            >
-              <FileText aria-hidden="true" />
-              {t.label}
-            </Button>
-          ))}
+          {/* Paper has no use for them: there is nothing to press. */}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.25rem),1fr))] gap-2 print:hidden">
+            {NOTE_TEMPLATES.map((t) => (
+              <Button
+                key={t.id}
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-touch-coarse h-full min-h-14 justify-start gap-1.5 whitespace-normal px-1.5 py-1.5 text-left"
+                onClick={() => update(draftWithTemplate(draft, t))}
+              >
+                {TEMPLATE_ART[t.id] && (
+                  <ChoicePicture drawing={TEMPLATE_ART[t.id]} className="h-10 w-10" />
+                )}
+                <span className="min-w-0">{t.label}</span>
+              </Button>
+            ))}
+          </div>
         </fieldset>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[11rem_1fr]">

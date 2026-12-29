@@ -32,6 +32,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlameKindling, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { LiveVoteRoom } from "@/components/collab/vote-room/vote-round-panel";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -66,6 +67,7 @@ import { withPulse, withoutPulse } from "@/lib/community/pulse";
 import { findTopic, readCommunities } from "@/lib/community/read";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { PENNANTS } from "@/lib/ink/drawings/options/community-of-practice";
 import { AMR_COMMUNITY } from "@/lib/mascot/pictures/community";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -90,6 +92,7 @@ import {
 import { communityToMarkdown } from "./markdown";
 import { StartCommunity } from "./start-form";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "community-of-practice";
 const NONE: readonly unknown[] = [];
@@ -531,7 +534,7 @@ export function CommunityOfPracticeClient() {
               {startCard}
             </>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <ListBeside>
               <nav aria-label="Communities" className="min-w-0 space-y-2">
                 <ul className="space-y-1.5">
                   {communities.map((c) => {
@@ -552,17 +555,24 @@ export function CommunityOfPracticeClient() {
                             )
                           }
                           className={cn(
-                            "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                             current
                               ? "border-2 border-accent bg-accent/10"
                               : "border-border bg-card hover:border-accent/40"
                           )}
                         >
-                          <span className="block break-words text-sm font-medium text-text">
-                            {c.name}
-                          </span>
-                          <span className="block text-xs text-sub">
-                            {KIND_LABELS[c.kind]} · {STATUS_LABELS[c.status]}
+                          <InkArt
+                            drawing={PENNANTS[`${c.kind}-${c.status}`]}
+                            still
+                            className="h-9 w-9 shrink-0"
+                          />
+                          <span className="min-w-0">
+                            <span className="block break-words text-sm font-medium text-text">
+                              {c.name}
+                            </span>
+                            <span className="block text-xs text-sub">
+                              {KIND_LABELS[c.kind]} · {STATUS_LABELS[c.status]}
+                            </span>
                           </span>
                         </button>
                       </li>
@@ -637,7 +647,7 @@ export function CommunityOfPracticeClient() {
                   </section>
                 )}
               </div>
-            </div>
+            </ListBeside>
           )}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">

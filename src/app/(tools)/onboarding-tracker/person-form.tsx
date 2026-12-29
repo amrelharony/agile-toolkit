@@ -113,8 +113,9 @@ export function PersonForm({
         submitLabel={submitLabel}
         submitIcon={onCancel ? undefined : <UserPlus className="h-4 w-4" aria-hidden="true" />}
         onCancel={onCancel}
+        className="@container"
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]">
+        <div className="grid grid-cols-1 gap-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]">
           <PersonPicker
             label="Name"
             required
@@ -146,7 +147,7 @@ export function PersonForm({
             )}
           </Field>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div className="grid grid-cols-1 gap-3 @lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
           <PersonPicker
             label="Buddy (optional)"
             value={draft.buddy}

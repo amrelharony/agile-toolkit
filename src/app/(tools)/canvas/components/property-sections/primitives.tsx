@@ -4,7 +4,7 @@
  * The property bar's building blocks, shared by every section so the bar
  * and the phone's Style sheet look and behave alike:
  *
- *   ToolbarSeparator  the one hairline between two groups of controls
+ *   ToolbarSeparator  the one pen tick between two groups of controls
  *   ToggleButton      an on/off control that shows when it's on (aria-pressed)
  *   Segmented         one of a few (a radiogroup: one tab stop, arrows move)
  *   ChipButton        a button that opens a popover (colour, text colour, size)
@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../../lib/layers";
+import { BAR_CORNERS, BOARD_PAPER, BarDivider } from "../bar-parts";
 import { useBoardPortal } from "../board-portal-host";
 
 /**
@@ -93,7 +94,7 @@ export function controlBox(layout: BarLayout): string {
 }
 
 /**
- * The hairline between two groups of the bar's controls. The bar puts one
+ * The pen's tick between two groups of the bar's controls. The bar puts one
  * between groups that render, never at an end (PropertySections), so a
  * section never draws its own.
  */
@@ -103,8 +104,10 @@ export function ToolbarSeparator() {
       role="separator"
       aria-orientation="vertical"
       data-bar-separator=""
-      className="mx-1 h-4 w-px shrink-0 bg-border"
-    />
+      className="mx-0.5 flex shrink-0"
+    >
+      <BarDivider className="h-4" />
+    </div>
   );
 }
 
@@ -372,7 +375,9 @@ export function BarPopover({
           opener()?.focus();
         }}
         className={cn(
-          "w-auto max-w-[min(20rem,calc(100vw-1rem))] rounded-lg border-border bg-surface p-2 shadow-lg",
+          "w-auto max-w-[min(20rem,calc(100vw-1rem))] p-2",
+          BAR_CORNERS,
+          BOARD_PAPER,
           className
         )}
         style={{ zIndex: BOARD_Z.barPopover }}

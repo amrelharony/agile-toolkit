@@ -20,7 +20,7 @@ export const SEVERITY_BADGE_CLASS: Record<Severity, string> = {
   sev1: "bg-danger/15 text-danger border-danger/40",
   sev2: "bg-danger/10 text-danger border-danger/30",
   sev3: "bg-warning/10 text-warning border-warning/30",
-  sev4: "bg-accent/10 text-accent border-accent/30",
+  sev4: "bg-success/10 text-success border-success/30",
 };
 
 export const STATUS_BADGE_CLASS: Record<IncidentStatus, string> = {

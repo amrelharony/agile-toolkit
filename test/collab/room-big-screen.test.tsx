@@ -235,7 +235,11 @@ describe("the room on the big screen", SLOW, () => {
     expect(band).toHaveAttribute("aria-hidden", "true");
     const shown = Array.from(band?.querySelectorAll<HTMLElement>("[data-reaction]") ?? []);
     expect(shown).toHaveLength(2);
-    expect(band?.textContent).toBe("👍❤️");
+    // Drawn stickers, not the device's own emoji.
+    expect(
+      shown.map((s) => s.querySelector("[data-sticker]")?.getAttribute("data-sticker"))
+    ).toEqual(["thumbs-up", "heart"]);
+    expect(band?.textContent).toBe("");
     // Still while presenting: spread up the band by lane, not rising.
     expect(shown.map((s) => s.style.bottom)).toEqual(["10%", "30%"]);
   });

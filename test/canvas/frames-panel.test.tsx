@@ -81,7 +81,8 @@ describe("the Frames panel", () => {
     // On a phone held upright the sheet at the board's side is 17.5rem: beside
     // a slide and the row's buttons, 27 px were left for the name.
     expect(row).toHaveClass("@container");
-    const slide = row.querySelector("[data-frame-thumbnail]");
+    // What holds the slide and the arrow to the next one: they go together.
+    const slide = row.querySelector("[data-frame-thumbnail]")!.parentElement;
     expect(slide).toHaveClass("[@container_(max-width:16.99rem)]:hidden");
     // And a browser that knows no container queries shows it.
     expect(slide).not.toHaveClass("hidden");

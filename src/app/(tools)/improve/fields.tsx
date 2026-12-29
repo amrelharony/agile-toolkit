@@ -191,7 +191,7 @@ export function ConditionFields({
   const ids = useId();
   const [valueError, setValueError] = useState<string | null>(null);
   return (
-    <fieldset disabled={disabled} className="min-w-0 space-y-3">
+    <fieldset disabled={disabled} className="min-w-0 space-y-3 @container/measure">
       <div>
         <FieldLabel htmlFor={`${ids}-text`}>{wordsLabel}</FieldLabel>
         <BlurTextarea
@@ -203,8 +203,8 @@ export function ConditionFields({
           onCommit={(text) => onChange({ text })}
         />
       </div>
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="min-w-0">
+      <div className="grid grid-cols-2 gap-3 @[35rem]/measure:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="col-span-2 min-w-0 @[35rem]/measure:col-span-1">
           <FieldLabel htmlFor={`${ids}-metric`}>What you measure</FieldLabel>
           <BlurInput
             id={`${ids}-metric`}

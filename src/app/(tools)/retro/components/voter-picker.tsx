@@ -10,6 +10,8 @@
 
 import Link from "@/components/motion/transition-link";
 import { UserPlus } from "lucide-react";
+import { OwnerBadge } from "@/components/retro/owner-badge";
+import { VoteStrip } from "@/components/retro/vote-dots";
 import { useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,8 +71,16 @@ export function VoterPicker({
         value: name,
         // The name on its own, so an Arabic one doesn't pull the count into its line.
         label: (
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            <bdi>{name}</bdi> · {left} left
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1">
+            <OwnerBadge name={name} className="h-7 w-7" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <bdi>{name}</bdi> · {left} left
+            </span>
+            <VoteStrip
+              left={left}
+              of={votesPerPerson}
+              className="gap-0.5 [&_svg]:h-3.5 [&_svg]:w-3.5"
+            />
           </span>
         ),
         ariaLabel: `${name} · ${left} left`,

@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useId, useRef } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NO_VALUE, listAnd } from "@/lib/charts/chart-text";
 import { consentBlockLine } from "@/lib/quick-vote/results";
@@ -22,6 +23,9 @@ import {
   type ChoiceSheet,
   type RevealedChoice,
 } from "@/lib/realtime/vote-room/choice";
+import { cn } from "@/lib/utils";
+import { choiceArt } from "./answer-art";
+import { RingedCount, STICKERS_MAX, Stickers, leaders } from "./marks";
 import { ResultsIntro } from "./results-intro";
 
 export interface ChoiceResultsProps {
@@ -95,6 +99,11 @@ export function ChoiceResults({
   const top = Math.max(1, ...totals);
   const backersShown = dots && revealed.some((r) => r.backers !== null);
   const spreadNeed = Math.max(minN, VOTE_LIMITS.minNSpread);
+  const art = choiceArt(sheet);
+  const lead = leaders(totals);
+  // Dots one by one while the longest line has room for them, then all as tubes.
+  const stickers = dots && top <= STICKERS_MAX;
+  const blockAt = readSheetId(sheet.id).presetId === "consent" ? sheet.options.length - 1 : -1;
 
   const columns = dots
     ? backersShown
@@ -146,20 +155,27 @@ export function ChoiceResults({
               const total = revealed[i]?.total ?? 0;
               const backers = revealed[i]?.backers ?? null;
               return (
-                <li key={option.id} className="space-y-1 text-xs">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 break-words text-text">{option.text}</span>
-                    <span className="shrink-0 font-data text-text">
-                      {total}
-                      {backers !== null && <span className="text-sub"> ({people(backers)})</span>}
-                    </span>
+                <li key={option.id} className="flex items-center gap-2 text-xs">
+                  {art && <InkArt drawing={art[i]} still className="h-8 w-8 shrink-0" />}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 break-words text-text">{option.text}</span>
+                      <span className="shrink-0 font-data text-text">
+                        <RingedCount ringed={lead[i]}>{total}</RingedCount>
+                        {backers !== null && <span className="text-sub"> ({people(backers)})</span>}
+                      </span>
+                    </div>
+                    {stickers ? (
+                      <Stickers count={total} places={STICKERS_MAX} size={1.375} />
+                    ) : (
+                      <span className="meter">
+                        <span
+                          className={cn("meter-fill", i === blockAt && "bg-danger")}
+                          style={{ width: `${Math.round((total / top) * 100)}%` }}
+                        />
+                      </span>
+                    )}
                   </div>
-                  <span className="block h-3 rounded bg-card-hover">
-                    <span
-                      className="block h-3 rounded bg-accent/70"
-                      style={{ width: `${Math.round((total / top) * 100)}%` }}
-                    />
-                  </span>
                 </li>
               );
             })}

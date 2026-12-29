@@ -12,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { SCRUM_ROLES, SCRUM_ROLE_LABEL, type ScrumRole } from "@/lib/auth/types";
 import { ShieldCheck, Sparkles } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { ROLE_ART } from "@/lib/ink/drawings/options/auth";
 import { cn } from "@/lib/utils";
 
 interface RolePickerDialogProps {
@@ -92,14 +94,17 @@ export function RolePickerDialog({
                 onClick={() => setSelected(role)}
                 aria-pressed={isSelected}
                 className={cn(
-                  "text-left rounded-lg border p-3 transition-all duration-fast",
+                  "flex items-center gap-3 text-left rounded-lg border px-3 py-2 transition-all duration-fast",
                   isSelected
                     ? "border-accent bg-accent/5 ring-1 ring-accent/40"
                     : "border-border hover:border-accent/30 hover:bg-accent/5"
                 )}
               >
-                <div className="font-medium text-text">{SCRUM_ROLE_LABEL[role]}</div>
-                <div className="text-xs text-sub mt-0.5">{ROLE_HELP[role]}</div>
+                <ChoicePicture drawing={ROLE_ART[role]} chosen={isSelected} />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-text">{SCRUM_ROLE_LABEL[role]}</div>
+                  <div className="text-xs text-sub mt-0.5">{ROLE_HELP[role]}</div>
+                </div>
               </button>
             );
           })}

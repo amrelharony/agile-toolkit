@@ -2,6 +2,9 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Minus, Plus, ShieldAlert, Split } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
+import { ROW_DOTS, VoteDots } from "@/components/retro/vote-dots";
 import { AmrStill } from "@/components/shared/amr-still";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { ResetButton } from "@/components/shared/reset-button";
@@ -28,6 +31,7 @@ import { liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLinkStore } from "@/lib/handoffs/send";
 import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
+import { cn } from "@/lib/utils";
 import { parseNumber } from "@/lib/utils/form";
 import { focusSoon } from "../../sprint-goal/focus";
 import {
@@ -46,6 +50,7 @@ import { IMPACT_HINT, IMPACT_STEPS, LIKELIHOOD_HINT, LIKELIHOOD_STEPS } from "..
 import { EXAMPLE_CAUSES_STAY, quoteCause, topLabel } from "../verdict";
 import { CauseAddForm } from "./cause-add-form";
 import {
+  CauseRank,
   CauseText,
   OwnerField,
   RemoveCauseButton,
@@ -53,7 +58,11 @@ import {
   TopBadge,
   causeName,
 } from "./cause-parts";
+import { PlaceOnGrid, SlipPaper, pileRoom } from "./premortem-art";
 import { SilentTimer } from "./silent-timer";
+
+/** A cause as the slip of paper it was written on (`SlipPaper` lies under it). */
+const SLIP_ROW = "relative isolate px-3 py-2.5";
 
 /** A premortem cause can become a risk. */
 export const CAUSE_ROUTES = ["risk"] as const;
@@ -132,10 +141,16 @@ export function WritePanel({
           </Button>
         )}
       </div>
+      {n > 0 && !shown && <Tally shape="card" count={n} itemClassName="h-7 w-7" />}
       {shown && n > 0 && (
-        <ul id={listId} aria-label="Causes written" className="divide-y divide-border">
+        <ul
+          id={listId}
+          aria-label="Causes written"
+          className="grid items-start gap-4 md:grid-cols-2"
+        >
           {premortem.causes.map((c) => (
-            <li key={c.id} className="flex items-start gap-2 py-2">
+            <li key={c.id} className={cn(SLIP_ROW, "flex items-start gap-2")}>
+              <SlipPaper />
               <CauseText cause={c} onEdit={(next) => actions.edit(c.id, next)} />
               <RemoveCauseButton cause={c} onRemove={() => actions.remove(c.id)} />
             </li>
@@ -230,10 +245,11 @@ export function GroupPanel({
   const { refFor, returnTo } = useReturnFocus();
   if (causes.length === 0) return null;
   return (
-    <ul aria-label="Causes to group" className="divide-y divide-border">
+    <ul aria-label="Causes to group" className="grid items-start gap-x-7 gap-y-6 md:grid-cols-2">
       {causes.map((c) => (
-        <li key={c.id} className="space-y-2 py-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <li key={c.id} className={cn(SLIP_ROW, "space-y-2")} style={pileRoom(c.merged?.length)}>
+          <SlipPaper duplicates={c.merged?.length} />
+          <div className="flex flex-col gap-2">
             <CauseText cause={c} onEdit={(next) => actions.edit(c.id, next)} />
             <div className="flex items-center gap-1">
               <GroupWith
@@ -336,13 +352,16 @@ function VoteGuide({
           />
         )}
       </Field>
-      <p className="text-sm text-sub sm:pb-2">
-        {plural(placed, "dot")} placed
-        {budget !== null
-          ? ` of ${budget} (${plural(roster.length, "person", "people")} × ${dots})`
-          : ""}
-        .
-      </p>
+      <div className="space-y-2 sm:pb-2">
+        <p className="text-sm text-sub">
+          {plural(placed, "dot")} placed
+          {budget !== null
+            ? ` of ${budget} (${plural(roster.length, "person", "people")} × ${dots})`
+            : ""}
+          .
+        </p>
+        {budget !== null && <Meter value={placed} max={budget} small className="w-56 max-w-full" />}
+      </div>
     </div>
   );
 }
@@ -378,15 +397,15 @@ export function VotePanel({
     <div className="space-y-4">
       <VoteGuide key={premortem.id} premortem={premortem} onDots={onDots} />
       <ResortChip isStale={isStale} onResort={resort} what="Votes" />
-      <ol aria-label="Causes, most votes first" className="divide-y divide-border">
+      <ol aria-label="Causes, most votes first" className="space-y-6">
         {ordered.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-            <span
-              className="w-6 shrink-0 font-mono text-xs text-sub"
-              aria-label={`Rank ${rankOf.get(c.id)}`}
-            >
-              {rankOf.get(c.id)}
-            </span>
+          <li
+            key={c.id}
+            className={cn(SLIP_ROW, "flex flex-wrap items-center gap-x-3 gap-y-2 pb-3")}
+            style={pileRoom(c.merged?.length)}
+          >
+            <SlipPaper duplicates={c.merged?.length} />
+            <CauseRank rank={rankOf.get(c.id) ?? 0} top={topIds.has(c.id) && placed > 0} />
             <CauseText
               cause={c}
               withDescription={false}
@@ -414,6 +433,12 @@ export function VotePanel({
                 onClick={() => actions.vote(c.id, votesOf(c) + 1)}
               />
             </span>
+            <VoteDots
+              votes={votesOf(c)}
+              most={ROW_DOTS}
+              tone="danger"
+              className="left-3 right-auto max-w-[calc(100%-1.5rem)] sm:left-12 sm:max-w-[calc(100%-3.75rem)]"
+            />
           </li>
         ))}
       </ol>
@@ -488,12 +513,12 @@ export function SendTop({
     }${examples > 0 ? "; example causes stay here" : ""}.`;
   }
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-surface p-3">
       <Button
         type="button"
         variant="toolkit"
         // Wraps on a narrow phone, where its one line is wider than the card.
-        className="max-w-full gap-2 self-start whitespace-normal sm:whitespace-nowrap"
+        className="max-w-full gap-2 whitespace-normal sm:whitespace-nowrap"
         disabled={pending.length === 0 || blank.length > 0 || unrated.length > 0}
         aria-describedby={reasonId}
         onClick={(e) => {
@@ -506,7 +531,7 @@ export function SendTop({
         <ShieldAlert aria-hidden="true" />
         {`Send ${label} to the Risk Register`}
       </Button>
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
         <p
           id={reasonId}
           ref={reasonRef}
@@ -544,11 +569,9 @@ function ActRow({
   return (
     <li className="space-y-3 py-4">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        <span className="w-6 shrink-0 pt-1 font-mono text-xs text-sub" aria-label={`Rank ${rank}`}>
-          {rank}
-        </span>
+        <CauseRank rank={rank} top={isTop} className="mt-1" />
         <CauseText cause={c} onEdit={(next) => actions.edit(c.id, next)} />
-        <span className="flex shrink-0 flex-wrap items-center gap-2 pt-1">
+        <span className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
           {isTop && <TopBadge rank={rank} />}
           {sent && <RiskLink />}
           <span className="text-xs text-sub">{plural(votesOf(c), "vote")}</span>
@@ -564,7 +587,7 @@ function ActRow({
       <div
         role="group"
         aria-label={`Ratings for ${causeName(c)}`}
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-start"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_12.5rem] lg:items-start"
       >
         <ScalePicker
           label="Likelihood"
@@ -584,21 +607,25 @@ function ActRow({
           onClear={() => actions.rate(c.id, { impact: null })}
           hint={IMPACT_HINT}
         />
-        <p className="text-sm lg:pt-7">
-          <span className="sr-only">Score: </span>
-          <span className={score === null ? "text-sub" : "font-mono text-text"}>
-            {scoreText(c)}
-          </span>
-        </p>
+        <div className="flex items-center gap-3">
+          <PlaceOnGrid likelihood={c.likelihood} impact={c.impact} />
+          <p className="text-sm">
+            <span className="sr-only">Score: </span>
+            <span className={score === null ? "text-sub" : "font-mono text-text"}>
+              {scoreText(c)}
+            </span>
+          </p>
+        </div>
       </div>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_14rem_auto] md:items-start">
+      {/* The action has a line of its own until the row has room for all three. */}
+      <div className="grid grid-cols-1 gap-2 @sm:grid-cols-[minmax(0,1fr)_auto] @sm:items-start @[44rem]:grid-cols-[minmax(0,1fr)_14rem_auto]">
         <BlurTextarea
           rows={1}
           value={c.preventiveAction ?? ""}
           onCommit={(v) => actions.setPrevention(c.id, v)}
           placeholder="What would prevent it?"
           aria-label={`Preventive action for ${causeName(c)}`}
-          className="border-border bg-bg text-sm"
+          className="border-border bg-bg text-sm @sm:col-span-2 @[44rem]:col-span-1"
         />
         <OwnerField cause={c} onChange={(owner) => actions.setOwner(c.id, owner)} />
         <SendToMenu
@@ -652,7 +679,7 @@ export function ActPanel({
       <ResortChip isStale={isStale} onResort={resort} what="Ratings" />
       <ol
         aria-label="Causes, most votes first, then likelihood × impact"
-        className="divide-y divide-border"
+        className="divide-y divide-border @container"
       >
         {ordered.map((c) => (
           <ActRow

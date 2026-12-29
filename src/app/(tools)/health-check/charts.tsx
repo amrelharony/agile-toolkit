@@ -12,7 +12,9 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { cutToWidth } from "@/lib/charts/chart-text";
 import type { HealthTrendRow } from "./chart-text";
@@ -33,26 +35,22 @@ export function HealthTrendChart({ data }: { data: HealthTrendRow[] }) {
         margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="name"
           interval="preserveStartEnd"
           // One long name took the whole axis, and the other checks lost theirs.
           tickFormatter={(name: string) => cutToWidth(name, 80)}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
         />
         <YAxis
+          {...valueAxis}
           domain={[0, 100]}
           ticks={[0, 25, 50, 75, 100]}
           tickFormatter={(v) => `${v}%`}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
           width={48}
         />
-        <ReferenceLine y={75} stroke={chartTheme.gridColor} strokeDasharray="4 4" />
+        <ReferenceLine y={75} stroke={chartTheme.axisColor} strokeDasharray="6 4" />
         <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => [`${v}%`, "Health"]} />
         <Line
           {...chartMotion}
@@ -61,8 +59,7 @@ export function HealthTrendChart({ data }: { data: HealthTrendRow[] }) {
           name="Health"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3 }}
-          activeDot={{ r: 5 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           connectNulls
         />
       </LineChart>

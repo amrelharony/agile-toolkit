@@ -14,6 +14,8 @@ vi.mock("recharts", async (importOriginal) => {
   const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     getNiceTickValues,
+    // No scale: the names stay where their lines are.
+    useYAxisScale: () => undefined,
     ResponsiveContainer: Box,
     LineChart: Box,
     CartesianGrid: () => null,

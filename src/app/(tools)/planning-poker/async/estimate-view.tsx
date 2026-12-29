@@ -36,6 +36,8 @@ import {
 } from "@/lib/estimation/async-pack";
 import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 import { AMR_SEND_IT_YOURSELF } from "@/lib/mascot/pictures/send-it-yourself";
+import { cn } from "@/lib/utils";
+import { CARD_CHIPS } from "../card-chips";
 import { dueDayLabel } from "./day-label";
 
 /** The notice with the facilitator's name in it. */
@@ -212,7 +214,10 @@ function EstimateForm({ pack }: { pack: AsyncPack }) {
                       <ToggleGroup
                         label={`Card for “${title}”`}
                         size="sm"
-                        className="pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>button]:px-3 pointer-coarse:[&>button]:text-sm"
+                        className={cn(
+                          CARD_CHIPS,
+                          "pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>button]:px-3 pointer-coarse:[&>button]:text-sm"
+                        )}
                         options={pack.d.map((c) => ({ value: c, label: c }))}
                         value={card}
                         onValueChange={(v) => pick(index, v)}

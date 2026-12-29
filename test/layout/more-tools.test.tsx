@@ -15,9 +15,20 @@ vi.mock("@/lib/tools/tool-prefs", () => ({
   }),
 }));
 
+import MoreToolsPage from "@/app/(meta)/more-tools/page";
 import { MoreToolsClient } from "@/app/(meta)/more-tools/more-tools-client";
 
 describe("More tools page", () => {
+  it("gives each category a distinct drawing in the server page", () => {
+    const { container } = render(<MoreToolsPage />);
+    const names = Array.from(container.querySelectorAll("section[aria-labelledby]"), (group) =>
+      group.querySelector("[data-ink]")?.getAttribute("data-ink")
+    );
+    expect(names.length).toBeGreaterThan(1);
+    expect(names.every(Boolean)).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it("lists every shelved tool under its registry category", () => {
     render(<MoreToolsClient />);
     expect(screen.getByRole("heading", { level: 1, name: "More tools" })).toBeInTheDocument();
@@ -51,7 +62,7 @@ describe("More tools page", () => {
     // counts (position: absolute) can't escape it and widen the page.
     const scroller = nav.querySelector("ul")!;
     expect(scroller).toHaveClass("relative", "overflow-x-auto");
-    const headings = Array.from(container.querySelectorAll("section > h2"));
+    const headings = Array.from(container.querySelectorAll("section h2"));
     expect(chips).toHaveLength(headings.length);
     expect(chips.length).toBeGreaterThan(1);
 

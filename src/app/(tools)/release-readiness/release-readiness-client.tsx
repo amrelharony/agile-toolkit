@@ -52,6 +52,7 @@ import {
 } from "@/lib/releases/notes";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import type { AiSource } from "@/lib/ai/task-types";
+import { DAY_KEPT, ONE_LEFT, ROCKET_AWAY } from "@/lib/ink/drawings/options/release-readiness";
 import { AMR_DORA } from "@/lib/mascot/pictures/dora";
 import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
 import { releaseStats, shipEvents, wentOut } from "@/lib/releases/model";
@@ -664,6 +665,7 @@ export function ReleaseReadinessClient() {
           <StatCard
             variant="compact"
             icon={Rocket}
+            art={ROCKET_AWAY}
             label="Went out"
             value={stats.shipped}
             hint={failed ? `incl. ${failed}` : plural(doc.releases.length, "release") + " tracked"}
@@ -671,6 +673,7 @@ export function ReleaseReadinessClient() {
           <StatCard
             variant="compact"
             icon={CheckCircle2}
+            art={DAY_KEPT}
             label="% on time"
             value={quotable && stats.pct !== null ? `${stats.pct.toFixed(0)}%` : "—"}
             hint={
@@ -698,6 +701,7 @@ export function ReleaseReadinessClient() {
           <StatCard
             variant="compact"
             icon={ListChecks}
+            art={ONE_LEFT}
             label="Avg gates open at ship"
             value={quotable && stats.avgGatesOpen !== null ? fmt(stats.avgGatesOpen) : "—"}
             hint={

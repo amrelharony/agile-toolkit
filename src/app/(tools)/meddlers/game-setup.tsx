@@ -7,9 +7,13 @@
  * tab here, so it never unmounts with one.
  */
 
-import { useRef, useState } from "react";
-import { Layers, Plus, Swords, Trash2, Users } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Hand, Layers, Plus, Swords, Trash2, Users } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { notePaper } from "@/components/boards/board-art";
+import { PersonMark } from "@/components/boards/person-mark";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { moodLevel } from "@/components/ink/mood-face";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { SectionCard } from "@/components/shared/section-card";
@@ -25,6 +29,7 @@ import {
   type MeddlersChallengesOutput,
 } from "@/lib/ai/tasks/meddlers.lite";
 import { MEDDLERS_ACTIONS } from "@/lib/history/event-actions";
+import { COPE_FACES, NOT_RATED } from "@/lib/ink/drawings/options/meddlers";
 import { AMR_STRUCTURE_GAME } from "@/lib/mascot/pictures/structure-game";
 import { CHALLENGE_DECK, cardKey, drawChallenge } from "@/lib/meddlers/deck";
 import {
@@ -61,7 +66,9 @@ import {
 } from "@/lib/stores/workspace-types";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { writeWithUndo, type GameHandle } from "./game-handle";
+import { ChallengeDeck, cardsLeft } from "./challenge-deck";
 import { StructurePanel } from "./structure-panel";
+import { StructurePicture, todaysPaints } from "./structure-picture";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -119,6 +126,7 @@ export function GameSetup({
   const structuresRef = useRef<HTMLDivElement>(null);
   const shownTab = game.structures.some((s) => s.id === tab) ? tab : (game.structures[0]?.id ?? "");
   const challengesFull = game.challenges.length >= MEDDLERS_MAX.challenges;
+  const paints = useMemo(() => todaysPaints(game), [game]);
 
   const report = (w: { ok: boolean; message?: string | null }) => {
     if (!w.ok && "message" in w && w.message) setNote(w.message);
@@ -343,8 +351,14 @@ export function GameSetup({
             {game.people.map((p) => (
               <li
                 key={p.id}
-                className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-card pl-3 text-sm text-text"
+                className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-card pl-3 text-sm text-text sm:pl-1 print:pr-3"
               >
+                {/* Two to a row on a phone, as long as the names stand alone there. */}
+                <PersonMark
+                  label={p.label}
+                  tone={paints.get(p.id)}
+                  className="mr-1 hidden h-7 w-7 sm:inline-flex"
+                />
                 <span className="truncate">{p.label}</span>
                 <Button
                   type="button"
@@ -397,10 +411,15 @@ export function GameSetup({
         <div ref={structuresRef} className="space-y-3">
           {game.structures.length > 0 ? (
             <Tabs value={shownTab} onValueChange={setTab}>
-              <TabsList aria-label="Structures">
+              <TabsList aria-label="Structures" className="h-auto">
                 {game.structures.map((s) => (
-                  <TabsTrigger key={s.id} value={s.id} className="max-w-[12rem]">
-                    <span className="truncate">{s.name}</span>
+                  <TabsTrigger
+                    key={s.id}
+                    value={s.id}
+                    className="max-w-[12rem] flex-col gap-1 py-1.5"
+                  >
+                    <StructurePicture structure={s} paints={paints} />
+                    <span className="max-w-full truncate">{s.name}</span>
                     {s.today && <span className="sr-only"> (how it is today)</span>}
                   </TabsTrigger>
                 ))}
@@ -510,17 +529,24 @@ export function GameSetup({
       </SectionCard>
 
       <SectionCard title="Challenges" icon={Swords}>
-        <div ref={challengesRef} className="space-y-3" data-focus-home="">
+        <div ref={challengesRef} className="space-y-3 @container" data-focus-home="">
           {game.challenges.length === 0 ? (
             <p className="text-sm text-sub">
               No challenges yet. Draw one, write your own, or ask Amr.
             </p>
           ) : (
-            <ol className="space-y-1.5">
+            <ol className="grid min-w-0 gap-2 @xl:grid-cols-2">
               {game.challenges.map((c, i) => (
-                <li key={c.id} className="flex min-w-0 items-start gap-2 text-sm text-text">
-                  <span className="shrink-0 tabular-nums text-sub">{i + 1}.</span>
-                  <span className="min-w-0 flex-1 break-words">{c.text}</span>
+                <li
+                  key={c.id}
+                  className="ink-note flex min-w-0 items-start gap-2 p-2 text-sm text-text"
+                  style={notePaper(undefined)}
+                >
+                  <InkCircle seed={i + 1} className="font-data">
+                    {i + 1}
+                    <span className="sr-only">.</span>
+                  </InkCircle>
+                  <span className="min-w-0 flex-1 break-words py-1">{c.text}</span>
                   <Button
                     type="button"
                     size="sm"
@@ -572,6 +598,7 @@ export function GameSetup({
                 </Button>
               </div>
               <div ref={askRef} className="flex min-w-0 flex-wrap items-center gap-2">
+                <ChallengeDeck left={cardsLeft(game.challenges)} className="mr-2 print:hidden" />
                 <Button
                   type="button"
                   variant="outline"
@@ -624,7 +651,7 @@ export function GameSetup({
       </SectionCard>
 
       {game.structures.length > 0 && game.challenges.length > 0 && (
-        <SectionCard title="Rate by hand">
+        <SectionCard title="Rate by hand" icon={Hand}>
           <div className="space-y-4">
             <p className="text-sm text-sub">
               How well does each structure cope with each challenge? Talk it through, then pick a
@@ -632,20 +659,19 @@ export function GameSetup({
             </p>
             {game.challenges.map((c, i) => (
               <fieldset key={c.id} className="min-w-0 space-y-2 border-t border-border pt-3">
-                <legend className="break-words text-sm font-medium text-text">
+                <legend className="w-full break-words text-sm font-medium text-text sm:w-auto sm:pr-3">
                   {i + 1}. {c.text}
                 </legend>
                 {game.structures.map((s) => {
                   const rating = ratingOf(game, s.id, c.id);
-                  const whole = rating && Number.isInteger(rating.score) ? rating.score : null;
                   return (
                     <ScalePicker
                       key={s.id}
                       label={copeQuestion(s.name)}
                       groupLabel={`Challenge ${i + 1}: ${copeQuestion(s.name)}`}
                       steps={COPE_STEPS}
-                      value={whole}
-                      custom={rating && whole === null ? rating.score : null}
+                      art={rating ? COPE_FACES[moodLevel(rating.score, 5) - 1] : NOT_RATED}
+                      value={rating?.score ?? null}
                       onValueChange={(score) => rate(s.id, c.id, score)}
                       hint={
                         rating?.source === "room"
@@ -653,7 +679,8 @@ export function GameSetup({
                           : undefined
                       }
                       size="sm"
-                      optionsClassName="grid grid-cols-5 sm:inline-flex"
+                      // On a phone the sixth, "Custom: 4.2", is too wide for a fifth of the row.
+                      optionsClassName="grid grid-cols-5 sm:inline-flex [&>:nth-child(6)]:col-span-2"
                     />
                   );
                 })}

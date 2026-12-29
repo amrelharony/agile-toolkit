@@ -3,6 +3,8 @@
 import { forwardRef, useRef, useState } from "react";
 import { LockOpen, UserPlus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
+import { Tally } from "@/components/ink/tally";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,7 @@ import { HIRING_CANDIDATES_NOTICE } from "@/lib/site/hiring-disclosure";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
+import { folderOf } from "../hiring-art";
 import type { HiringHandle } from "../hiring-handle";
 import { CandidateView } from "./candidate-view";
 import { CompareTable } from "./compare-table";
@@ -275,13 +278,21 @@ function CandidateRow({
       ? " · Debrief open"
       : "";
   return (
-    <li className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3">
-      <div className="min-w-0 flex-1 basis-48">
+    <li className="ink-box flex min-w-0 flex-wrap items-center gap-3 p-3">
+      <InkArt drawing={folderOf(c)} still rich className="h-12 w-12 shrink-0" />
+      <div className="min-w-0 flex-1 basis-40">
         <p className="font-medium text-text">{c.label}</p>
         <p className="text-xs text-sub">
           {CANDIDATE_STATUS_LABEL[c.status]} · {countText(c.scorecards.length, "scorecard")},{" "}
           {submitted} submitted{where}
         </p>
+        <Tally
+          shape="sheet"
+          count={submitted}
+          of={c.scorecards.length}
+          limit={12}
+          className="mt-1 flex"
+        />
       </div>
       <Button
         type="button"

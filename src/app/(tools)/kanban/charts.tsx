@@ -15,6 +15,9 @@ import {
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 import type { ControlLimits } from "@/lib/analytics/control-chart";
 import { soFarLabel } from "./flow-view";
+import { ruledRows } from "@/components/charts/ruled-grid";
+import { dotMark } from "@/components/charts/marks";
+import { asDrawn, baseAxis, valueAxis } from "@/components/charts/chart-theme";
 
 interface WeeklyThroughputChartProps {
   /** The complete weeks, drawn as the line. */
@@ -29,9 +32,6 @@ interface WeeklyThroughputChartProps {
   /** CUSUM change points, drawn on the control-chart view only. */
   annotations?: CausalAnnotationData[];
 }
-
-const AXIS = { stroke: "var(--border)" };
-const TICK = { fill: "var(--sub)", fontSize: 12 };
 
 export function WeeklyThroughputChart({
   data,
@@ -51,9 +51,9 @@ export function WeeklyThroughputChart({
         margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-        <XAxis dataKey="label" tick={TICK} axisLine={AXIS} tickLine={false} />
-        <YAxis tick={TICK} axisLine={AXIS} tickLine={false} allowDecimals={false} />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="label" />
+        <YAxis {...valueAxis} allowDecimals={false} />
         <Tooltip
           contentStyle={{
             background: "var(--surface)",
@@ -62,6 +62,7 @@ export function WeeklyThroughputChart({
             fontSize: 12,
           }}
           labelStyle={{ color: "var(--sub)" }}
+          itemSorter={asDrawn}
         />
         {limits && (
           <>
@@ -108,7 +109,7 @@ export function WeeklyThroughputChart({
           dataKey="value"
           stroke="var(--accent)"
           strokeWidth={2}
-          dot={{ r: 3, fill: "var(--accent)" }}
+          dot={dotMark("var(--accent)")}
           activeDot={{ r: 5 }}
           name="Finished"
           isAnimationActive={false}

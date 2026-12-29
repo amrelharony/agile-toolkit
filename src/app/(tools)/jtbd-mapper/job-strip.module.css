@@ -1,0 +1,108 @@
+/*
+ * A job story as three pieces that fit into each other: a knob on one goes into
+ * the next. They lie side by side where their card has room, and one under
+ * another on a phone. The tool's paint gets stronger from the first to the last.
+ */
+
+.strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.piece {
+  --paper: color-mix(in srgb, var(--tool-pigment, var(--pigment-accent)) var(--coat), var(--card));
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--paper);
+}
+.piece:nth-child(1) {
+  --coat: 4%;
+}
+.piece:nth-child(2) {
+  --coat: 15%;
+}
+.piece:nth-child(3) {
+  --coat: 27%;
+}
+.piece:not(:last-child) {
+  border-bottom: 1.75px solid var(--text);
+}
+/* Room for the knob that comes in from the piece above. */
+.piece + .piece > :first-child {
+  margin-top: 0.75rem;
+}
+
+/* A piece nobody has written yet: an empty place. */
+.piece[data-blank] {
+  --paper: var(--card);
+}
+.piece[data-blank]::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed var(--sub);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.knob {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 1.125rem;
+  width: 30px;
+  height: 18px;
+  pointer-events: none;
+}
+.knob path:first-child {
+  fill: var(--paper);
+}
+.across {
+  display: none;
+}
+
+:global(.hc) .piece {
+  --paper: var(--card);
+}
+
+/* By the whole list's width: a job and the ones under it always lie the same way. */
+@container (min-width: 42rem) {
+  .strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .piece:not(:last-child) {
+    border-bottom: 0;
+    border-right: 1.75px solid var(--text);
+  }
+  .piece + .piece {
+    padding-left: 1.625rem;
+  }
+  .piece + .piece > :first-child {
+    margin-top: 0;
+  }
+  .piece + .piece[data-blank]::after {
+    left: 1.25rem;
+  }
+  .down {
+    display: none;
+  }
+  .across {
+    display: block;
+    top: calc(50% - 15px);
+    left: 100%;
+    width: 18px;
+    height: 30px;
+  }
+}
+
+/* A printer leaves the pieces' coats out: the knobs between them go without too. */
+@media print {
+  .piece:nth-child(n) {
+    --coat: 0%;
+  }
+}

@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, Info, CheckCircle2 } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { cn } from "@/lib/utils";
 
 interface CalloutAlertProps {
@@ -87,7 +88,11 @@ export function CalloutAlert({
         className
       )}
     >
-      {Icon && <Icon className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
+      {Icon && (
+        <span className="mt-0.5 flex shrink-0">
+          <HeadingIcon icon={Icon} className="text-current" tone={tone} seed={`callout ${tone}`} />
+        </span>
+      )}
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );

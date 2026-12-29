@@ -31,7 +31,8 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Award, Gem, Grid2X2, Radio, Scale, Users } from "lucide-react";
+import { Radio } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
@@ -42,6 +43,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClientToday } from "@/hooks/use-client-today";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { PRACTICE_ART } from "@/lib/ink/drawings/options/management-kit";
 import { MANAGEMENT30_INDEPENDENT, PRACTICE_NAMES } from "@/lib/management-kit/credit";
 import { EMPTY_MERIT, type MeritState } from "@/lib/management-kit/merit-state";
 import {
@@ -58,6 +60,7 @@ import type {
   ValuesSort,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { MK_TAB } from "./fields";
 import type { MkLiveRoom, MkLiveRoomRef, MkPractice } from "./live-slot";
@@ -68,6 +71,11 @@ const NO_AREAS: readonly string[] = [];
 
 export const MK_TABS = ["delegation", "motivators", "merit", "values", "grid"] as const;
 export type MkTab = (typeof MK_TABS)[number];
+
+/** A practice's picture on its tab, over the word. */
+const PracticeArt = ({ tab }: { tab: MkTab }) => (
+  <InkArt drawing={PRACTICE_ART[tab]} still className="h-8 w-8 shrink-0" />
+);
 
 const isTab = (v: string | null): v is MkTab => (MK_TABS as readonly unknown[]).includes(v);
 
@@ -442,24 +450,39 @@ export function ManagementKitClient() {
                 selected tab is outlined in the accent and bold, which a high-contrast
                 theme still shows. */}
             <TabsList className="grid h-auto w-full grid-cols-3 gap-1 border border-border bg-surface-deep sm:grid-cols-5">
-              <TabsTrigger value="delegation" className={MK_TAB}>
-                <Scale className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+              <TabsTrigger
+                value="delegation"
+                className={cn(MK_TAB, "flex-col justify-start self-stretch")}
+              >
+                <PracticeArt tab="delegation" />
                 {liveLabel("delegation", "Delegation")}
               </TabsTrigger>
-              <TabsTrigger value="motivators" className={MK_TAB}>
-                <Users className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+              <TabsTrigger
+                value="motivators"
+                className={cn(MK_TAB, "flex-col justify-start self-stretch")}
+              >
+                <PracticeArt tab="motivators" />
                 {liveLabel("motivators", "Motivators")}
               </TabsTrigger>
-              <TabsTrigger value="merit" className={MK_TAB}>
-                <Award className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+              <TabsTrigger
+                value="merit"
+                className={cn(MK_TAB, "flex-col justify-start self-stretch")}
+              >
+                <PracticeArt tab="merit" />
                 {PRACTICE_NAMES.merit}
               </TabsTrigger>
-              <TabsTrigger value="values" className={MK_TAB}>
-                <Gem className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+              <TabsTrigger
+                value="values"
+                className={cn(MK_TAB, "flex-col justify-start self-stretch")}
+              >
+                <PracticeArt tab="values" />
                 {liveLabel("values", "Values")}
               </TabsTrigger>
-              <TabsTrigger value="grid" className={MK_TAB}>
-                <Grid2X2 className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+              <TabsTrigger
+                value="grid"
+                className={cn(MK_TAB, "flex-col justify-start self-stretch")}
+              >
+                <PracticeArt tab="grid" />
                 {PRACTICE_NAMES.grid}
               </TabsTrigger>
             </TabsList>

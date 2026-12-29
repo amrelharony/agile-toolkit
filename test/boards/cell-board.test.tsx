@@ -413,7 +413,12 @@ describe("the cell board", () => {
     for (const row of Array.from(rows)) {
       expect(scrollers[0].contains(row)).toBe(true);
       expect(row.className).toContain("md:overflow-visible");
+      // On paper each row has the tracks itself: a subgrid cut by a sheet's end hid its cards.
+      expect(row.className).toContain("print:grid-cols-[var(--tracks)]");
     }
+    expect((scrollers[0] as HTMLElement).style.getPropertyValue("--tracks")).toBe(
+      "repeat(6, minmax(10rem, 1fr))"
+    );
     unmount();
 
     show({ layout: PILES, label: "My values", initial: [] });
@@ -426,7 +431,7 @@ describe("the cell board", () => {
     // Three or four columns are never narrower than a card's buttons: with the
     // sidebar open on a tablet they were 94 px, and the buttons ran into the
     // next column.
-    expect(only.style.gridTemplateColumns).toBe("repeat(3, minmax(8.75rem, 1fr))");
+    expect(only.style.gridTemplateColumns).toBe("repeat(3, minmax(9.25rem, 1fr))");
   });
 
   it("gives a ranked card's shift as radios, with No change in the middle unless the layout names it", () => {

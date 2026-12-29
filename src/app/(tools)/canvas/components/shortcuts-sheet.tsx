@@ -11,6 +11,7 @@ import {
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { TOOL_GROUPS } from "../lib/tool-catalog";
 import { CanvasSheet } from "./canvas-sheet";
+import { KeyCap } from "./key-cap";
 
 /** One row of the panel: what happens, and the keys (or gesture) that do it. */
 export interface ShortcutRow {
@@ -217,14 +218,10 @@ export function ShortcutsSheet() {
                 className="flex items-center justify-between gap-3 py-1.5 text-sm text-text"
               >
                 <span className="min-w-0">{row.label}</span>
-                <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                {/* However many keys, the words keep a word's width. */}
+                <span className="flex max-w-[calc(100%-5.75rem)] shrink-0 flex-wrap justify-end gap-1">
                   {row.keys.map((k) => (
-                    <kbd
-                      key={k}
-                      className="rounded border border-border bg-surface-deep px-1.5 py-0.5 font-mono text-xs text-text"
-                    >
-                      {k}
-                    </kbd>
+                    <KeyCap key={k}>{k}</KeyCap>
                   ))}
                 </span>
               </li>

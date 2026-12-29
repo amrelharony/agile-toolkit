@@ -7,15 +7,17 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import { asDrawn, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { ColumnNames } from "@/components/charts/column-names";
+import { BarGroup, BarValues, GROUP_GAP, columnMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { SayDoGrade } from "@/lib/sprints/metrics";
 import type { ChurnPoint, SayDoPoint } from "./view";
@@ -34,10 +36,36 @@ const GRADE_FILL: Record<SayDoGrade, string> = {
   over: colors.blue,
 };
 
-const axis = {
-  tick: { fill: chartTheme.axisColor, fontSize: 12 },
-  tickLine: false,
-} as const;
+/** The band's name past its right end, by a flag that stands on the 100% line. */
+function MetFlag({
+  viewBox,
+}: {
+  viewBox?: { x?: number; y?: number; width?: number; height?: number };
+}) {
+  const { x, y, width, height } = viewBox ?? {};
+  if (x === undefined || y === undefined || width === undefined || height === undefined) {
+    return null;
+  }
+  const foot = y + height / 2;
+  const pole = x + width + 5;
+  return (
+    <g>
+      <path
+        d={`M${pole} ${foot - 19}L${pole + 12} ${foot - 14.5}L${pole} ${foot - 10}Z`}
+        fill={colors.green}
+      />
+      <path
+        d={`M${pole} ${foot}V${foot - 20}`}
+        stroke="var(--text)"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+      <text x={pole - 1} y={foot + 14} fill={chartTheme.axisColor} fontSize={12}>
+        Met
+      </text>
+    </g>
+  );
+}
 
 /** Say/do % by sprint, with the 90–110% "met" band behind the bars. */
 export function SayDoChart({ data }: { data: SayDoPoint[] }) {
@@ -47,33 +75,40 @@ export function SayDoChart({ data }: { data: SayDoPoint[] }) {
       {/* ChartFigure hides the plot behind its summary and table. */}
       <BarChart
         data={data}
-        margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+        margin={{ top: 22, right: 34, left: -16, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <ReferenceArea y1={90} y2={110} fill={colors.green} fillOpacity={0.08} />
-        <ReferenceLine y={100} stroke={chartTheme.axisColor} strokeDasharray="4 4" />
-        <XAxis
-          dataKey="name"
-          {...axis}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          interval="preserveStartEnd"
+        <CartesianGrid {...ruledRows} />
+        {/* In the picture even when every sprint fell short of it. */}
+        <ReferenceArea
+          y1={90}
+          y2={110}
+          fill={colors.green}
+          fillOpacity={0.08}
+          ifOverflow="extendDomain"
+          label={<MetFlag />}
         />
-        <YAxis {...axis} axisLine={false} unit="%" allowDecimals={false} />
+        <ReferenceLine y={100} stroke={chartTheme.axisColor} strokeDasharray="4 4" />
+        <ColumnNames columns={data.length} labelEverySprint />
+        <YAxis {...valueAxis} unit="%" allowDecimals={false} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           cursor={{ fill: chartTheme.gridColor }}
           formatter={(value) => (value == null ? "No commitment" : `${value}%`)}
         />
-        <Bar {...chartMotion} dataKey="pct" name="Say/do" radius={[4, 4, 0, 0]} maxBarSize={48}>
+        <Bar {...chartMotion} {...columnMark} dataKey="pct" name="Say/do">
           {data.map((p, i) => (
             <Cell key={i} fill={p.grade ? GRADE_FILL[p.grade] : colors.cyan} />
           ))}
+          <BarValues format={(v) => `${v}%`} />
         </Bar>
       </BarChart>
     </ResponsiveContainer>
   );
 }
+
+/** Points at a bar's end: a bar of none has no figure, and one below the line has no minus. */
+const pointsMoved = (v: number) => (v === 0 ? "" : String(Math.abs(v)));
 
 /** Carried-over points, and the scope that joined (up) or left (down) after day 0. */
 export function ChurnChart({ data }: { data: ChurnPoint[] }) {
@@ -82,48 +117,59 @@ export function ChurnChart({ data }: { data: ChurnPoint[] }) {
     <ResponsiveContainer width="100%" height={240}>
       <BarChart
         data={data}
-        margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+        margin={{ top: 22, right: 12, left: -16, bottom: 0 }}
         stackOffset="sign"
+        barGap={GROUP_GAP}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <ReferenceLine y={0} stroke={chartTheme.axisColor} />
-        <XAxis
-          dataKey="name"
-          {...axis}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          interval="preserveStartEnd"
+        <ColumnNames columns={data.length} labelEverySprint />
+        <YAxis
+          {...valueAxis}
+          allowDecimals={false}
+          // Room for the figure under the lowest bar: it was printed over the sprint's name.
+          padding={data.some((d) => d.removed < 0) ? { bottom: 18 } : undefined}
         />
-        <YAxis {...axis} axisLine={false} allowDecimals={false} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           cursor={{ fill: chartTheme.gridColor }}
           formatter={(value) => (typeof value === "number" ? Math.abs(value) : value)}
+          itemSorter={asDrawn}
         />
-        <Legend wrapperStyle={{ paddingTop: "8px", ...chartTheme.legendStyle }} />
-        <Bar
-          {...chartMotion}
-          dataKey="carried"
-          name="Carried over"
-          fill={colors.amber}
-          maxBarSize={32}
-        />
-        <Bar
-          {...chartMotion}
-          dataKey="added"
-          name="Scope added"
-          stackId="scope"
-          fill={colors.purple}
-          maxBarSize={32}
-        />
-        <Bar
-          {...chartMotion}
-          dataKey="removed"
-          name="Scope removed"
-          stackId="scope"
-          fill={colors.magenta}
-          maxBarSize={32}
-        />
+        <Legend wrapperStyle={{ paddingTop: "8px", ...chartTheme.legendStyle }} itemSorter={null} />
+        <BarGroup places={data.length} bars={2}>
+          {/* The stack first: that is where the library stands it, whatever the order here. */}
+          <Bar
+            {...chartMotion}
+            {...columnMark}
+            dataKey="added"
+            name="Scope added"
+            stackId="scope"
+            fill={colors.purple}
+          >
+            <BarValues format={pointsMoved} abreast={2} />
+          </Bar>
+          <Bar
+            {...chartMotion}
+            {...columnMark}
+            dataKey="removed"
+            name="Scope removed"
+            stackId="scope"
+            fill={colors.magenta}
+          >
+            <BarValues format={pointsMoved} abreast={2} />
+          </Bar>
+          <Bar
+            {...chartMotion}
+            {...columnMark}
+            dataKey="carried"
+            name="Carried over"
+            fill={colors.amber}
+          >
+            <BarValues format={pointsMoved} abreast={2} />
+          </Bar>
+        </BarGroup>
       </BarChart>
     </ResponsiveContainer>
   );

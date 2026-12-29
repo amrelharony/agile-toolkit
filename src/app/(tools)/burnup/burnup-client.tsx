@@ -2,14 +2,7 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import {
-  AlertTriangle,
-  BarChart2,
-  ChevronDown,
-  ListChecks,
-  Trash2,
-  TrendingUp,
-} from "lucide-react";
+import { BarChart2, ChevronDown, ListChecks, Trash2, TrendingUp } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ChartCard } from "@/components/shared/chart-card";
@@ -40,7 +33,9 @@ import { dayDate } from "@/lib/sprints/series";
 import type { Sprint, SprintDay } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { BurnAdvanced } from "../burndown/advanced";
+import { BurnHill } from "../burndown/burn-hill";
 import { BurnTiles, SourceBadge, SourceBar, offLabel } from "../burndown/burn-ui";
+import { DoneTube, OFF_KNOT } from "../burndown/day-tube";
 import {
   clearDay,
   clearLog,
@@ -61,6 +56,7 @@ import {
 import { burnupChartText, type BurnupTextRow } from "./chart-text";
 import { exampleBurnup } from "./example";
 import { burnupMarkdown } from "./markdown";
+import { ScopePiles } from "./scope-piles";
 import { burnupTiles } from "./tiles";
 import { completedWarning, validateCompleted, validateScope } from "./validate";
 import { burnupView } from "./view";
@@ -165,7 +161,7 @@ function BurnupLog({
   };
 
   return (
-    <div>
+    <div className="@container">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-prose text-xs text-sub">
           {ignored
@@ -184,7 +180,7 @@ function BurnupLog({
 
       {/* One compact row per day; the note is a single-line input to keep
           the rhythm of the tracker. */}
-      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-3 border-b border-border px-1 pb-2 sm:grid">
+      <div className="mb-2 hidden grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-3 border-b border-border px-1 pb-2 @lg:grid">
         <span className="text-xs font-medium uppercase tracking-wider text-sub">Day</span>
         <span className="text-xs font-medium uppercase tracking-wider text-sub">
           Scope (total pts)
@@ -218,9 +214,9 @@ function BurnupLog({
           return (
             <div
               key={e.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 sm:grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-start sm:gap-3 sm:border-0 sm:p-0"
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-border p-2 @lg:grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] @lg:items-start @lg:gap-3 @lg:border-0 @lg:p-0"
             >
-              <div className="flex flex-col sm:pt-1.5">
+              <div className="flex flex-col @lg:pt-1.5">
                 <span className="font-data text-sm font-semibold text-accent">Day {e.day}</span>
                 <span className="text-xs text-sub">
                   {e.afterEnd ? `${date}, after the end` : date}
@@ -234,13 +230,13 @@ function BurnupLog({
                 variant="danger-ghost"
                 disabled={readOnly || !e.stored}
                 onClick={() => clearOneDay(e.day)}
-                className="min-touch-coarse h-9 w-9 justify-self-end disabled:opacity-30 sm:order-last"
+                className="min-touch-coarse h-9 w-9 justify-self-end disabled:opacity-30 @lg:order-last"
               />
 
               {/* The column headings are for a wider screen: on a phone each box
                   says which number it takes. */}
-              <div className="col-span-2 space-y-1 sm:col-span-1">
-                <span className="text-xs text-sub sm:hidden">Scope (total pts)</span>
+              <div className="col-span-2 space-y-1 @lg:col-span-1 @lg:space-y-0">
+                <span className="text-xs text-sub @lg:hidden">Scope (total pts)</span>
                 <DraftInput
                   id={inputId(e.day)}
                   type="number"
@@ -266,8 +262,8 @@ function BurnupLog({
                 )}
               </div>
 
-              <div className="col-span-2 space-y-1 sm:col-span-1">
-                <span className="text-xs text-sub sm:hidden">Completed (pts)</span>
+              <div className="col-span-2 space-y-1 @lg:col-span-1 @lg:space-y-0">
+                <span className="text-xs text-sub @lg:hidden">Completed (pts)</span>
                 <DraftInput
                   type="number"
                   inputMode="decimal"
@@ -305,7 +301,7 @@ function BurnupLog({
               {ignored ? (
                 // The note is the day's, shared: while the board is the
                 // source it is edited in the board's rows above.
-                <p className="col-span-2 text-xs text-sub sm:col-span-1 sm:pt-2.5">
+                <p className="col-span-2 text-xs text-sub @lg:col-span-1 @lg:pt-2.5">
                   {e.description ?? ""}
                 </p>
               ) : (
@@ -317,7 +313,7 @@ function BurnupLog({
                   readOnly={readOnly}
                   maxLength={280}
                   onCommit={(v) => setNote(e.day, v)}
-                  wrapperClassName="col-span-2 sm:col-span-1"
+                  wrapperClassName="col-span-2 @lg:col-span-1"
                   className="text-xs"
                 />
               )}
@@ -370,8 +366,9 @@ function BoardDays({
       </p>
     );
   }
+  const most = Math.max(...shown.map((d) => (d.scope ?? 0) + d.removed));
   return (
-    <ul className="space-y-2" aria-label="Scope and points done by day, from the board">
+    <ul className="ink-thread @container" aria-label="Scope and points done by day, from the board">
       {shown.map((d) => {
         const off = offLabel(d);
         const moves = [
@@ -381,7 +378,8 @@ function BoardDays({
         return (
           <li
             key={d.day}
-            className="grid grid-cols-1 gap-2 rounded-md border border-border p-2 sm:grid-cols-[120px_1fr_1.2fr] sm:items-center sm:gap-3"
+            className="grid grid-cols-1 gap-2 pb-4 pl-7 last:pb-0 @xs:grid-cols-[100px_minmax(0,1fr)] @xs:gap-x-4 @lg:grid-cols-[100px_minmax(0,1fr)_minmax(0,1.2fr)]"
+            style={d.off ? OFF_KNOT : undefined}
           >
             <div className="flex flex-col">
               <span className="font-data text-sm font-semibold text-accent">Day {d.day}</span>
@@ -390,11 +388,20 @@ function BoardDays({
                 {off ? ` · ${off}` : ""}
               </span>
             </div>
-            <p className="text-sm text-text">
-              <span className="font-data font-semibold">{fmt(d.done ?? 0)}</span> of{" "}
-              {fmt(d.scope ?? 0)} done
-              {moves.length > 0 && <span className="text-sub"> · {moves.join(", ")}</span>}
-            </p>
+            <div className="min-w-0">
+              <p className="text-sm text-text">
+                <span className="font-data font-semibold">{fmt(d.done ?? 0)}</span> of{" "}
+                {fmt(d.scope ?? 0)} done
+                {moves.length > 0 && <span className="text-sub"> · {moves.join(", ")}</span>}
+              </p>
+              <DoneTube
+                max={most}
+                scope={d.scope ?? 0}
+                done={d.done ?? 0}
+                added={d.added}
+                removed={d.removed}
+              />
+            </div>
             <DraftInput
               type="text"
               placeholder="Optional note"
@@ -405,6 +412,7 @@ function BoardDays({
               onCommit={(v) => {
                 if (!readOnly) writeBurnupDay(sprint.id, d.day, { note: v });
               }}
+              wrapperClassName="@xs:col-start-2 @lg:col-start-auto"
               className="text-xs"
             />
           </li>
@@ -526,9 +534,12 @@ function BurnupSprint({
   const forecast = forecastNote(burn, status, "meet");
   return (
     <div className="space-y-6">
-      <p data-burn-verdict aria-live="polite" className="text-sm font-medium text-text">
-        {status.scopeVerdict}
-      </p>
+      <div className="flex items-center gap-4">
+        <BurnHill burn={burn} status={status} way="up" />
+        <p data-burn-verdict aria-live="polite" className="min-w-0 text-sm font-medium text-text">
+          {status.scopeVerdict}
+        </p>
+      </div>
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -565,8 +576,13 @@ function BurnupSprint({
         }
         footer={
           churned ? (
-            <div className="flex items-center gap-2 rounded-md border border-accent-amber/20 bg-accent-amber/8 px-3 py-2 text-xs text-accent-amber">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-3 rounded-md border border-accent-amber/20 bg-accent-amber/8 px-3 py-2 text-xs text-accent-amber">
+              <ScopePiles
+                initial={burn.initialScope}
+                now={burn.scopeNow}
+                added={burn.scopeAdded}
+                removed={burn.scopeRemoved}
+              />
               {`${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${fmt(burn.initialScope)} → ${fmt(
                 burn.scopeNow
               )}).`}

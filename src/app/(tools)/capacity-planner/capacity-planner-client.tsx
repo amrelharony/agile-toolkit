@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ElementType } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import {
   ArrowRight,
   CalendarPlus,
-  Clock,
   PieChart,
   Plus,
   RefreshCw,
   Settings2,
   Target,
-  UserCheck,
   Users,
-  Zap,
 } from "lucide-react";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
+import { MiniDial } from "@/components/ink/mini-dial";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import {
   useNextStepPreview,
@@ -51,6 +52,8 @@ import { plural } from "@/lib/charts/chart-text";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { CAPACITY_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { nib } from "@/lib/ink/draft";
+import { DAYS_OFF, TEAM } from "@/lib/ink/drawings/options/capacity-planner";
 import { AMR_CALENDAR } from "@/lib/mascot/pictures/calendar";
 import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
@@ -71,6 +74,7 @@ import {
   forecastHint,
   isBlankMember,
   planCapacity,
+  pointsForecast,
   type ForecastContext,
 } from "@/lib/sprints/capacity";
 import { sprintLength, type SprintLength } from "@/lib/sprints/cadence";
@@ -88,6 +92,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
 import { buildExampleMembers } from "./example";
+import { HoursJug, JugMark } from "./hours-jug";
 import { toMarkdown } from "./markdown";
 import { MemberAddForm, MemberRow } from "./member-row";
 import {
@@ -108,6 +113,7 @@ import {
   validateCommitment,
 } from "./model";
 import { NumberField } from "./number-field";
+import { PointsPile } from "./points-pile";
 import { revertRosterSync, syncFromRoster, type RosterSyncResult } from "./roster-sync";
 
 const TOOL_ID = "capacity-planner";
@@ -467,28 +473,51 @@ const CONFIDENCE_TONE: Record<"high" | "medium" | "low", string> = {
   low: "border-border bg-surface text-sub",
 };
 
+const CONFIDENCE_LEVEL = { low: 1, medium: 2, high: 3 } as const;
+
+/** Three posts, painted up to the level the word beside them names. */
+function ConfidencePosts({ level }: { level: 1 | 2 | 3 }) {
+  return (
+    <svg viewBox="0 0 24 20" className="h-5 w-6 shrink-0" aria-hidden="true" focusable="false">
+      {[1, 2, 3].map((n) => (
+        <rect
+          key={n}
+          x={n * 8 - 6.8}
+          y={18 - n * 5.4}
+          width={5}
+          height={n * 5.4}
+          rx={1.4}
+          fill={n <= level ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth={1.4}
+        />
+      ))}
+    </svg>
+  );
+}
+
 function SummaryCard({
   label,
   value,
   unit,
-  icon: Icon,
+  art,
 }: {
   label: string;
   value: string | number;
   unit?: string;
-  icon: ElementType;
+  /** What the figure counts, drawn: the jug and the dial show how much of it. */
+  art: ReactNode;
 }) {
   // Two to a row on a phone (about 150 px each): a little less padding, the
   // label free to wrap ("Avg / Availability") and the unit free to drop under
   // a long value. From `sm` up the tile is as it was.
   return (
-    <Card className="border-border bg-surface">
+    <Card className="taped border-border bg-surface" style={turnOf(label, 7)}>
       <CardContent className="p-4 sm:p-5">
-        {/* min-w-min: where a word is wider than the space beside the icon (present mode), the label goes under it whole. */}
+        {/* min-w-min: where a word is wider than the space beside the picture (present mode), the label goes under it whole. */}
         <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-3">
-          <div className="shrink-0 rounded-lg bg-accent/10 p-2">
-            <Icon className="h-5 w-5 text-accent" aria-hidden="true" />
-          </div>
+          {/* Paper leaves out two of the four by itself, so it leaves out them all. */}
+          <span className="flex shrink-0 print:hidden">{art}</span>
           <span className="min-w-min flex-1 text-sm text-sub">{label}</span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-1.5">
@@ -687,6 +716,8 @@ function PlanEditor({
   // The days off the hours take: none past the end of a sprint shortened under them.
   const daysOffOf = (m: CapacityMember) => appliedDaysOff(m, config);
   const fullMemberHours = effectiveHours({ availability: 100, daysOff: 0 }, config);
+  /** How full the jug is: what is left of full time. */
+  const share = breakdown.fullTime > 0 ? breakdown.capacity / breakdown.fullTime : 0;
   // A sprint's commitment is the one Sprint Planning records on the sprint.
   const committed = sprint ? committedPoints(sprint) : null;
 
@@ -841,9 +872,12 @@ function PlanEditor({
 
         <MemberAddForm sprintDays={config.sprintDays} roster={roster} onAdd={addMember} />
 
-        <div className="flex items-center justify-between border-t border-border px-1 pt-4">
+        {/* The end of a sum: a line under the column, two under the result. */}
+        <div className="relative flex items-center gap-3 border-t-2 border-text px-1 pt-4">
+          <JugMark share={share} />
           <span className="text-sm font-medium text-sub">Sprint Total</span>
-          <div className="flex items-baseline gap-1.5">
+          <div className="relative ml-auto flex items-baseline gap-1.5 pb-2.5">
+            <SumLines />
             <span className="font-data text-2xl font-bold text-accent">
               {fmt(summary.totalHours)}
             </span>
@@ -854,11 +888,12 @@ function PlanEditor({
 
       {/* ---- Per-person breakdown ---- */}
       {members.some((m) => m.name) && (
-        <div>
+        // By its own width: beside the site's open menu a tablet has room for one card across.
+        <div className="@container">
           <h2 className="mb-4 font-display text-lg font-semibold text-text">
             Per-Person Breakdown
           </h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
             {members
               .filter((m) => m.name)
               .map((m) => {
@@ -867,9 +902,10 @@ function PlanEditor({
                 // Share of what a fully available person with no days off gets.
                 const pct = fullMemberHours > 0 ? (hours / fullMemberHours) * 100 : 0;
                 return (
-                  <Card key={m.id} className="border-border bg-surface">
+                  <Card key={m.id} className="border-border bg-surface print:break-inside-avoid">
                     <CardContent className="p-4">
                       <div className="mb-2 flex items-start justify-between gap-2">
+                        <PersonBadge name={m.name} className="h-9 w-9 text-sm" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-text">{m.name}</p>
                           {m.role && <p className="text-xs text-sub">{m.role}</p>}
@@ -884,7 +920,7 @@ function PlanEditor({
                         </span>
                       </div>
                       <div
-                        className="h-2 w-full overflow-hidden rounded-full bg-card"
+                        className="meter"
                         role="progressbar"
                         aria-label={`${m.name}: share of a full sprint`}
                         aria-valuenow={Math.round(Math.min(pct, 100))}
@@ -892,9 +928,10 @@ function PlanEditor({
                         aria-valuemax={100}
                       >
                         <div
-                          className="h-full rounded-full bg-accent transition-all duration-300"
+                          className="meter-fill transition-[width] duration-300"
                           style={{ width: `${Math.min(pct, 100)}%` }}
                         />
+                        <AwayPart days={off} of={config.sprintDays} />
                       </div>
                       <div className="mt-1.5 flex items-center justify-between text-xs text-sub">
                         <span>{m.availability}% avail</span>
@@ -927,25 +964,31 @@ function PlanEditor({
             label="Total Capacity"
             value={fmt(summary.totalHours)}
             unit="hours"
-            icon={Zap}
+            art={<JugMark share={share} />}
           />
           <SummaryCard
             label="Team Size"
             value={counted.members.length}
             unit={counted.members.length === 1 ? "member" : "members"}
-            icon={Users}
+            art={<InkArt drawing={TEAM} still rich className="h-11 w-11 shrink-0" />}
           />
           <SummaryCard
             label="Avg Availability"
             value={fmt(summary.avgAvailability)}
             unit="%"
-            icon={UserCheck}
+            art={
+              <MiniDial
+                left={summary.avgAvailability / 100}
+                color="var(--accent)"
+                className="h-11 w-11"
+              />
+            }
           />
           <SummaryCard
             label="Total Days Off"
             value={fmt(summary.totalDaysOff)}
             unit={summary.totalDaysOff === 1 ? "day" : "days"}
-            icon={Clock}
+            art={<InkArt drawing={DAYS_OFF} still rich className="h-11 w-11 shrink-0" />}
           />
         </div>
 
@@ -957,17 +1000,19 @@ function PlanEditor({
             sprints={sprints}
             velocity={velocity}
             forecast={forecast}
+            committed={sprint ? committed : typedPoints(config.pointsCommitted)}
           />
         </div>
 
         {/* ---- Sprint configuration ---- */}
         <SectionCard
           title="Sprint Configuration"
+          contentClassName="@container/config"
           icon={Settings2}
           titleSize="lg"
           headerClassName="pb-4"
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 @[24rem]/config:grid-cols-2 @[46rem]/config:grid-cols-4">
             <NumberField
               label="Sprint length"
               value={config.sprintDays}
@@ -1093,6 +1138,35 @@ function SprintLengthHint({
   );
 }
 
+const RESULT_LINES = `${nib("M1 2.4Q50 1.4 99 2.6", 1.9, 3)}${nib("M2 6.4Q52 7.4 98 6", 1.9, 8)}`;
+
+/** Two pen strokes under a sum's result. */
+function SumLines() {
+  return (
+    <svg
+      viewBox="0 0 100 9"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-2 w-full"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="ink-fill-ink" d={RESULT_LINES} />
+    </svg>
+  );
+}
+
+/** The days off as the dashed end of a person's tube, as long as their share of the sprint. */
+function AwayPart({ days, of }: { days: number; of: number }) {
+  if (!(days > 0) || !(of > 0)) return null;
+  return (
+    <div
+      className="ml-auto h-full flex-none rounded-[2px] border border-dashed border-sub"
+      style={{ width: `${Math.min(1, days / of) * 100}%` }}
+      data-days-off={days}
+    />
+  );
+}
+
 /** From full time to capacity, one deduction per line, with the verdict on top. */
 function HoursBreakdownCard({
   breakdown: b,
@@ -1111,10 +1185,11 @@ function HoursBreakdownCard({
     [interruptionLabel(config.focusFactor), b.interruptionHours],
   ];
   return (
-    <SectionCard title="Where the hours go" icon={PieChart}>
+    <SectionCard title="Where the hours go" icon={PieChart} className="print:break-inside-avoid">
       <p className="mb-3 text-sm font-medium text-text" data-field="verdict">
         {capacityVerdict(b)}
       </p>
+      <HoursJug breakdown={b} />
       <table className="w-full text-sm">
         <caption className="sr-only">
           Hours from full time down to the sprint&apos;s capacity
@@ -1164,12 +1239,15 @@ function ForecastCard({
   sprints,
   velocity,
   forecast,
+  committed,
 }: {
   plan: CapacityPlan;
   sprint: Sprint | undefined;
   sprints: Sprint[];
   velocity: number | null;
   forecast: ForecastContext;
+  /** The points committed so far; null for none. */
+  committed: number | null;
 }) {
   const [cadence] = useCeremonyCadence();
   // Every finished sprint, oldest first by end date, for the checks below:
@@ -1190,12 +1268,17 @@ function ForecastCard({
     ? `Velocity ${changeText(change)} points a ${perDay ? "working day" : "sprint"} ${plural(ago, "sprint")} ago`
     : null;
   const hint = forecastHint(plan, velocity, forecast);
+  const suggested = useMemo(
+    () => pointsForecast(plan, velocity, forecast),
+    [plan, velocity, forecast]
+  );
 
   return (
-    <SectionCard title="Points forecast" icon={Target}>
-      <p className="text-sm text-text" data-field="forecast">
+    <SectionCard title="Points forecast" icon={Target} className="print:break-inside-avoid">
+      <p className="mb-3 text-sm text-text" data-field="forecast">
         {forecastSentence(plan, velocity, forecast)}
       </p>
+      <PointsPile forecast={suggested} velocity={velocity} committed={committed} />
       {hint && (
         <p className="mt-2 text-xs text-sub" data-field="forecast-hint">
           {hint}
@@ -1219,11 +1302,12 @@ function ForecastCard({
             <span className="text-xs font-medium text-sub">Forecast confidence</span>
             <div
               className={cn(
-                "inline-flex h-9 items-center rounded-md border px-3 font-mono text-xs uppercase tracking-wider",
+                "inline-flex h-9 items-center gap-2 rounded-md border px-3 font-mono text-xs uppercase tracking-wider",
                 CONFIDENCE_TONE[confidence]
               )}
               title={`Bayesian forecast confidence from ${steady.length} finished sprints`}
             >
+              <ConfidencePosts level={CONFIDENCE_LEVEL[confidence]} />
               {confidence}
             </div>
             <p className="text-xs text-sub">
@@ -1270,6 +1354,13 @@ function ForecastCard({
       </AdvancedAnalysis>
     </SectionCard>
   );
+}
+
+/** The general plan's commitment as a number; null while none is typed. */
+function typedPoints(value: string | undefined): number | null {
+  const text = String(value ?? "").trim();
+  const n = Number(text);
+  return text !== "" && Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 /** The points committed to `sprint` in Sprint Planning; null while a planned sprint has none. */
@@ -1328,7 +1419,7 @@ function PointsCommitted({
     if (checked.ok && checked.value !== value) onChange(checked.value);
   };
   return (
-    <div className="mt-5 max-w-sm space-y-1.5">
+    <div className="mt-5 space-y-1.5 @[46rem]/config:w-[calc(50%_-_0.5rem)]">
       <Label
         htmlFor="capacity-points-committed"
         className="flex items-center gap-1.5 text-sm text-text"

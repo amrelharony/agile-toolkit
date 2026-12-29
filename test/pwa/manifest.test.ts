@@ -19,12 +19,18 @@ describe("web app manifest", () => {
     for (const icon of m.icons ?? []) {
       expect(existsSync(pub(icon.src)), icon.src).toBe(true);
       // PNG signature
-      expect(readFileSync(pub(icon.src)).subarray(1, 4).toString(), icon.src).toBe("PNG");
+      const png = readFileSync(pub(icon.src));
+      expect(png.subarray(1, 4).toString(), icon.src).toBe("PNG");
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(icon.sizes);
     }
   });
 
   it("ships the iOS touch icon and a service worker that never caches API or auth routes", () => {
-    expect(existsSync(pub("apple-touch-icon.png"))).toBe(true);
+    const apple = readFileSync(pub("apple-touch-icon.png"));
+    expect([apple.readUInt32BE(16), apple.readUInt32BE(20)]).toEqual([180, 180]);
+    const tab = readFileSync(join(process.cwd(), "src/app/icon.svg"), "utf8");
+    expect(tab).toContain("prefers-color-scheme:dark");
+    expect(tab).toContain('class="wash"');
     const sw = readFileSync(pub("sw.js"), "utf8");
     expect(sw).toMatch(/NEVER_CACHE = \/\^\\\/\(api\|auth\|settings/);
     expect(sw).toContain('request.mode === "navigate"');

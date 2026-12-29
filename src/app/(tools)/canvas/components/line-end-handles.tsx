@@ -99,8 +99,8 @@ function LineEndHandlesImpl({
                 height: dot,
                 transform: `translate(${-push.x}px, ${-push.y}px)`,
                 // Filled where it's stuck to something.
-                background: stuckEnd(line, end) ? "var(--accent)" : "#0b0f17",
-                border: "1.5px solid var(--accent)",
+                background: stuckEnd(line, end) ? "var(--accent)" : "var(--card)",
+                border: "2px solid var(--accent)",
                 borderRadius: "50%",
                 pointerEvents: "none",
               }}

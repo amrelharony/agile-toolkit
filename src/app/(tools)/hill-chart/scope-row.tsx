@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * One scope under the hill: its number (the dot's), title and position (a
- * box that moves it, the keyboard and screen-reader path), the side it is
- * on, the story it follows with that story's status (or an epic with its
+ * One scope under the hill: its token (the hill's), title and position (a
+ * box that moves it, the keyboard and screen-reader path) with its place on a
+ * small hill beside it, the side it is on, the story it follows with that story's status (or an epic with its
  * roll-up), its note, when it last moved, and the words "Stuck" or "Check".
  * A stuck scope offers "Raise as an impediment". Edit in place; delete has
  * Undo (the page's).
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Link from "@/components/motion/transition-link";
 import { Pencil, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
@@ -30,6 +30,7 @@ import {
   type ScopeValues,
 } from "@/lib/hill-chart/model";
 import { ScopeFields, type LinkOption } from "./fields";
+import { ScopeToken, SmallHill } from "./hill-art";
 import {
   positionError,
   scopeDraftFrom,
@@ -57,6 +58,8 @@ export interface ScopeRowProps {
   epic?: { title: string; progress: string; href: string };
   /** How it moved since the check-in compared against ("forward 20"). */
   since?: string;
+  /** Where it was at that check-in, when it was on the chart then. */
+  from?: number | null;
   stories: readonly LinkOption[];
   epics: readonly LinkOption[];
   editing: boolean;
@@ -85,6 +88,7 @@ function ScopeView({
   story,
   epic,
   since,
+  from,
   sendBlocked,
   source,
   getLinks,
@@ -105,6 +109,10 @@ function ScopeView({
   const inputId = useId();
   const errorId = useId();
   const side = sideOf(scope.position);
+  const place = useMemo(
+    () => [{ id: scope.id, from, to: scope.position }],
+    [scope.id, from, scope.position]
+  );
 
   const save = () => {
     const problem = positionError(typed);
@@ -130,17 +138,12 @@ function ScopeView({
     <li
       className={cn(
         "space-y-2 rounded-lg border bg-card p-3",
-        stuck ? "border-warning/30" : "border-border"
+        stuck ? "border-warning" : "border-border"
       )}
       data-scope-row={scope.id}
     >
       <div className="flex items-start gap-2">
-        <span
-          className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-bg text-xs font-semibold text-text"
-          aria-hidden="true"
-        >
-          {number}
-        </span>
+        <ScopeToken number={number} side={side} className="mt-0.5 h-7 w-7" />
         <div className="min-w-0 flex-1">
           <p className="break-words text-sm font-medium text-text" data-scope-title={scope.id}>
             {scope.title}
@@ -191,38 +194,41 @@ function ScopeView({
 
       {/* The label on its own line, so the readout sits right beside the box
           on every scope, however long the scope's name. */}
-      <div className="space-y-1">
-        <label htmlFor={inputId} className="block text-xs text-sub">
-          Position of {scope.title}
-        </label>
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
-            id={inputId}
-            inputMode="numeric"
-            className="w-24"
-            value={typed}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={save}
-            onKeyDown={onKeyDown}
-          />
-          <span className="text-xs text-sub" aria-hidden="true">
-            {scope.position}, {SIDE_WORD[side]}
-          </span>
-          {stuck && (
-            <SendToMenu
-              routes={["impediment"]}
-              disabled={Boolean(sendBlocked)}
-              item={source}
-              sentTo={scope.sentTo}
-              getLinks={getLinks}
-              onLinksChange={onLinksChange}
-              itemLabels={{ impediment: "Raise as an impediment" }}
-              className="h-8"
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <label htmlFor={inputId} className="block text-xs text-sub">
+            Position of {scope.title}
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Input
+              id={inputId}
+              inputMode="numeric"
+              className="w-24"
+              value={typed}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(e) => setTyped(e.target.value)}
+              onBlur={save}
+              onKeyDown={onKeyDown}
             />
-          )}
+            <span className="text-xs text-sub" aria-hidden="true">
+              {scope.position}, {SIDE_WORD[side]}
+            </span>
+            {stuck && (
+              <SendToMenu
+                routes={["impediment"]}
+                disabled={Boolean(sendBlocked)}
+                item={source}
+                sentTo={scope.sentTo}
+                getLinks={getLinks}
+                onLinksChange={onLinksChange}
+                itemLabels={{ impediment: "Raise as an impediment" }}
+                className="h-8"
+              />
+            )}
+          </div>
         </div>
+        <SmallHill marks={place} />
       </div>
       {error && (
         <p id={errorId} className="text-xs text-danger" role="alert">

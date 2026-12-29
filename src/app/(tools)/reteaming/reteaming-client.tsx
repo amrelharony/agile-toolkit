@@ -57,11 +57,13 @@ import type { Reteaming } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
+import { PatternMark } from "./change-picture";
 import { reteamingToMarkdown } from "./markdown";
 import type { ReteamingHandle, ReteamingWrite } from "./reteaming-handle";
 import { ReteamingView } from "./reteaming-view";
 import { StartReteaming, type StartDraft, type StartValues } from "./start-form";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "reteaming";
 const NONE: readonly never[] = [];
@@ -285,7 +287,7 @@ export function ReteamingClient() {
               {startCard}
             </>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <ListBeside>
               <nav aria-label="Team changes" className="min-w-0 space-y-2">
                 <ul className="space-y-1.5">
                   {reteamings.map((r) => {
@@ -300,19 +302,26 @@ export function ReteamingClient() {
                             select(r.id);
                           }}
                           className={cn(
-                            "w-full min-w-0 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            "flex w-full min-w-0 items-start gap-3 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                             current
                               ? "border-2 border-accent bg-accent/10"
                               : "border-border bg-card hover:border-accent/40"
                           )}
                         >
-                          <span className="block break-words text-sm font-medium text-text">
-                            {r.title}
-                          </span>
-                          <span className="block text-xs text-sub">
-                            {[patternOf(r.pattern).name, STATUS_LABELS[r.status], dayLabel(r.date)]
-                              .filter(Boolean)
-                              .join(" · ")}
+                          <PatternMark r={r} className="h-9 w-9" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-sm font-medium text-text">
+                              {r.title}
+                            </span>
+                            <span className="block text-xs text-sub">
+                              {[
+                                patternOf(r.pattern).name,
+                                STATUS_LABELS[r.status],
+                                dayLabel(r.date),
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
                           </span>
                         </button>
                       </li>
@@ -342,9 +351,9 @@ export function ReteamingClient() {
                   <section aria-labelledby={`${selected.id}-heading`} className="min-w-0 space-y-3">
                     <h2
                       id={`${selected.id}-heading`}
-                      className="flex items-start gap-2 text-lg font-semibold text-text"
+                      className="flex items-center gap-4 text-lg font-semibold text-text"
                     >
-                      <Split className="mt-1 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+                      <PatternMark r={selected} />
                       <span
                         ref={headingRef}
                         tabIndex={-1}
@@ -364,7 +373,7 @@ export function ReteamingClient() {
                   </section>
                 )}
               </div>
-            </div>
+            </ListBeside>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
             <ExportButton

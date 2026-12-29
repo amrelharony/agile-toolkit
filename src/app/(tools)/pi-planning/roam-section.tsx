@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ClipboardList, Pencil, ShieldAlert } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { notePaper } from "@/components/boards/board-art";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -23,6 +25,7 @@ import { findLink } from "@/lib/handoffs/links";
 import type { HandoffLinkStore } from "@/lib/handoffs/send";
 import { riskRoute } from "@/lib/handoffs/targets/risk";
 import { PI_PLANNING_ACTIONS } from "@/lib/history/event-actions";
+import { IMPACT_BURST, RAIN_CLOUD, ROAM_ART } from "@/lib/ink/drawings/options/pi-planning";
 import {
   ROAM_NOTE_MAX,
   ROAM_OWNER_MAX,
@@ -37,7 +40,6 @@ import {
   ROAM_GROUPS,
   ROAM_GROUP_LABEL,
   ROAM_LABEL,
-  ROAM_MEANING,
   canLogRisk,
   piItemRef,
   roamGroups,
@@ -51,6 +53,7 @@ import type { Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { SelectField } from "../dependency-map/fields";
 import { useFocusFirst } from "./forms";
+import { RoamSheet } from "./roam-sheet";
 
 type Log = (action: string, payload?: Record<string, unknown>) => void;
 type Update = (fn: (s: PiState) => PiState) => void;
@@ -197,6 +200,7 @@ function RatingFields({ form }: { form: ItemFormState<RatingDraft, keyof RatingD
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <ScalePicker
         label="Likelihood"
+        art={RAIN_CLOUD}
         size="sm"
         steps={LIKELIHOOD_STEPS}
         value={draft.likelihood}
@@ -207,6 +211,7 @@ function RatingFields({ form }: { form: ItemFormState<RatingDraft, keyof RatingD
       />
       <ScalePicker
         label="Impact"
+        art={IMPACT_BURST}
         size="sm"
         steps={IMPACT_STEPS}
         value={draft.impact}
@@ -457,13 +462,7 @@ export function RoamSection({
           </div>
         )}
       </div>
-      <ul className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-xs text-sub sm:grid-cols-2">
-        {ROAM_STATUSES.map((s) => (
-          <li key={s}>
-            <span className="font-medium text-text">{ROAM_LABEL[s]}</span>: {ROAM_MEANING[s]}
-          </li>
-        ))}
-      </ul>
+      <RoamSheet groups={groups} />
 
       {suggested && suggested.items.length > 0 && (
         <AiSuggestions
@@ -487,10 +486,14 @@ export function RoamSection({
 
       {ROAM_GROUPS.filter((g) => groups[g].length > 0).map((g) => (
         <section key={g} aria-labelledby={`roam-${g}`} className="space-y-2">
-          <h3 id={`roam-${g}`} className="text-sm font-semibold text-text">
-            {ROAM_GROUP_LABEL[g]} <span className="font-normal text-sub">({groups[g].length})</span>
+          <h3 id={`roam-${g}`} className="flex items-center gap-2 text-sm font-semibold text-text">
+            <InkArt drawing={ROAM_ART[g]} still className="h-8 w-8 shrink-0" />
+            <span>
+              {ROAM_GROUP_LABEL[g]}{" "}
+              <span className="font-normal text-sub">({groups[g].length})</span>
+            </span>
           </h3>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {groups[g].map((risk) => {
               const name = risk.title || "Untitled risk";
               const sent = registerLink(risk);
@@ -498,7 +501,8 @@ export function RoamSection({
               return (
                 <li
                   key={risk.id}
-                  className="min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3"
+                  className="ink-note min-w-0 space-y-2 p-3"
+                  style={notePaper(undefined)}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                     <div className="min-w-0 flex-1 basis-48">

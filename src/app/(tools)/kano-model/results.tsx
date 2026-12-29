@@ -1,5 +1,9 @@
 "use client";
 
+import { MapAxes } from "@/components/ink/diagram";
+import { InkArt } from "@/components/ink/ink-art";
+import { MapDot } from "@/components/ink/map-dot";
+import { RuledSheet } from "@/components/ink/ruled-sheet";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { cn } from "@/lib/utils";
@@ -29,6 +33,7 @@ import {
   shownCoefficients,
   type FeatureView,
 } from "./model";
+import { ANSWER_FACE, GROUP_CURVE } from "./kano-art";
 import { applyKanoRound, holdsRound } from "./survey";
 
 /** Each category's chip colours, as theme tokens (never a hex). */
@@ -51,13 +56,36 @@ const DOT: Record<KanoCategory, string> = {
   questionable: "bg-sub",
 };
 
+const dotOf = (f: FeatureView) => (f.category ? DOT[f.category] : "bg-sub");
+
+/** The map's quarters, from the top left: what a feature there turns out to be. */
+const PANES: { category: KanoCategory; className: string; ink: string; low?: boolean }[] = [
+  { category: "attractive", className: "bg-success/10", ink: "text-success" },
+  { category: "performance", className: "bg-accent/10", ink: "text-accent" },
+  { category: "indifferent", className: "bg-sub/5", ink: "text-sub", low: true },
+  { category: "must-be", className: "bg-danger/10", ink: "text-danger", low: true },
+];
+
+/** Two quarters' names, over or under the map: inside it a dot could lie on them. */
+function PaneNames({ panes }: { panes: typeof PANES }) {
+  return (
+    <div className="grid grid-cols-2 text-center text-sm font-semibold">
+      {panes.map((pane) => (
+        <span key={pane.category} className={pane.ink}>
+          {KANO_CATEGORY_LABEL[pane.category]}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const CLASS_TONE: Record<KanoClass, string> = {
-  A: "text-success",
-  O: "text-accent",
-  M: "text-danger",
+  A: "bg-success/20 text-success",
+  O: "bg-accent/20 text-accent",
+  M: "bg-danger/20 text-danger",
   I: "text-sub",
-  R: "text-warning",
-  Q: "text-sub",
+  R: "bg-warning/20 text-warning",
+  Q: "bg-sub/10 text-sub",
 };
 
 /**
@@ -79,38 +107,59 @@ export function EvaluationTable() {
         class straight away. Better = (A + O) ÷ (A + O + M + I), Worse = −(O + M) ÷ (A + O + M + I),
         from {KANO_MIN_RESPONSES} answers that aren&apos;t R or Q.
       </p>
-      <div className="scroll-x-snap relative">
-        <table className="text-xs">
+      {/* Narrow, the rows go without their faces: the table then fits a phone. */}
+      <div className="scroll-x-snap relative @container">
+        <table className="mb-1 mr-1 border-separate border-spacing-0 text-xs">
           <caption className="sr-only">
             The Kano evaluation table: rows are the answer if it has the feature, columns the answer
             if it doesn&apos;t.
           </caption>
           <thead>
             <tr>
-              <th scope="col" className="py-1 pr-2 text-left font-medium text-sub">
-                Has it ↓ / doesn&apos;t →
+              <th scope="col" className="py-1 text-left align-bottom font-medium text-sub">
+                <span className="block w-14 @md:w-auto @md:pr-3">Has it ↓ / doesn&apos;t →</span>
               </th>
               {KANO_ANSWERS.map((d) => (
-                <th key={d} scope="col" className="px-2 py-1 text-center font-medium text-sub">
+                <th
+                  key={d}
+                  scope="col"
+                  className="w-12 min-w-12 py-1 text-center align-bottom font-medium text-sub @md:w-[4.75rem] @md:min-w-[4.75rem]"
+                >
+                  <InkArt
+                    drawing={ANSWER_FACE[d]}
+                    still
+                    className="ink-slot mx-auto mb-1 h-8 w-8"
+                  />
                   {KANO_ANSWER_LABEL[d]}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {KANO_ANSWERS.map((f) => (
-              <tr key={f}>
-                <th scope="row" className="py-1 pr-2 text-left font-normal text-sub">
-                  {KANO_ANSWER_LABEL[f]}
+            {KANO_ANSWERS.map((f, row) => (
+              <tr key={f} className="h-11">
+                <th scope="row" className="text-left font-normal text-sub">
+                  <span className="flex w-14 items-center gap-2 pr-1 @md:w-auto @md:pr-3">
+                    <InkArt
+                      drawing={ANSWER_FACE[f]}
+                      still
+                      className="ink-slot hidden h-8 w-8 shrink-0 @md:block"
+                    />
+                    {KANO_ANSWER_LABEL[f]}
+                  </span>
                 </th>
-                {KANO_ANSWERS.map((d) => {
+                {KANO_ANSWERS.map((d, column) => {
                   const c = KANO_TABLE[f][d];
                   return (
                     <td
                       key={d}
-                      className={cn("px-2 py-1 text-center font-mono font-medium", CLASS_TONE[c])}
+                      className={cn(
+                        "relative h-11 text-center font-mono text-sm font-semibold",
+                        CLASS_TONE[c]
+                      )}
                       title={KANO_CATEGORY_LABEL[KANO_CLASS_CATEGORY[c]]}
                     >
+                      {row === 0 && column === 0 && <RuledSheet rows={5} columns={5} />}
                       {c}
                     </td>
                   );
@@ -158,8 +207,10 @@ export function plotSummary(points: readonly FeatureView[]): string {
   ].join(" ");
 }
 
+/** Where 0 and 1 lie, in percent from the map's edge: a dot there stays inside it on a phone too. */
+const INSET = 6;
 /** A dot and the gap to the next, in pixels. */
-const DOT_STEP = 22;
+const DOT_STEP = 29;
 /** Dots in a column before the next column starts. */
 const DOT_COLUMN = 3;
 
@@ -226,19 +277,30 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
       }}
     >
       <div className="mx-auto w-full max-w-md space-y-2">
-        <div className="text-xs uppercase tracking-wider text-sub">↑ Better (having it helps)</div>
-        <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-border bg-bg">
-          <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
-            {/* Room beside each name: a dot at 0 or 1 stands in the corner. */}
-            <div className="border-b border-r border-border p-2 pl-8 text-xs text-success">
-              Attractive
-            </div>
-            <div className="border-b border-border p-2 pr-8 text-right text-xs text-accent">
-              Performance
-            </div>
-            <div className="border-r border-border p-2 pl-8 text-xs text-sub">Indifferent</div>
-            <div className="p-2 pr-8 text-right text-xs text-danger">Must-be</div>
+        <div className="text-xs font-medium text-sub">↑ Better (having it helps)</div>
+        <PaneNames panes={PANES.slice(0, 2)} />
+        <div className="relative aspect-square w-full">
+          <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 overflow-hidden rounded-lg border border-border">
+            {PANES.map((pane) => (
+              <div key={pane.category} className="bg-bg">
+                <div
+                  className={cn(
+                    "flex h-full justify-center p-2 sm:p-3",
+                    pane.low && "items-end",
+                    pane.className
+                  )}
+                >
+                  <InkArt
+                    drawing={GROUP_CURVE[pane.category]}
+                    still
+                    rich
+                    className="h-12 w-12 opacity-80 sm:h-16 sm:w-16"
+                  />
+                </div>
+              </div>
+            ))}
           </div>
+          <MapAxes />
           {points.map((f, i) => {
             const x = Math.min(1, Math.abs(f.coefficients?.worse ?? 0));
             const y = Math.min(1, f.coefficients?.better ?? 0);
@@ -246,13 +308,14 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
               <span
                 key={f.ranked.row.id}
                 className={cn(
-                  "absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-xs font-medium text-bg shadow",
-                  f.category ? DOT[f.category] : "bg-sub"
+                  "ink-dot absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-data text-xs font-bold leading-none text-bg",
+                  dotOf(f)
                 )}
+                data-mark=""
                 // Kept inside the frame at 0 and 1.
                 style={{
-                  left: `calc(${4 + x * 92}% + ${offsets[i].dx}px)`,
-                  top: `calc(${96 - y * 92}% + ${offsets[i].dy}px)`,
+                  left: `calc(${INSET + x * (100 - 2 * INSET)}% + ${offsets[i].dx}px)`,
+                  top: `calc(${100 - INSET - y * (100 - 2 * INSET)}% + ${offsets[i].dy}px)`,
                 }}
                 title={f.ranked.row.title}
               >
@@ -261,13 +324,14 @@ export function BetterWorsePlot({ rows }: { rows: readonly RankedRow[] }) {
             );
           })}
         </div>
-        <div className="text-right text-xs uppercase tracking-wider text-sub">
-          |Worse| (missing it hurts) →
-        </div>
-        <ol className="grid grid-cols-1 gap-1 text-xs text-sub sm:grid-cols-2">
+        <PaneNames panes={PANES.slice(2)} />
+        <div className="text-right text-xs font-medium text-sub">|Worse| (missing it hurts) →</div>
+        <ol className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-sm text-text sm:grid-cols-2">
           {points.map((f, i) => (
-            <li key={f.ranked.row.id} className="flex min-w-0 gap-1.5">
-              <span className="font-mono text-text">{i + 1}</span>
+            <li key={f.ranked.row.id} className="flex min-w-0 items-center gap-2">
+              {/* The map's own dot; the number is read out here, as before. */}
+              <span className="sr-only">{i + 1}</span>
+              <MapDot className={dotOf(f)}>{i + 1}</MapDot>
               <span className="min-w-0 break-words">{f.ranked.row.title}</span>
             </li>
           ))}

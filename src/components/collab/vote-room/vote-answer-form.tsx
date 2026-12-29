@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ScalePicker, focusFirstInvalid } from "@/components/shared/scale-picker";
 import type { AnswerDraft, Questionnaire } from "@/lib/realtime/vote-room/protocol";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
+import { scaleArt } from "./answer-art";
 
 export interface VoteAnswerFormProps {
   questionnaire: Questionnaire;
@@ -29,6 +30,20 @@ export interface VoteAnswerFormProps {
 }
 
 const REQUIRED_ERROR = "Pick an answer.";
+
+/** Pictured answers stand side by side, in rows as even as the phone allows. */
+const TILES = {
+  3: "grid w-full grid-cols-3 [&>button]:min-w-0 [&>button]:px-1",
+  5: "grid w-full grid-cols-3 sm:grid-cols-5 [&>button]:min-w-0 [&>button]:px-1",
+  6: "grid w-full grid-cols-3 sm:grid-cols-6 [&>button]:min-w-0 [&>button]:px-1",
+  /** Five short words, like a mood's: one row, worst to best. */
+  short: "grid w-full grid-cols-3 min-[360px]:grid-cols-5 [&>button]:min-w-0 [&>button]:px-1",
+};
+
+function tilesFor(labels: readonly string[]): string {
+  if (labels.length === 5 && labels.every((l) => l.length <= 8)) return TILES.short;
+  return labels.length <= 3 ? TILES[3] : labels.length === 5 ? TILES[5] : TILES[6];
+}
 
 function emptyDraft(q: Questionnaire): AnswerDraft {
   return Object.fromEntries(q.questions.map((x) => [x.id, null]));
@@ -127,9 +142,10 @@ export function VoteAnswerForm({
     }
   };
 
-  const steps = questionnaire.scale.points.map((p) => ({ value: p.value }));
-  const labelFor = (v: number) =>
-    questionnaire.scale.points.find((p) => p.value === v)?.label ?? String(v);
+  const { points } = questionnaire.scale;
+  const art = scaleArt(questionnaire.id, questionnaire.scale);
+  const steps = points.map((p, i) => ({ value: p.value, art: art?.[i] }));
+  const labelFor = (v: number) => points.find((p) => p.value === v)?.label ?? String(v);
 
   return (
     // Enter on a scale is a shortcut on top of the visible Send button.
@@ -171,7 +187,7 @@ export function VoteAnswerForm({
                   .join(" ") || undefined
               }
               error={errors[q.id]}
-              optionsClassName="flex-wrap"
+              optionsClassName={art ? tilesFor(points.map((p) => p.label)) : "flex-wrap"}
             />
           </li>
         ))}

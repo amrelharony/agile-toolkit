@@ -7,6 +7,7 @@ import { Check, FlaskConical, Map as MapIcon, Plus, Trash2, TreeDeciduous } from
 import { useShallow } from "zustand/react/shallow";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -45,6 +46,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { STRATEGY_TREE_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HYPOTHESIS_TRACKER_ID, linkedTest, type LinkedTest } from "@/lib/hypotheses/model";
+import { FLASK, ON_THE_MAP } from "@/lib/ink/drawings/options/strategy-tree";
 import { AMR_SMALL_TREE } from "@/lib/mascot/pictures/small-tree";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -101,6 +103,7 @@ import { buildExamples } from "./example";
 import type { NewTreeValues } from "./form";
 import { strategyTreeMarkdown } from "./markdown";
 import { NewTreeForm } from "./new-tree-form";
+import { TreeThumb } from "./tree-thumb";
 
 // Stable empty lists: zustand re-renders forever on a selector that returns a fresh array.
 const NO_ROWS: StrategyMap[] = [];
@@ -506,7 +509,7 @@ export function StrategyTreeClient() {
         onAdd={(p, v) => addNode(tree, p, v)}
         onDelete={(n) => askDelete(tree, n)}
         footer={
-          <>
+          <span className="flex flex-wrap gap-x-2">
             {test.state !== "none" && (
               <Link
                 href={getHandoffRoute("hypothesis").targetHref(test.hypothesisId)}
@@ -515,20 +518,20 @@ export function StrategyTreeClient() {
                   test.state === "tested" ? "text-success" : "text-accent"
                 )}
               >
-                <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                <InkArt drawing={FLASK} still className="h-7 w-7 shrink-0" />
                 {testLabel(test)} · Open
               </Link>
             )}
             {epic && (
               <Link
                 href={getHandoffRoute("epic").targetHref(epic.targetId)}
-                className="min-touch-coarse ml-2 mt-1 inline-flex items-center gap-1 text-xs text-accent underline-offset-2 hover:underline"
+                className="min-touch-coarse mt-1 inline-flex items-center gap-1 text-xs text-accent underline-offset-2 hover:underline"
               >
-                <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                <InkArt drawing={ON_THE_MAP} still className="h-7 w-7 shrink-0" />
                 On the roadmap · Open
               </Link>
             )}
-          </>
+          </span>
         }
         actions={
           <>
@@ -661,23 +664,26 @@ export function StrategyTreeClient() {
               <nav aria-label="Your strategy trees">
                 <ul className="flex flex-wrap gap-2">
                   {trees.map((t) => (
-                    <li key={t.id} className="min-w-0 max-w-full">
+                    <li key={t.id} className="w-full min-w-0 max-w-full sm:w-auto">
                       <Button
                         type="button"
                         size="sm"
                         variant={t.id === open.id ? "toolkit" : "outline"}
                         aria-current={t.id === open.id ? "true" : undefined}
                         title={t.title}
-                        className="max-w-[16rem] gap-1.5 truncate text-xs sm:max-w-[24rem] lg:max-w-[28rem]"
+                        className="h-auto w-full justify-start gap-2.5 px-2.5 py-2 text-left text-xs sm:max-w-[24rem] lg:max-w-[28rem] md-fine:h-auto [&_svg]:size-full"
                         onClick={() => {
                           setOpenId(t.id);
                           setSuggested(null);
                         }}
                       >
-                        <span className="rounded bg-accent/10 px-1 font-data text-xs uppercase text-accent">
-                          {STRATEGY_FORMATS[t.format].label}
+                        <TreeThumb tree={t} chosen={t.id === open.id} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-normal text-sub">
+                            {STRATEGY_FORMATS[t.format].label}
+                          </span>
+                          <span className="block truncate text-sm">{t.title}</span>
                         </span>
-                        <span className="truncate">{t.title}</span>
                       </Button>
                     </li>
                   ))}
@@ -687,8 +693,8 @@ export function StrategyTreeClient() {
               {/* The PNG is the tree: its title and parts. Its controls are marked
                   EXPORT_SKIP, and so are the parts' own (NodeCard). */}
               <section ref={exportRef} aria-labelledby="tree-heading" className="space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
                     <h2 id="tree-heading" className="break-words text-lg font-semibold text-text">
                       {open.title}
                     </h2>

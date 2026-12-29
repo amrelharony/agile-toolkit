@@ -7,7 +7,17 @@ import {
   type DragMatrixPlace,
   type PlaceHow,
 } from "@/components/shared/drag-matrix";
-import { cn } from "@/lib/utils";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { initialsOf } from "@/components/ink/person-badge";
+import {
+  KEEP_INFORMED,
+  KEEP_SATISFIED,
+  MANAGE_CLOSELY,
+  MONITOR,
+} from "@/lib/ink/drawings/options/matrix";
+import { PRESS_A_PIN } from "@/lib/ink/drawings/options/stakeholder-map";
+import type { InkDrawing } from "@/lib/ink/types";
 import {
   QUADRANTS,
   QUADRANT_CENTRE,
@@ -18,42 +28,46 @@ import {
   gapText,
   positionText,
   sentimentGap,
-  type Sentiment,
+  type Quadrant,
   type Stakeholder,
 } from "./model";
+import { SentimentMark, SentimentRail, StakeholderDot, sentimentDot } from "./sentiment";
 
 export type { PlaceHow };
 
-/** A dot's fill: the current sentiment, as theme tokens (never a hex). */
-export const SENTIMENT_DOT: Record<Sentiment, string> = {
-  champion: "bg-success",
-  supporter: "bg-success/60",
-  neutral: "bg-sub",
-  skeptic: "bg-warning",
-  blocker: "bg-danger",
+/** What each quadrant asks for, on the map and on its box beside it. */
+export const QUADRANT_ART: Record<Quadrant, InkDrawing> = {
+  keepSatisfied: KEEP_SATISFIED,
+  manageClosely: MANAGE_CLOSELY,
+  keepInformed: KEEP_INFORMED,
+  monitor: MONITOR,
 };
-const UNRATED_DOT = "bg-card border-2 border-sub";
-
-const dotClass = (s: Pick<Stakeholder, "currentSentiment">) =>
-  s.currentSentiment ? SENTIMENT_DOT[s.currentSentiment] : UNRATED_DOT;
 
 /** Quadrant panes, top row high authority: Keep Satisfied, Manage Closely. */
 const PANES: readonly [DragMatrixPane, DragMatrixPane, DragMatrixPane, DragMatrixPane] = [
   {
     id: "keepSatisfied",
     label: QUADRANT_LABEL.keepSatisfied,
+    art: QUADRANT_ART.keepSatisfied,
     className: "bg-warning/5 text-warning",
   },
   {
     id: "manageClosely",
     label: QUADRANT_LABEL.manageClosely,
+    art: QUADRANT_ART.manageClosely,
     className: "bg-accent/10 text-accent",
     align: "right",
   },
-  { id: "monitor", label: QUADRANT_LABEL.monitor, className: "bg-bg text-sub" },
+  {
+    id: "monitor",
+    label: QUADRANT_LABEL.monitor,
+    art: QUADRANT_ART.monitor,
+    className: "bg-bg text-sub",
+  },
   {
     id: "keepInformed",
     label: QUADRANT_LABEL.keepInformed,
+    art: QUADRANT_ART.keepInformed,
     className: "bg-success/5 text-success",
     align: "right",
   },
@@ -110,20 +124,24 @@ export function StakeholderMap({
       itemName={(s) => s.name}
       dotLabel={(s, position) => `${s.name}${s.role ? `, ${s.role}` : ""}: ${position}`}
       chipLabel={(s) => `${s.name}: not placed yet. Drag onto the map, or pick a quadrant.`}
-      dotClass={dotClass}
+      dotClass={(s) => sentimentDot(s.currentSentiment)}
+      dotMark={(s) => initialsOf(s.name)}
       selectedId={selectedId}
       onSelect={onSelect}
       onPlace={(id, p, how) => onPlace(id, { interest: p.x, authority: p.y }, how)}
       legend={
-        <ul className="flex flex-wrap justify-center gap-3 text-xs" aria-label="Sentiment legend">
+        <ul
+          className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs"
+          aria-label="Sentiment legend"
+        >
           {SENTIMENTS.map((s) => (
             <li key={s} className="flex items-center gap-1.5 text-sub">
-              <span className={cn("h-3 w-3 rounded-full", SENTIMENT_DOT[s])} aria-hidden="true" />
+              <SentimentMark sentiment={s} />
               {SENTIMENT_LABEL[s]}
             </li>
           ))}
           <li className="flex items-center gap-1.5 text-sub">
-            <span className={cn("h-3 w-3 rounded-full", UNRATED_DOT)} aria-hidden="true" />
+            <SentimentMark sentiment={null} />
             Not set
           </li>
         </ul>
@@ -141,18 +159,22 @@ export function StakeholderDetail({
   stakeholder: s,
   lastContactText,
   nextTouchText,
+  overdue,
 }: {
   stakeholder: Stakeholder | null;
   lastContactText: string;
   nextTouchText: string;
+  /** The next touch's day has gone by. */
+  overdue: boolean;
 }) {
   if (!s) {
     return (
       <section
         aria-label="Selected stakeholder"
-        className="rounded-lg border border-dashed border-border p-3 text-xs text-sub"
+        className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3 text-xs text-sub"
       >
-        Tap a dot (or press Enter on it) to see who it is.
+        <InkArt drawing={PRESS_A_PIN} still rich className="h-12 w-12 shrink-0" />
+        <span>Tap a dot (or press Enter on it) to see who it is.</span>
       </section>
     );
   }
@@ -162,9 +184,16 @@ export function StakeholderDetail({
       aria-label="Selected stakeholder"
       className="rounded-lg border border-border bg-card p-3 text-xs"
     >
-      <div className="text-sm font-semibold text-text">{s.name}</div>
-      {s.role && <div className="text-sub">{s.role}</div>}
-      <div className="mt-1 text-sub">{positionText(s)}</div>
+      <div className="flex items-center gap-3">
+        <StakeholderDot stakeholder={s} className="h-11 w-11 text-sm" />
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <div className="text-sm font-semibold text-text">{s.name}</div>
+          {s.role && <div className="text-sub">{s.role}</div>}
+          <div className="mt-1 text-sub">{positionText(s)}</div>
+        </div>
+        {s.nextTouchAt && <CalendarLeaf date={s.nextTouchAt} tone={overdue ? "danger" : "info"} />}
+      </div>
+      <SentimentRail now={s.currentSentiment} need={s.desiredSentiment} className="mt-2" />
       <div className="mt-1 text-sub">
         {s.currentSentiment ? SENTIMENT_LABEL[s.currentSentiment] : "Sentiment not set"}
         {s.desiredSentiment && ` → ${SENTIMENT_LABEL[s.desiredSentiment]}`}

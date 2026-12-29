@@ -32,6 +32,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Grid3X3, List, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { InkArt } from "@/components/ink/ink-art";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -72,9 +73,9 @@ import { defined, toNumber } from "@/lib/prioritization/methods/fields";
 import { VE_LABEL } from "@/lib/prioritization/methods/value-effort";
 import { rankMethodRows, type RankedRow } from "@/lib/prioritization/rank";
 import { VE_CONFIG } from "./config";
-import { VeRowEditor } from "./editor";
+import { VE_INPUT_ART, VeRowEditor } from "./editor";
 import { toMarkdown } from "./markdown";
-import { ValueEffortMap, type PlaceHow } from "./matrix";
+import { QUADRANT_ART, ValueEffortMap, type PlaceHow } from "./matrix";
 import {
   FRAMEWORK,
   UNPLACED,
@@ -356,6 +357,7 @@ export function ValueEffortMatrixClient() {
                 update={form.update}
                 errors={form.errors}
                 custom={customValues(held)}
+                art={VE_INPUT_ART}
                 className="xl:grid-cols-2"
               />
               <p className="text-xs text-sub">
@@ -426,18 +428,31 @@ export function ValueEffortMatrixClient() {
                 .map((g) => (
                   // Named by its heading with the count ("Not placed yet (2)"),
                   // so it never shares a name with the matrix's own tray.
-                  <section key={g.id} aria-labelledby={`ve-list-${g.id}`} className="mb-4">
-                    <h3
-                      id={`ve-list-${g.id}`}
-                      className="text-xs font-medium uppercase tracking-wider text-sub"
-                    >
-                      {g.label} ({g.rows.length})
-                    </h3>
-                    <p className="text-xs text-sub">{g.meaning}</p>
+                  <section
+                    key={g.id}
+                    aria-labelledby={`ve-list-${g.id}`}
+                    className="mb-6 last:mb-0"
+                  >
+                    <div className="flex items-center gap-2.5 border-b border-text/60 pb-1.5">
+                      {g.id !== UNPLACED && (
+                        <InkArt
+                          drawing={QUADRANT_ART[g.id]}
+                          still
+                          rich
+                          className="h-10 w-10 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <h3 id={`ve-list-${g.id}`} className="text-sm font-semibold text-text">
+                          {g.label} ({g.rows.length})
+                        </h3>
+                        <p className="text-xs text-sub">{g.meaning}</p>
+                      </div>
+                    </div>
                     {g.rows.length === 0 ? (
                       <p className="py-2 text-xs text-sub">None yet.</p>
                     ) : (
-                      <ol className="divide-y divide-border">
+                      <ol className="divide-y divide-border @container">
                         {g.rows.map((r) => (
                           <li
                             key={r.row.id}
@@ -455,6 +470,7 @@ export function ValueEffortMatrixClient() {
                               <VeRow
                                 ranked={r}
                                 selected={selectedId === r.row.id}
+                                number={(position.get(r.row.id) ?? 0) + 1}
                                 onEdit={() => setEditingId(r.row.id)}
                                 onRemove={() => {
                                   returnTo(focusAfterRemove(shownIds, r.row.id));

@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { AiSource } from "@/lib/ai/task-types";
 import { THEME_TEXT_CHARS, themeNamesTask } from "@/lib/ai/tasks/picker.lite";
+import { THEME_ART } from "@/lib/ink/drawings/options/picker-themes";
 import { PICKER_LIMITS } from "@/lib/picker/model";
 import { pollLinkHref } from "@/lib/quick-vote/link";
 import {
@@ -62,7 +63,11 @@ export function quickVoteHref(shortlist: readonly string[]): string {
   return pollLinkHref("Which name should we pick?", shortlist);
 }
 
-const THEME_OPTIONS = NAME_THEMES.map((t) => ({ value: t.id, label: t.label }));
+const THEME_OPTIONS = NAME_THEMES.map((t) => ({
+  value: t.id,
+  label: t.label,
+  art: THEME_ART[t.id],
+}));
 
 export function NamesPanel({
   shortlist,

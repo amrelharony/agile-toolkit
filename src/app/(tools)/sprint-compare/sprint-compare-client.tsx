@@ -13,6 +13,9 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { part } from "@/components/shared/page-part";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Tally } from "@/components/ink/tally";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, type FieldControlProps } from "@/components/ui/field";
@@ -52,6 +55,7 @@ import {
   MAX_RATING,
   MIN_RATING,
   UNPINNED_COLOR,
+  bestScores,
   buildRows,
   coverage,
   isFinishedSprint,
@@ -64,6 +68,8 @@ import {
   type Dimension,
 } from "./view";
 import { sprintRadarText } from "./chart-text";
+import { DIMENSION_ART } from "./dimension-art";
+import { ScoreMeter, SprintShape } from "./sprint-shape";
 import { toMarkdown } from "./markdown";
 import { compareVerdict } from "./verdict";
 
@@ -200,7 +206,7 @@ function RatingInput({
           onError(null);
         }
       }}
-      className="bg-surface-deep text-text font-data focus:ring-0"
+      className="bg-surface-deep text-text font-data placeholder:text-sub focus:ring-0 disabled:text-text disabled:opacity-100 [.hc_&]:!border-text"
       style={{ borderColor: `color-mix(in srgb, ${color} 40%, transparent)` }}
     />
   );
@@ -225,9 +231,12 @@ function ScoreField({
   const [error, setError] = useState<string | null>(null);
   const fix = readOnly ? null : fixLink(score.missing, sprint.id);
   const label = (
-    <>
-      {dim} <span className="sr-only">for {sprint.name}</span>
-    </>
+    <span className="flex items-center gap-2">
+      <InkArt drawing={DIMENSION_ART[dim]} still className="h-8 w-8 shrink-0" />
+      <span className="min-w-0">
+        {dim} <span className="sr-only">for {sprint.name}</span>
+      </span>
+    </span>
   );
   const details = (
     <div className="space-y-1">
@@ -255,6 +264,7 @@ function ScoreField({
             score.value
           )}
         </p>
+        <ScoreMeter value={score.value} color={color} />
         {details}
       </div>
     );
@@ -283,6 +293,7 @@ function ScoreField({
           />
         )}
       </Field>
+      <ScoreMeter value={score.value} color={color} />
       {details}
     </div>
   );
@@ -292,7 +303,16 @@ function ScoreField({
 /*  Score cell with colour intensity (theme colours)                          */
 /* -------------------------------------------------------------------------- */
 
-function ScoreCell({ score, color }: { score: DimensionScore; color: string }) {
+function ScoreCell({
+  score,
+  color,
+  best,
+}: {
+  score: DimensionScore;
+  color: string;
+  /** The highest of its row, which gets a ring. */
+  best: boolean;
+}) {
   if (score.value === null) {
     return (
       <td className="border-b border-border px-4 py-2 text-center font-data text-sm text-sub">
@@ -306,13 +326,19 @@ function ScoreCell({ score, color }: { score: DimensionScore; color: string }) {
   const pct = Math.round((score.value / MAX_RATING) * 25);
   return (
     <td
-      className="border-b border-border px-4 py-2 text-center font-data text-sm font-semibold"
+      className="border-b border-border px-4 py-1 text-center font-data text-sm font-semibold"
       style={{
         background: `color-mix(in srgb, ${color} ${pct}%, transparent)`,
         color: score.value >= 7 ? "var(--text)" : "var(--sub)",
       }}
     >
-      {score.value}
+      {best ? (
+        <InkCircle seed={score.value} className="h-10 w-10 font-data text-sm">
+          {score.value}
+        </InkCircle>
+      ) : (
+        score.value
+      )}
       <span className="sr-only"> ({sourceLabel(score)})</span>
     </td>
   );
@@ -633,7 +659,8 @@ export function SprintCompareClient() {
       <ChartCard
         title="Sprint radar"
         icon={GitCompare}
-        height={400}
+        containerQuery
+        height="clamp(17.5rem, 80cqw, 25rem)"
         summary={chartText.summary}
         table={chartText.table}
         headerExtras={chartActions}
@@ -692,11 +719,7 @@ export function SprintCompareClient() {
             className="space-y-3"
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span
-                className="h-3 w-3 flex-shrink-0 rounded-full"
-                style={{ background: row.color }}
-                aria-hidden="true"
-              />
+              <SprintShape scores={row.scores} color={row.color} />
               <p className="min-w-0 text-sm font-medium text-text">{sprintLabel(row.sprint)}</p>
               <VelocityChip sprint={row.sprint} />
               {!row.pinned && (
@@ -750,8 +773,11 @@ export function SprintCompareClient() {
         titleSize="lg"
         headerClassName="pb-4"
         titleSuffix={
-          <span className="text-sm font-normal text-sub">
-            {viewPins.length} of {MAX_PINS} compared
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-sm font-normal text-sub">
+              {viewPins.length} of {MAX_PINS} compared
+            </span>
+            <Tally count={viewPins.length} of={MAX_PINS} shape="slip" />
           </span>
         }
       >
@@ -766,8 +792,17 @@ export function SprintCompareClient() {
             const pinned = viewPins.includes(s.id);
             return (
               <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-text">{sprintLabel(s)}</p>
+                {sc && (
+                  <SprintShape
+                    scores={sc}
+                    color={rows.find((r) => r.id === s.id)?.color ?? UNPINNED_COLOR}
+                    list
+                    pinned={pinned}
+                  />
+                )}
+                {/* On a phone the buttons go under it: beside them the name had a word a line. */}
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="text-sm text-text [overflow-wrap:anywhere]">{sprintLabel(s)}</p>
                   <p className="text-xs text-sub">
                     {avg !== null && sc
                       ? `Average score ${avg.toFixed(1)} (${coverage(sc)} scored)`
@@ -777,7 +812,7 @@ export function SprintCompareClient() {
                 </div>
                 {readOnly ? (
                   pinned && (
-                    <Badge variant="outline" className="text-xs font-normal text-sub">
+                    <Badge variant="outline" className="ml-auto text-xs font-normal text-sub">
                       Compared
                     </Badge>
                   )
@@ -787,6 +822,7 @@ export function SprintCompareClient() {
                       type="button"
                       size="sm"
                       variant="ghost"
+                      className="ml-auto"
                       onClick={() => chooseToRate(s.id)}
                       aria-label={`Rate ${s.name}`}
                     >
@@ -848,19 +884,20 @@ function PinButton({
 }
 
 function ComparisonTable({ rows }: { rows: CompareRow[] }) {
+  const best = useMemo(() => bestScores(rows), [rows]);
   return (
     <table className="min-w-full text-sm md:min-w-[640px]">
       <thead>
         <tr>
-          <th className="border-b border-border px-4 py-2 text-left text-xs font-medium uppercase tracking-wider text-sub">
+          <th className="border-b border-border px-2 py-2 text-left align-bottom text-xs font-medium text-sub sm:px-4">
             Dimension
           </th>
           {rows.map((r) => (
             <th
               key={r.id}
-              className="border-b border-border px-4 py-2 text-center text-xs font-medium uppercase tracking-wider"
-              style={{ color: r.color }}
+              className="border-b border-border px-4 py-2 text-center align-bottom text-xs font-medium text-text"
             >
+              <SprintShape scores={r.scores} color={r.color} className="mx-auto mb-1.5 h-20 w-20" />
               {/* A name without spaces breaks: whole, it pushed the scores off the screen. */}
               <span className="mx-auto block max-w-[10rem] break-words">{r.name}</span>
             </th>
@@ -870,20 +907,31 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
       <tbody>
         {DIMENSIONS.map((dim) => (
           <tr key={dim} className="hover:bg-card-hover">
-            <td className="border-b border-border px-4 py-2 text-sm text-sub">{dim}</td>
+            <td className="border-b border-border px-2 py-1 text-sm text-sub sm:px-4">
+              <span className="flex items-center gap-1.5 sm:gap-2.5">
+                <InkArt
+                  drawing={DIMENSION_ART[dim]}
+                  still
+                  prints
+                  className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
+                />
+                {dim}
+              </span>
+            </td>
             {rows.map((r) => (
-              <ScoreCell key={r.id} score={r.scores[dim]} color={r.color} />
+              <ScoreCell
+                key={r.id}
+                score={r.scores[dim]}
+                color={r.color}
+                best={r.scores[dim].value === best[dim]}
+              />
             ))}
           </tr>
         ))}
         <tr className="bg-card-hover">
-          <td className="px-4 py-2 text-sm font-semibold text-text">Average</td>
+          <td className="px-2 py-2 text-sm font-semibold text-text sm:px-4">Average</td>
           {rows.map((r) => (
-            <td
-              key={r.id}
-              className="px-4 py-2 text-center font-data text-sm font-bold"
-              style={{ color: r.color }}
-            >
+            <td key={r.id} className="px-4 py-2 text-center font-data text-sm font-bold text-text">
               {r.average !== null ? r.average.toFixed(1) : "—"}
               {/* An average over fewer dimensions isn't the same measure: say how many it covers. */}
               {r.average !== null && (
@@ -898,7 +946,7 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
           ))}
         </tr>
         <tr>
-          <td className="px-4 py-2 text-sm text-sub">Points done</td>
+          <td className="px-2 py-2 text-sm text-sub sm:px-4">Points done</td>
           {rows.map((r) => (
             <td key={r.id} className="px-4 py-2 text-center font-data text-sm text-sub">
               {pointsDone(r.sprint) ?? "—"}

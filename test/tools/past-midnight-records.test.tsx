@@ -179,7 +179,7 @@ describe("a page left open past midnight", () => {
     );
     await open(OneOnOneClient);
     const overdue = () =>
-      screen.getByText("Action items overdue", { selector: "span.line-clamp-2" }).parentElement!
+      screen.getByText("Action items overdue", { selector: "span.line-clamp-3" }).parentElement!
         .parentElement!.textContent;
     expect(overdue()).toBe("Action items overdue0");
     nextMorning();

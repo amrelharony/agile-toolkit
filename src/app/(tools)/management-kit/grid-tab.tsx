@@ -26,6 +26,7 @@ import { gridHistory, type GridRetro } from "@/lib/management-kit/grid";
 import { dayLabel } from "@/lib/management-kit/model";
 import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { GridThumb } from "./grid-thumb";
 
 const NONE: readonly unknown[] = [];
 
@@ -81,11 +82,17 @@ export function GridTab() {
         <SectionCard title="Earlier grids" icon={Grid2X2} contentClassName="space-y-2">
           <ul className="space-y-2">
             {older.map((g) => (
-              <li key={g.id} className="min-w-0 rounded-md border border-border bg-surface p-3">
-                <p className="text-sm font-medium text-text">{when(g)}</p>
-                <p className="break-words text-xs text-sub">
-                  {g.cells.map((c) => `${c.label}: ${c.count}`).join(" · ")}
-                </p>
+              <li
+                key={g.id}
+                className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-surface p-3"
+              >
+                <GridThumb cells={g.cells} className="w-24" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-text">{when(g)}</p>
+                  <p className="break-words text-xs text-sub">
+                    {g.cells.map((c) => `${c.label}: ${c.count}`).join(" · ")}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>

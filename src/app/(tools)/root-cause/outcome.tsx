@@ -23,12 +23,14 @@ import { useId, useMemo, useRef, useState } from "react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, Send } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { countermeasureTask } from "@/lib/ai/tasks/root-cause.lite";
 import { fitCountermeasureInput } from "@/lib/ai/tasks/improve.lite";
 import type { AiSource } from "@/lib/ai/task-types";
+import { PULLED_WEED } from "@/lib/ink/drawings/options/root-cause";
 import { liveLink, getHandoffRoute } from "@/lib/handoffs/registry";
 import { IMPROVE_TOOL, newestFirst, readImprovements } from "@/lib/improve/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -116,9 +118,12 @@ export function Outcome({
 
   return (
     <section aria-labelledby={`${ids}-heading`} className="space-y-3">
-      <h3 id={`${ids}-heading`} className="text-sm font-semibold text-text">
-        Root cause and countermeasure
-      </h3>
+      <div className="flex items-center gap-2.5">
+        <InkArt drawing={PULLED_WEED} still rich className="h-11 w-11 shrink-0" />
+        <h3 id={`${ids}-heading`} className="text-sm font-semibold text-text">
+          Root cause and countermeasure
+        </h3>
+      </div>
       <div>
         <label htmlFor={`${ids}-root`} className="mb-1 block text-xs font-medium text-sub">
           Root cause

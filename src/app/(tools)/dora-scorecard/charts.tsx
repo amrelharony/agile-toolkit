@@ -12,8 +12,12 @@ import {
   XAxis,
   YAxis,
   getNiceTickValues,
+  useYAxisScale,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { liftSideLabels } from "@/components/charts/side-labels";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { fmt } from "@/lib/charts/chart-text";
 import { DORA_BANDS, reachedAt, type DoraMetric } from "@/lib/dora/bands";
 import { plotted, type DoraTrendRow } from "./chart-text";
@@ -50,6 +54,44 @@ export function namedBoundaries(lines: readonly number[], values: readonly (numb
   return named;
 }
 
+/** The bands' boundaries, their names right of the plot: clear of the last dot and of each other. */
+function BandLines({ bands }: { bands: { label: string; y: number; named: boolean }[] }) {
+  const yOf = useYAxisScale();
+  const names = bands
+    .filter((b) => b.named)
+    .map((b) => ({ ...b, at: yOf?.(b.y) ?? 0 }))
+    .sort((a, b) => b.at - a.at);
+  const lifted = liftSideLabels(names.map((b) => b.at));
+  return bands.map((b) => {
+    const i = names.findIndex((n) => n.label === b.label);
+    return (
+      <ReferenceLine
+        key={b.label}
+        y={b.y}
+        stroke={chartTheme.axisColor}
+        strokeDasharray="2 4"
+        strokeOpacity={0.6}
+        // Only the boundaries inside the plotted range: a month of lead
+        // time would squash a team that ships in days into the floor.
+        // "hidden" would drop the line but leave half its name at the top.
+        ifOverflow="discard"
+        label={
+          i < 0
+            ? undefined
+            : {
+                value: b.label,
+                fill: chartTheme.axisColor,
+                fontSize: 12,
+                position: "right",
+                dx: 4,
+                dy: lifted[i] - names[i].at,
+              }
+        }
+      />
+    );
+  });
+}
+
 /**
  * One DORA metric across the quarters, in its own unit (the old chart put
  * deploys a week and lead-time hours on one axis, which flattened the
@@ -72,53 +114,31 @@ export function MetricTrendChart({ metric, data }: { metric: DoraMetric; data: D
       <LineChart
         data={points}
         // Right: room for "Medium"; left: for a four-digit tick.
-        margin={{ top: 8, right: 54, left: -8, bottom: 0 }}
+        margin={{ top: 8, right: 58, left: -8, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="quarter"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          interval="preserveStartEnd"
-        />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-          width={48}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="quarter" interval="preserveStartEnd" />
+        <YAxis {...valueAxis} width={48} />
         {/* Rounded: a rate kept as 0.07 plots as 7.000000000000001. */}
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => (typeof v === "number" ? fmt(v, 2) : v)}
         />
-        {BOUNDARIES.map((b) => (
-          <ReferenceLine
-            key={b.key}
-            y={lineAt(b.key)}
-            stroke={chartTheme.axisColor}
-            strokeDasharray="2 4"
-            strokeOpacity={0.6}
-            // Only the boundaries inside the plotted range: a month of lead
-            // time would squash a team that ships in days into the floor.
-            // "hidden" would drop the line but leave half its name at the top.
-            ifOverflow="discard"
-            label={
-              named.includes(lineAt(b.key))
-                ? { value: b.label, fill: chartTheme.axisColor, fontSize: 12, position: "right" }
-                : undefined
-            }
-          />
-        ))}
+        <BandLines
+          bands={BOUNDARIES.map((b) => ({
+            label: b.label,
+            y: lineAt(b.key),
+            named: named.includes(lineAt(b.key)),
+          }))}
+        />
         <Line
           type="monotone"
           dataKey="value"
           name="Value"
           stroke={STROKE[metric]}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(STROKE[metric])}
           isAnimationActive={false}
         />
       </LineChart>

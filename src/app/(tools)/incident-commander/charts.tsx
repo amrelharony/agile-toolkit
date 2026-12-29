@@ -11,7 +11,8 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { ruledRows } from "@/components/charts/ruled-grid";
 
 export interface RecoveryPoint {
   t: number;
@@ -26,28 +27,22 @@ export function RecoveryChart({ data }: { data: RecoveryPoint[] }) {
         accessibilityLayer={false}
         margin={{ top: 8, right: 16, left: 0, bottom: 14 }}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="t"
           // To scale: as categories, 5 and 500 minutes took the same width.
           type="number"
           domain={[0, "dataMax"]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
           label={{
             value: "minutes",
             fill: chartTheme.axisColor,
-            fontSize: 10,
+            fontSize: 12,
             position: "insideBottom",
             offset: -10,
           }}
         />
-        <YAxis
-          domain={[0, 1]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickFormatter={(v) => `${Math.round(v * 100)}%`}
-        />
+        <YAxis {...valueAxis} domain={[0, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${(Number(v) * 100).toFixed(1)}%`, "not recovered yet"]}

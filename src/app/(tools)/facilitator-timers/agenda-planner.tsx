@@ -31,6 +31,7 @@ import { parseNumber, type Validation } from "@/lib/utils/form";
 import { AGENDA_NAME_MAX, MAX_AGENDA_MINUTES } from "@/app/(tools)/ceremony-timer/agenda";
 import { validateAgendaName } from "@/app/(tools)/ceremony-timer/agenda-form";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
+import { AgendaRuler, BlockChip } from "./agenda-ruler";
 import { validateAgendaRequest } from "./forms";
 
 const minutesText = (m: number) => `${Number.isInteger(m) ? m : m.toFixed(1)} min`;
@@ -229,7 +230,7 @@ export function AgendaPlanner({
     <SectionCard
       title="Draft an agenda"
       icon={CalendarClock}
-      titleSize="sm"
+      titleSize="base"
       actions={
         agenda.segments.length > 0 && (
           <ResetButton
@@ -354,6 +355,7 @@ export function AgendaPlanner({
                 Your draft: {minutesText(total)}
                 {agenda.minutes && agenda.minutes !== total ? ` of ${agenda.minutes} planned` : ""}
               </h3>
+              <AgendaRuler segments={agenda.segments} planned={agenda.minutes} />
               {nameForm.errors.total && (
                 <p className="text-xs text-danger" role="alert">
                   {nameForm.errors.total}
@@ -369,6 +371,7 @@ export function AgendaPlanner({
                   >
                     <span className="min-w-0">
                       <span className="block break-words text-text">
+                        <BlockChip index={i} />
                         {i + 1}. {s.label}{" "}
                         <span className="whitespace-nowrap font-data text-xs text-sub">
                           {minutesText(s.minutes)}

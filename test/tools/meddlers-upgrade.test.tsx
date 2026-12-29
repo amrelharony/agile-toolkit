@@ -605,6 +605,16 @@ describe("challenges and ratings", () => {
       { action: "structure_rated", payload: { source: "typed" } },
     ]);
   });
+
+  it("shows a room's score between two steps as the chosen one", () => {
+    const from = { structureId: "structure-1", challengeId: "challenge-1" };
+    seed(game({ ratings: [{ ...from, score: 4.2, source: "room", answers: 9 }] }));
+    renderPage();
+    const group = screen.getByRole("radiogroup", {
+      name: /^Challenge 1: How well does Today cope\?/,
+    });
+    expect(within(group).getByRole("radio", { checked: true })).toHaveAccessibleName("Custom: 4.2");
+  });
 });
 
 describe("rating on phones", () => {

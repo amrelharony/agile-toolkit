@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import { FormPrivacyNote } from "@/components/data/form-privacy-note";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AmrBeside } from "@/components/shared/amr-still";
-import { Card, CardContent } from "@/components/ui/card";
-import { COMMUNITY_URL, GUESTBOOK_ROUTE } from "@/lib/comics/guestbook";
+import { Card } from "@/components/ui/card";
+import { COMMUNITY_URL, GUESTBOOK_ROUTE, type GuestbookNote } from "@/lib/comics/guestbook";
 import { listApprovedNotes } from "@/lib/comics/guestbook-store";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { GUESTBOOK_FORM_NOTE } from "@/lib/site/disclosures";
+import { cn } from "@/lib/utils";
 import { comicMetadata } from "../comic-metadata";
+import { PenLine } from "../components/pen-line";
 import { GuestbookForm } from "./guestbook-form";
+import { FLOURISH } from "@/lib/ink/drawings/marks";
+import { DOODLES } from "@/lib/ink/drawings/options/comics-guestbook";
 import { guestbookArt } from "@/lib/ink/drawings/pages/guestbook";
 
 /** Refreshed about every 10 minutes, and at once when a note is approved. */
@@ -21,6 +26,49 @@ export const metadata: Metadata = comicMetadata({
   canonical: GUESTBOOK_ROUTE,
   index: false,
 });
+
+/** One note in so many has a doodle in its margin. */
+const DOODLE_EVERY = 3;
+
+/** A name as its writer signs it; one in letters the hand face lacks keeps the page's own. */
+const SIGNED =
+  "mt-2 w-fit break-words font-[family-name:var(--font-hand),var(--font-inter),sans-serif] text-lg leading-tight text-text";
+
+/**
+ * What readers have written, as the pages of one book: a ruled line after each
+ * note, and its writer's name signed by hand. Down the left page first, then the
+ * right, so the list reads in its own order.
+ */
+function ReadersNotes({ notes }: { notes: readonly GuestbookNote[] }) {
+  return (
+    <Card className="@container relative">
+      {/* Wide enough, the book lies open: two pages and the fold between them. */}
+      {notes.length > 1 ? (
+        <span
+          aria-hidden="true"
+          className="ink-slot pointer-events-none absolute inset-y-0 left-1/2 hidden w-3 -translate-x-1/2 border-x border-[var(--rule)] bg-surface-deep @xl:block"
+        />
+      ) : null}
+      <ul className={cn("list-none p-4 sm:p-6", notes.length > 1 && "@xl:columns-2 @xl:gap-14")}>
+        {notes.map((note, i) => (
+          <li key={note.id} className="break-inside-avoid pb-3 pt-1">
+            {i % DOODLE_EVERY === 0 ? (
+              <InkArt
+                drawing={DOODLES[(i / DOODLE_EVERY) % DOODLES.length]}
+                still
+                className="ink-slot float-right ml-3 h-10 w-10"
+              />
+            ) : null}
+            <p className="whitespace-pre-wrap break-words text-text">{note.message}</p>
+            <p className={SIGNED}>{note.name}</p>
+            <InkArt drawing={FLOURISH} still className="mt-1 h-3 w-[4.5rem]" />
+            {i < notes.length - 1 ? <PenLine quiet className="mt-3" /> : null}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 
 /**
  * /comics/guestbook: notes readers have left, once Amr has approved them, and
@@ -70,18 +118,7 @@ export default async function GuestbookPage() {
               <p className="text-sub">No notes yet.</p>
             </AmrBeside>
           ) : (
-            <ul className="list-none space-y-3">
-              {notes.map((note) => (
-                <li key={note.id}>
-                  <Card>
-                    <CardContent className="space-y-1 p-4">
-                      <p className="whitespace-pre-wrap break-words text-text">{note.message}</p>
-                      <p className="text-sm font-medium text-sub">{note.name}</p>
-                    </CardContent>
-                  </Card>
-                </li>
-              ))}
-            </ul>
+            <ReadersNotes notes={notes} />
           )}
         </section>
       </div>

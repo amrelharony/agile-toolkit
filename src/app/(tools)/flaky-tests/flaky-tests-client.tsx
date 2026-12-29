@@ -33,6 +33,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { plural } from "@/lib/charts/chart-text";
 import { FLAKY_TEST_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { CRACKED_JAR, DIE } from "@/lib/ink/drawings/options/flaky-tests";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_FLAKY_TESTS } from "@/lib/mascot/pictures/flaky-tests";
 import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
@@ -58,6 +59,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { buildExample } from "./example";
 import { flakyMarkdown } from "./markdown";
+import { STATUS_ART } from "./status-art";
 import { TestCard } from "./test-card";
 import { TestForm, type TestValues } from "./test-form";
 import {
@@ -390,13 +392,14 @@ export function FlakyTestsClient() {
             <KpiGrid cols={4}>
               <StatCard
                 variant="compact"
-                icon={AlertOctagon}
+                art={STATUS_ART.active}
                 label="Active"
                 value={summary.byStatus.active}
                 tone={summary.byStatus.active > 0 ? "warning" : "default"}
               />
               <StatCard
                 variant="compact"
+                art={summary.longQuarantined.length > 0 ? CRACKED_JAR : STATUS_ART.quarantined}
                 label="Quarantined"
                 value={summary.byStatus.quarantined}
                 hint={
@@ -410,12 +413,14 @@ export function FlakyTestsClient() {
               />
               <StatCard
                 variant="compact"
+                art={STATUS_ART.fixed}
                 label="Fixed this quarter"
                 value={summary.fixedThisQuarter}
                 tone={summary.fixedThisQuarter > 0 ? "success" : "default"}
               />
               <StatCard
                 variant="compact"
+                art={DIE}
                 label="Failure rate (by runs)"
                 value={weighted.rate === null ? "—" : ratePercent(weighted.rate)}
                 hint={

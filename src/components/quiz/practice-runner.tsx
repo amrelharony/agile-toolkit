@@ -22,9 +22,10 @@
  */
 
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Flag, Timer } from "lucide-react";
+import { ArrowRight, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import {
   displayAnswer,
@@ -45,6 +46,8 @@ import {
   type PracticeState,
   type PracticeSummary,
 } from "@/lib/quiz/practice";
+import { cn } from "@/lib/utils";
+import { AnswerTrail, AnswerWheel, FeedbackMark, questionMarks } from "./answer-marks";
 import { QuizAnswerForm } from "./quiz-answer-form";
 import { QuizPrompt, QuizQuestionView } from "./quiz-question-view";
 
@@ -58,6 +61,8 @@ export interface PracticeRunnerProps {
   afterAnswer?: (q: QuizPlayQuestion, outcome: { right: boolean; fraction: number }) => ReactNode;
   /** The level of the runner's own headings (the prompt, the feedback, the score); 2 by default. */
   headingLevel?: 2 | 3;
+  /** What each question's count and prompt stand in, with how many questions are still to come. */
+  frame?: (prompt: ReactNode, left: number) => ReactNode;
 }
 
 /** The point at which "10 seconds left." is said, once a question. */
@@ -115,14 +120,19 @@ function Countdown({
   }, [left, limit, announce, onTimeUp]);
 
   return (
-    <p className="inline-flex items-center gap-1.5 font-data text-sm text-sub">
-      <Timer className="h-4 w-4" aria-hidden="true" />
+    <p
+      className={cn(
+        "inline-flex items-center gap-2 font-data text-lg",
+        limit > WARN_AT_SECONDS && left <= WARN_AT_SECONDS ? "text-warning" : "text-text"
+      )}
+    >
+      <MiniDial left={(endsAt - now) / (limit * 1000)} className="h-10 w-10" />
       {left} s left
     </p>
   );
 }
 
-function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeRunnerProps) {
+function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2, frame }: PracticeRunnerProps) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const [state, dispatch] = useReducer(practiceReducer, game, (g) => practiceInit(g, { timed }));
   const promptRef = useRef<HTMLHeadingElement>(null);
@@ -171,23 +181,30 @@ function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeR
 
   if (state.phase === "ready") return null;
 
+  const marks = questionMarks(state);
+
   if (state.phase === "done" || !q) {
     const summary = practiceSummary(state);
     return (
-      <section className="min-w-0 space-y-2" aria-labelledby={`${promptId}-end`}>
-        <Heading
-          ref={endRef}
-          id={`${promptId}-end`}
-          tabIndex={-1}
-          className="text-lg font-semibold text-text outline-none"
-        >
-          Practice finished
-        </Heading>
-        {practiceScoreLines(summary).map((line) => (
-          <p key={line} className="text-sm text-text">
-            {line}
-          </p>
-        ))}
+      <section className="min-w-0" aria-labelledby={`${promptId}-end`}>
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="min-w-0 space-y-2">
+            <Heading
+              ref={endRef}
+              id={`${promptId}-end`}
+              tabIndex={-1}
+              className="text-lg font-semibold text-text outline-none"
+            >
+              Practice finished
+            </Heading>
+            {practiceScoreLines(summary).map((line) => (
+              <p key={line} className="text-sm text-text">
+                {line}
+              </p>
+            ))}
+          </div>
+          <AnswerWheel marks={marks} />
+        </div>
       </section>
     );
   }
@@ -196,6 +213,7 @@ function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeR
   const limit = practiceLimit(state);
   const answer = practiceAnswerOf(state);
   const last = state.index + 1 >= of;
+  const framed = frame && ((prompt: ReactNode) => frame(prompt, of - state.index - 1));
 
   const finishNow = (
     <Button
@@ -213,15 +231,19 @@ function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeR
   if (state.phase === "answered" && answer) {
     return (
       <section className="min-w-0 space-y-4" aria-labelledby={`${promptId}-feedback`}>
+        <AnswerTrail marks={marks} />
         <div className="min-w-0 space-y-2">
-          <Heading
-            ref={feedbackRef}
-            id={`${promptId}-feedback`}
-            tabIndex={-1}
-            className="break-words text-lg font-semibold text-text outline-none"
-          >
-            {practiceFeedback(q, answer)}
-          </Heading>
+          <div className="flex min-w-0 items-center gap-3">
+            <FeedbackMark answer={answer} poll={q.kind === "poll"} />
+            <Heading
+              ref={feedbackRef}
+              id={`${promptId}-feedback`}
+              tabIndex={-1}
+              className="min-w-0 break-words text-lg font-semibold text-text outline-none"
+            >
+              {practiceFeedback(q, answer)}
+            </Heading>
+          </div>
           {q.explain && <p className="break-words text-sm text-sub">{q.explain}</p>}
           {afterAnswer && (
             <div className="min-w-0">
@@ -232,6 +254,7 @@ function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeR
         <QuizQuestionView
           question={shown}
           headingLevel={3}
+          frame={framed}
           correct={displayAnswer(q)}
           picked={answer.timedOut ? null : shownPick(q, answer.pick)}
         />
@@ -253,6 +276,7 @@ function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeR
 
   return (
     <section className="min-w-0 space-y-4" aria-labelledby={promptId}>
+      <AnswerTrail marks={marks} />
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-60">
           <QuizPrompt
@@ -260,6 +284,7 @@ function Run({ game, timed, onFinish, afterAnswer, headingLevel = 2 }: PracticeR
             headingId={promptId}
             headingRef={promptRef}
             headingLevel={headingLevel}
+            frame={framed}
           />
         </div>
         {limit > 0 && state.openedAt !== null && (

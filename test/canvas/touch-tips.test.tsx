@@ -8,8 +8,10 @@ import {
   TOUCH_TIPS_MS,
   TOUCH_TIPS_READ_MS,
   TOUCH_TIPS_SEEN_KEY,
+  TOUCH_TIPS_UNDER_TIMER,
   touchTipsCopy,
 } from "@/app/(tools)/canvas/components/canvas-touch-tips";
+import { SESSION_TIMER_END_VAR } from "@/app/(tools)/canvas/components/session-timer-pill";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 
 /**
@@ -205,6 +207,20 @@ describe("CanvasTouchTips", () => {
     } finally {
       window.matchMedia = real;
     }
+  });
+
+  it("stands 8 px under a running session timer's pill, which would cover its pictures", () => {
+    render(<CanvasTouchTips enabled readOnly={false} />);
+    const card = screen.getByRole("note").firstElementChild!;
+    expect(card).toHaveClass(...TOUCH_TIPS_UNDER_TIMER.split(" "));
+    // Its own place, less the gap, is what the pill's end has to pass: 7.5rem, 4.25rem when compact.
+    const past = Array.from(
+      TOUCH_TIPS_UNDER_TIMER.matchAll(
+        new RegExp(`var\\(${SESSION_TIMER_END_VAR},0px\\)-([\\d.]+)rem`, "g")
+      ),
+      (m) => Number(m[1]) * 16
+    );
+    expect(past).toEqual([7.5 * 16 - 8, 4.25 * 16 - 8]);
   });
 
   it("sits below the tag filter row, which would cover its dismiss button", () => {

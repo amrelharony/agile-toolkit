@@ -70,12 +70,16 @@ export const BOARD_Z = {
   presentation: 4,
   /** Presentation mode's "No frames to present" card. */
   presentationEmpty: "z-[4]",
+  /**
+   * A collaborator's selection outline: under the comment pins, which are
+   * rendered after it. A pin sits on its object's corner, and the outline
+   * ran through the number in it.
+   */
+  remoteSelection: 5,
   /** Comment pins on the board. */
   commentPins: 5,
   /** Spotlight: the dimmed board around the spotlit rect. */
   spotlight: 6,
-  /** A collaborator's selection outline. */
-  remoteSelection: 7,
   /** The cursor-chat input. */
   chatComposer: 7,
   /** A collaborator's cursor and its chat bubble. */

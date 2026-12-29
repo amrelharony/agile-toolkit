@@ -3,8 +3,11 @@
 import dynamic from "next/dynamic";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
-import { CalendarDays, EyeOff, Heart, Radio, Smile, TrendingUp, Users } from "lucide-react";
+import { CalendarDays, Heart, Radio, Smile, Users } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { TrendArrow } from "@/components/ink/trend-arrow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -40,6 +43,9 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MOOD_ACTIONS } from "@/lib/history/event-actions";
+import { BLANK_SLIP, NAME_BADGE } from "@/lib/ink/drawings/options/mood-tracker";
+import { TALLY_SLIP } from "@/lib/ink/drawings/options/signs";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_LOW_MOOD } from "@/lib/mascot/pictures/low-mood";
 import { AMR_MOOD_CARDS } from "@/lib/mascot/pictures/mood-cards";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
@@ -77,6 +83,7 @@ import { neighbourKeys, useFocusAfter } from "../health-check/use-focus-after";
 import { useDayPick, useToday } from "../health-check/use-today";
 import { dailyMoodText } from "./chart-text";
 import { CheckInCard, validateCheckIn } from "./check-in";
+import { CoatFace } from "./coat-face";
 import { buildExample } from "./example";
 import { MoodHeatmap } from "./heatmap";
 import { toMarkdown } from "./markdown";
@@ -108,19 +115,24 @@ const NO_PULSES: MoodPulse[] = [];
 const NO_MEMBERS: TeamMember[] = [];
 const QUESTIONNAIRE = moodQuestionnaire();
 
-const MODES: { id: MoodMode; label: string; detail: string; icon: typeof Users }[] = [
+const TREND_ARROW = { rising: "up", falling: "down", none: "none" } as const;
+
+/** The face an average from 1 to 5 is closest to. */
+const nearestFace = (average: number) => Math.round(Math.max(1, Math.min(5, average))) as MoodScore;
+
+const MODES: { id: MoodMode; label: string; detail: string; art: InkDrawing }[] = [
   {
     id: "named",
     label: "By name",
     detail:
       "Each person's face is saved under their name, with an optional note, and shown per person.",
-    icon: Users,
+    art: NAME_BADGE,
   },
   {
     id: "anonymous",
     label: "Anonymous",
     detail: "Only team pulses are kept: how many picked each face on a day, never who.",
-    icon: EyeOff,
+    art: BLANK_SLIP,
   },
 ];
 
@@ -438,9 +450,20 @@ export function MoodTrackerClient() {
         <StatCard
           variant="compact"
           label={`${MOOD_WINDOW_DAYS}-day average`}
-          icon={Heart}
           valueClassName="text-3xl text-accent"
-          value={summary.average === null ? "—" : fmt(summary.average)}
+          value={
+            summary.average === null ? (
+              "—"
+            ) : (
+              <>
+                <CoatFace
+                  score={nearestFace(summary.average)}
+                  className="mr-2 h-8 w-8 align-bottom"
+                />
+                {fmt(summary.average)}
+              </>
+            )
+          }
           unit={summary.average === null ? undefined : "/5"}
           hint={
             summary.average === null && summary.checkIns > 0
@@ -451,9 +474,17 @@ export function MoodTrackerClient() {
         <StatCard
           variant="compact"
           label="Trend"
-          icon={TrendingUp}
           valueClassName="capitalize"
-          value={trend === "none" ? "Not clear" : (trend ?? "—")}
+          value={
+            trend === null ? (
+              "—"
+            ) : (
+              <>
+                <TrendArrow trend={TREND_ARROW[trend]} />
+                {trend === "none" ? "Not clear" : trend}
+              </>
+            )
+          }
           hint={
             trend === null
               ? `Needs ${MIN_SAMPLE.trend} days with check-ins`
@@ -464,6 +495,9 @@ export function MoodTrackerClient() {
         />
         <StatCard
           variant="compact"
+          // The third of two columns takes the whole of its row.
+          className="@md:col-span-2 @xl:col-span-1"
+          art={TALLY_SLIP}
           label="Check-ins"
           value={summary.checkIns}
           hint={summary.anonymous ? `${summary.anonymous} anonymous` : undefined}
@@ -496,7 +530,6 @@ export function MoodTrackerClient() {
         <SectionCard title="How the team checks in" icon={Smile} contentClassName="space-y-3">
           <div role="group" aria-label="Check-in mode" className="grid gap-2 sm:grid-cols-2">
             {MODES.map((m) => {
-              const Icon = m.icon;
               const on = mode === m.id;
               return (
                 <button
@@ -505,11 +538,11 @@ export function MoodTrackerClient() {
                   aria-pressed={on}
                   disabled={preview}
                   onClick={() => setMode(m.id)}
-                  className={`flex items-start gap-2 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
                     on ? "border-accent bg-accent/10" : "border-border hover:bg-card-hover"
                   }`}
                 >
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                  <ChoicePicture drawing={m.art} chosen={on} className="print:mt-0.5" />
                   <span>
                     <span className="block text-sm font-medium text-text">{m.label}</span>
                     <span className="block text-xs text-sub">{m.detail}</span>
@@ -708,21 +741,28 @@ function RecentNotes({
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
   if (notes.length === 0) return null;
+  const nameOf = (e: MoodEntry) =>
+    members.find((m) => m.id === e.memberId)?.name ?? "Former member";
   return (
     <SectionCard title="Recent notes" icon={Smile}>
       <ul className="space-y-2">
         {notes.map((e) => (
-          <li key={e.id} className="rounded-md border border-border bg-bg p-2">
-            <div className="flex flex-wrap items-center gap-2 font-data text-xs text-sub">
-              <span>{isMoodScore(e.score) ? `${e.score}/5` : "—"}</span>
-              <span aria-hidden="true">·</span>
-              <span className="min-w-0">
-                {members.find((m) => m.id === e.memberId)?.name ?? "Former member"}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{shortDay(e.date.slice(0, 10))}</span>
+          <li key={e.id} className="ink-note flex items-start gap-2.5 p-2.5 text-xs text-text">
+            {/* On a phone the line needs its width, and has the name. */}
+            <span className="hidden sm:inline-flex">
+              <PersonBadge name={nameOf(e)} className="h-8 w-8 text-xs" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 font-data">
+                {isMoodScore(e.score) && <CoatFace score={e.score} />}
+                <span>{isMoodScore(e.score) ? `${e.score}/5` : "—"}</span>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0">{nameOf(e)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{shortDay(e.date.slice(0, 10))}</span>
+              </div>
+              <p className="mt-0.5 whitespace-pre-wrap break-words">{e.note}</p>
             </div>
-            <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-sub">{e.note}</p>
           </li>
         ))}
       </ul>

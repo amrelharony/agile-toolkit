@@ -62,8 +62,9 @@ describe("a comment pin's hit area", () => {
       top: "288px",
       width: "24px",
       height: "24px",
-      transform: "rotate(-45deg)",
     });
+    // The balloon is drawn upright, its count in it: the box isn't turned.
+    expect(pin().style.transform).toBe("");
   });
 
   it("still opens its thread on a click, and only its own", () => {

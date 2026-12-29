@@ -97,7 +97,12 @@ describe("the sprint axis", () => {
   it("shortens only 'Sprint N' names", () => {
     expect(shortSprintName("Sprint 12")).toBe("S12");
     expect(shortSprintName("sprint 3")).toBe("S3");
+    expect(shortSprintName("Sprint 4: the one before summer")).toBe("S4");
+    expect(shortSprintName("Sprint 4 (short)")).toBe("S4");
     expect(shortSprintName("Payments push")).toBe("Payments push");
+    // A date and a half-number are names of their own.
+    expect(shortSprintName("Sprint 2026-12")).toBe("Sprint 2026-12");
+    expect(shortSprintName("Sprint 4.5")).toBe("Sprint 4.5");
   });
 
   it("keeps full names where they fit and labels every bar where they don't", () => {
@@ -106,6 +111,10 @@ describe("the sprint axis", () => {
     const phone = sprintAxisTicks(names, 212);
     expect(phone.interval).toBe(0);
     expect(phone.format?.("Sprint 2")).toBe("S2");
+    // One long name is cut to its bar, and the others keep theirs.
+    const long = sprintAxisTicks([...names.slice(1), "Checkout and refunds"], 212);
+    expect(long.interval).toBe(0);
+    expect(long.format?.("Checkout and refunds")).toMatch(/^Che.*…$/);
     // Too many even shortened: shortened, and Recharts thins them.
     const many = Array.from({ length: 40 }, (_, i) => `Sprint ${i + 1}`);
     expect(sprintAxisTicks(many, 212).interval).toBeUndefined();

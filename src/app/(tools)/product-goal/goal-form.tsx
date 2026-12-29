@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Save } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,9 +33,11 @@ import {
   type GoalOutcome,
   type GoalValues,
 } from "@/lib/product-goal/model";
+import { OUTCOME_ART } from "@/lib/ink/drawings/options/product-goal";
 import { TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
+import { cn } from "@/lib/utils";
 import { CheckList } from "./check-list";
 
 type FormField = GoalField | "note";
@@ -235,18 +238,27 @@ export function GoalForm({
               How did the current goal end?
             </legend>
             <p className="text-xs text-sub break-words">“{replacing}”</p>
-            <div className="flex flex-wrap gap-4">
+            <div className="grid max-w-xs grid-cols-2 gap-2">
               {(["achieved", "abandoned"] as const).map((o) => (
-                <label key={o} className="flex min-h-11 items-center gap-2 text-sm text-text">
-                  <input
-                    type="radio"
-                    name="close-as"
-                    value={o}
-                    checked={form.draft.closeAs === o}
-                    onChange={() => form.update({ closeAs: o })}
-                    className="h-4 w-4 accent-accent"
-                  />
-                  {GOAL_STATUS_LABEL[o]}
+                <label
+                  key={o}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer flex-col items-center gap-1.5 rounded-lg border px-2 py-2 text-sm text-text",
+                    form.draft.closeAs === o ? "border-accent bg-accent/10" : "border-border"
+                  )}
+                >
+                  <ChoicePicture drawing={OUTCOME_ART[o]} chosen={form.draft.closeAs === o} />
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="close-as"
+                      value={o}
+                      checked={form.draft.closeAs === o}
+                      onChange={() => form.update({ closeAs: o })}
+                      className="h-4 w-4 accent-accent"
+                    />
+                    {GOAL_STATUS_LABEL[o]}
+                  </span>
                 </label>
               ))}
             </div>

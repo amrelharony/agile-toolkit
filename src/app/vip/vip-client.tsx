@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import Link from "@/components/motion/transition-link";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AmrPortrait } from "@/components/vip/amr-portrait";
@@ -79,14 +80,13 @@ function VipHub({ earlyComics }: { earlyComics: readonly StorySummary[] }) {
         </h2>
         <ul className="grid list-none gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {getVipTools().map((tool) => {
-            const Icon = tool.icon;
             return (
               <li key={tool.id}>
                 <Link
                   href={tool.path}
                   className="flex h-full items-start gap-3 rounded-lg border border-border bg-card p-4 transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+                  <ToolPicture tool={tool} className="-ml-1 -mt-1 h-14 w-14" />
                   <span className="min-w-0">
                     <span className="block font-medium text-text">{tool.name}</span>
                     <span className="mt-1 block text-sm text-sub">{tool.description}</span>

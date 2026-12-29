@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import { CalendarCheck, ClipboardList, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -29,6 +30,8 @@ import { generateMeetingAuditPrompts } from "@/lib/ai-prompts/meeting-audit";
 import { cheer } from "@/lib/celebrate/cheer";
 import { MEETING_AUDIT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { NO_VERDICT, VERDICT_ART } from "@/lib/ink/drawings/options/meeting-audit";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { MeetingAudit, MeetingVerdict } from "@/lib/stores/workspace-types";
@@ -62,6 +65,7 @@ import { buildExample } from "./example";
 import { toCsv, toMarkdown } from "./markdown";
 import { MeetingCard, shortName } from "./meeting-card";
 import { MeetingForm } from "./meeting-form";
+import { HoursStrip, WeekStrips } from "./pictures";
 import { currentAudits, findAudit, removeAudit, saveAudit } from "./store";
 import { auditAiInput, changedFields } from "./view";
 
@@ -129,6 +133,7 @@ export function MeetingAuditClient() {
   // The costliest first; a rating or an edit doesn't move a card from under
   // the cursor ("Re-sort" catches the order up).
   const { ordered, isStale, resort } = useStableOrder(audits, keyOf, byCost);
+  const costliest = Math.max(0, ...audits.map(weeklyHours));
   const counted = useMemo(() => countedAudits(audits), [audits]);
   const summary = auditSummary(counted);
   const verdict = auditVerdict(summary);
@@ -533,6 +538,7 @@ export function MeetingAuditClient() {
                   <MeetingCard
                     key={a.id}
                     audit={a}
+                    costliest={costliest}
                     rating={ratingId === a.id}
                     editing={editingId === a.id}
                     onRate={rate}
@@ -577,12 +583,14 @@ function ResetPlanView({ plan }: { plan: ReturnType<typeof resetPlan> }) {
   const groups: {
     key: string;
     title: string;
+    art: InkDrawing;
     list: MeetingAudit[];
     detail: (a: MeetingAudit) => string;
   }[] = [
     {
       key: "change",
       title: "Change",
+      art: VERDICT_ART.change,
       list: plan.change,
       detail: (a) =>
         a.notes?.trim() || "What to change isn't written yet: edit the meeting to add it.",
@@ -590,40 +598,62 @@ function ResetPlanView({ plan }: { plan: ReturnType<typeof resetPlan> }) {
     {
       key: "drop",
       title: "Drop",
+      art: VERDICT_ART.drop,
       list: plan.drop,
       detail: (a) => `Frees ${weeklyText(weeklyHours(a))}.`,
     },
-    { key: "keep", title: "Keep", list: plan.keep, detail: () => "" },
-    { key: "undecided", title: "No verdict yet", list: plan.undecided, detail: () => "" },
+    { key: "keep", title: "Keep", art: VERDICT_ART.keep, list: plan.keep, detail: () => "" },
+    {
+      key: "undecided",
+      title: "No verdict yet",
+      art: NO_VERDICT,
+      list: plan.undecided,
+      detail: () => "",
+    },
   ];
+  const costliest = Math.max(0, ...groups.flatMap((g) => g.list.map(weeklyHours)));
   return (
-    <div className="space-y-3">
+    <div className="space-y-4 @container">
       <p className="text-sm text-text">
         Now {weeklyText(plan.hoursNow)}.{" "}
         {plan.hoursFreed > 0
           ? `After the drops, ${weeklyText(plan.hoursAfter)}.`
           : "Mark a meeting to drop to see the time it frees."}
       </p>
-      {groups
-        .filter((g) => g.list.length > 0)
-        .map((g) => (
-          <div key={g.key}>
-            <h3 className="text-xs font-semibold text-sub">
-              {g.title} ({g.list.length})
-            </h3>
-            <ul className="mt-1 space-y-1">
-              {g.list.map((a) => {
-                const detail = g.detail(a);
-                return (
-                  <li key={a.id} className="break-words text-sm text-text">
-                    <span className="font-medium">{a.meeting}</span>
-                    {detail && <span className="whitespace-pre-line text-sub"> — {detail}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+      <WeekStrips plan={plan} />
+      <div className="grid gap-3 @2xl:grid-cols-2">
+        {groups
+          .filter((g) => g.list.length > 0)
+          .map((g) => (
+            <div
+              key={g.key}
+              className="ink-box min-w-0 p-3 @2xl:[&:last-child:nth-child(odd)]:col-span-2"
+            >
+              <h3 className="flex items-center gap-2 text-xs font-semibold text-sub">
+                <InkArt drawing={g.art} still rich className="ink-slot h-8 w-8 shrink-0" />
+                <span>
+                  {g.title} ({g.list.length})
+                </span>
+              </h3>
+              <ul className="mt-2 space-y-2">
+                {g.list.map((a) => {
+                  const detail = g.detail(a);
+                  return (
+                    <li key={a.id} className="break-words text-sm text-text">
+                      <span className="font-medium">{a.meeting}</span>
+                      {detail && <span className="whitespace-pre-line text-sub"> — {detail}</span>}
+                      {weeklyHours(a) > 0 && (
+                        <span className="mt-1 block" aria-hidden="true">
+                          <HoursStrip audit={a} of={costliest} className="h-3" />
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+      </div>
       <p className="text-xs text-sub">
         Try each change for a few weeks before judging it, and change how a Scrum event runs before
         dropping it.

@@ -832,51 +832,53 @@ export function KudosClient() {
       <OnSearchParams onChange={onSearch} />
       <KudosReceived onSendYourOwn={focusCompose} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div ref={composeRef} className="min-w-0">
-          <KudosForm
-            defaultFromName={senderName}
-            fromPlaceholder={isOwner ? undefined : "Your name"}
-            onFromNameChange={isOwner ? undefined : setVisitorName}
-            recipients={recipients}
-            rosterRecipients
-            plainRecipient={!isOwner}
-            delivery={isOwner ? "room" : "link"}
-            initialEpisode={initialEpisode}
-            onSubmit={handleSubmit}
-            onDownload={handleDownload}
-            predictedRecipientId={predictedRecipientId}
-            fairnessHintSlot={fairnessHintSlot}
-            forcedRecipient={forcedRecipient ?? undefined}
-          />
-        </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <h2 className="text-sm font-semibold text-text">Recent kudos</h2>
-          {room.kudos.length === 0 ? (
-            <EmptyState
-              picture={AMR_WELL_PLAYED}
-              icon={Sparkles}
-              action={<LoadExampleButton onLoad={loadExample} />}
-            >
-              No kudos yet. Send the first one with the form;{" "}
-              {isOwner
-                ? "it appears here for everyone in the session."
-                : "keep a copy in this browser and it appears here, for you only."}
-            </EmptyState>
-          ) : (
-            <div ref={wallRef}>
-              <KudosWall
-                kudos={room.kudos}
-                viewerProfileId={ownerId ?? undefined}
-                onAddReaction={(id, emoji) => {
-                  void addReaction(id, emoji);
-                }}
-                onSendReply={handleSendReply}
-                replyFromName={senderName.trim() || undefined}
-                cardActions={retroAction}
-              />
-            </div>
-          )}
+      <div className="@container">
+        <div className="grid gap-6 @[52rem]:grid-cols-[minmax(0,1fr)_360px]">
+          <div ref={composeRef} className="min-w-0">
+            <KudosForm
+              defaultFromName={senderName}
+              fromPlaceholder={isOwner ? undefined : "Your name"}
+              onFromNameChange={isOwner ? undefined : setVisitorName}
+              recipients={recipients}
+              rosterRecipients
+              plainRecipient={!isOwner}
+              delivery={isOwner ? "room" : "link"}
+              initialEpisode={initialEpisode}
+              onSubmit={handleSubmit}
+              onDownload={handleDownload}
+              predictedRecipientId={predictedRecipientId}
+              fairnessHintSlot={fairnessHintSlot}
+              forcedRecipient={forcedRecipient ?? undefined}
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <h2 className="text-sm font-semibold text-text">Recent kudos</h2>
+            {room.kudos.length === 0 ? (
+              <EmptyState
+                picture={AMR_WELL_PLAYED}
+                icon={Sparkles}
+                action={<LoadExampleButton onLoad={loadExample} />}
+              >
+                No kudos yet. Send the first one with the form;{" "}
+                {isOwner
+                  ? "it appears here for everyone in the session."
+                  : "keep a copy in this browser and it appears here, for you only."}
+              </EmptyState>
+            ) : (
+              <div ref={wallRef}>
+                <KudosWall
+                  kudos={room.kudos}
+                  viewerProfileId={ownerId ?? undefined}
+                  onAddReaction={(id, emoji) => {
+                    void addReaction(id, emoji);
+                  }}
+                  onSendReply={handleSendReply}
+                  replyFromName={senderName.trim() || undefined}
+                  cardActions={retroAction}
+                />
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

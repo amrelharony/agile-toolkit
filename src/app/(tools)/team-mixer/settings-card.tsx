@@ -10,6 +10,18 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 import {
+  BALANCE_NONE,
+  BALANCE_ROLE,
+  BALANCE_SKILL,
+  MODE_CAFE,
+  MODE_GROUPS,
+  MODE_PAIRS,
+  ODD_BENCH,
+  ODD_TRIO,
+  SPLIT_COUNT,
+  SPLIT_SIZE,
+} from "@/lib/ink/drawings/options/team-mixer";
+import {
   MIXER_LIMITS,
   type Balance,
   type MixMode,
@@ -21,22 +33,22 @@ import type { MixerState } from "@/lib/team-mixer/state";
 import { NativeSelect, WholeNumberField } from "./fields";
 
 const MODES: ToggleOption<MixMode>[] = [
-  { value: "groups", label: "Groups" },
-  { value: "pairs", label: "Pairs", description: "Pair rotation or coffee chats" },
-  { value: "cafe", label: "World Café", description: "Tables with hosts who stay" },
+  { value: "groups", label: "Groups", art: MODE_GROUPS },
+  { value: "pairs", label: "Pairs", description: "Pair rotation or coffee chats", art: MODE_PAIRS },
+  { value: "cafe", label: "World Café", description: "Tables with hosts who stay", art: MODE_CAFE },
 ];
 const SPLITS: ToggleOption<Split>[] = [
-  { value: "size", label: "Group size" },
-  { value: "count", label: "Number of groups" },
+  { value: "size", label: "Group size", art: SPLIT_SIZE },
+  { value: "count", label: "Number of groups", art: SPLIT_COUNT },
 ];
 const ODDS: ToggleOption<OddPolicy>[] = [
-  { value: "trio", label: "Make a group of 3" },
-  { value: "sit-out", label: "One person sits out" },
+  { value: "trio", label: "Make a group of 3", art: ODD_TRIO },
+  { value: "sit-out", label: "One person sits out", art: ODD_BENCH },
 ];
 const BALANCES: ToggleOption<Balance>[] = [
-  { value: "none", label: "Just random" },
-  { value: "role", label: "By role" },
-  { value: "skill", label: "By skill" },
+  { value: "none", label: "Just random", art: BALANCE_NONE },
+  { value: "role", label: "By role", art: BALANCE_ROLE },
+  { value: "skill", label: "By skill", art: BALANCE_SKILL },
 ];
 
 export interface SettingsCardProps {

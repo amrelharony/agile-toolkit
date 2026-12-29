@@ -85,7 +85,8 @@ function NodeFields({
       </Field>
       {extraFields?.(form)}
       {(levelHas(format, level, "measure") || levelHas(format, level, "owner")) && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        // Side by side where the form has room: it stands in a column of the map too.
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
           {levelHas(format, level, "measure") && (
             <Field label="Measure" hint={asks("measure")} error={errors.measure}>
               {(props) => (

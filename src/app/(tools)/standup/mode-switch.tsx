@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "@/components/motion/transition-link";
-import { Mail, Mic } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { PIGEONHOLES, STANDING_RING } from "@/lib/ink/drawings/options/standup";
 import type { StandupMode } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 
@@ -12,8 +13,8 @@ export const MODE_HREF: Record<StandupMode, string> = {
 };
 
 const MODES = [
-  { mode: "live", label: "Live", icon: Mic, hint: "Walk the board together" },
-  { mode: "async", label: "Async", icon: Mail, hint: "Post written updates" },
+  { mode: "live", label: "Live", drawing: STANDING_RING, hint: "Walk the board together" },
+  { mode: "async", label: "Async", drawing: PIGEONHOLES, hint: "Post written updates" },
 ] as const;
 
 /**
@@ -29,7 +30,6 @@ export function ModeSwitch({ mode }: { mode: StandupMode }) {
     >
       {MODES.map((m) => {
         const active = m.mode === mode;
-        const Icon = m.icon;
         return (
           <Link
             key={m.mode}
@@ -38,11 +38,13 @@ export function ModeSwitch({ mode }: { mode: StandupMode }) {
             aria-current={active ? "page" : undefined}
             title={m.hint}
             className={cn(
-              "min-touch-coarse inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              active ? "bg-surface font-medium text-text shadow-sm" : "text-sub hover:text-text"
+              "min-touch-coarse inline-flex items-center gap-2 rounded-md border-[1.75px] py-1 pl-2 pr-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              active
+                ? "border-text bg-surface font-medium text-text"
+                : "border-transparent text-sub hover:text-text"
             )}
           >
-            <Icon className="h-4 w-4" aria-hidden="true" />
+            <InkArt drawing={m.drawing} still className="h-7 w-7 shrink-0" />
             {m.label}
           </Link>
         );

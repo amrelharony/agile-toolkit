@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
+import { Meter } from "@/components/ink/meter";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ import type { ProviderId } from "@/lib/llm/types";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
 import { toast } from "@/lib/utils/toast";
+import { cn } from "@/lib/utils";
 import { focusFirstInvalid, hasErrors, parseNumber, requiredErrors } from "@/lib/utils/form";
 import {
   MODEL_METRIC_FIELDS,
@@ -49,6 +51,8 @@ import {
   undoReplacementRow,
   type ModelFormFields,
 } from "./replace";
+import { CostMap, MAP_MIN, onMap } from "./cost-map";
+import { ColumnBar, Figure, columnMarks } from "./table-marks";
 
 // Lazy-load the run panel so the OpenAI/Anthropic/Gemini/GLM adapter chunks
 // stay out of the eager bundle for users who never touch Live Compare.
@@ -63,6 +67,13 @@ const AiRunPanel = dynamic(
 );
 
 const STATUSES: ModelEntry["status"][] = ["production", "evaluation", "experimental", "deprecated"];
+
+const STATUS_STAMP: Record<ModelEntry["status"], string> = {
+  production: "text-success",
+  evaluation: "text-info",
+  experimental: "text-warning",
+  deprecated: "text-sub line-through",
+};
 
 /**
  * A measurement field of Add model: a number input with its message under it.
@@ -344,6 +355,13 @@ export function ModelComparisonClient() {
       return ra ? (b.evalScore ?? 0) - (a.evalScore ?? 0) : 0;
     });
   }, [list, problemsById]);
+  // The bars, the rings and the map are for the rows that are ranked.
+  const ranked = useMemo(
+    () => sorted.filter((m) => !hasErrors(problemsById.get(m.id) ?? {})),
+    [sorted, problemsById]
+  );
+  const marks = useMemo(() => columnMarks(ranked), [ranked]);
+  const offMap = sorted.filter((m) => !ranked.includes(m) || !onMap(m)).map((m) => m.name);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -510,8 +528,11 @@ export function ModelComparisonClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Add model" icon={Plus} gateUntilHydrated>
-          <div ref={addFormRef} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+        <SectionCard title="Add model" icon={Plus} gateUntilHydrated contentClassName="@container">
+          <div
+            ref={addFormRef}
+            className="grid grid-cols-1 gap-2 @[22rem]:grid-cols-2 @[40rem]:grid-cols-4"
+          >
             <Field label="Model name" hideLabel error={shownMissing.name}>
               {(field) => (
                 <Input
@@ -634,8 +655,10 @@ export function ModelComparisonClient() {
               </>
             }
           >
+            {list.length - offMap.length >= MAP_MIN && <CostMap ranked={ranked} left={offMap} />}
             <div className="table-wrap-responsive">
-              <table className="w-full min-w-full md:min-w-[800px] text-sm">
+              {/* On paper it has to fit the sheet: closer columns, and none for the bins. */}
+              <table className="w-full min-w-full md:min-w-[800px] print:min-w-0 print:[&_:is(td,th)]:px-1 print:[&_:is(td,th):last-child]:hidden text-sm">
                 <thead>
                   <tr className="text-left text-xs text-sub uppercase">
                     <th className="p-2">Model</th>
@@ -655,6 +678,14 @@ export function ModelComparisonClient() {
                 <tbody>
                   {sorted.map((m) => {
                     const note = notRankedNote(problemsById.get(m.id) ?? {});
+                    const figure = (field: ModelMetricField, text: string) => (
+                      <Figure best={!note && marks.best[field] === m[field]}>{text}</Figure>
+                    );
+                    const bar = (field: ModelMetricField, from?: number) =>
+                      !note &&
+                      m[field] !== undefined && (
+                        <ColumnBar value={m[field]} max={marks.max[field]} from={from} />
+                      );
                     return (
                       <tr key={m.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">
@@ -667,24 +698,52 @@ export function ModelComparisonClient() {
                           <span className="block max-w-56 break-words">{m.vendor}</span>
                         </td>
                         <td className="p-2 text-right font-mono text-xs">
-                          {m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—"}
+                          {m.inputCostPer1k != null
+                            ? figure("inputCostPer1k", `$${m.inputCostPer1k}`)
+                            : "—"}
+                          {bar("inputCostPer1k")}
                         </td>
                         <td className="p-2 text-right font-mono text-xs">
-                          {m.outputCostPer1k != null ? `$${m.outputCostPer1k}` : "—"}
+                          {m.outputCostPer1k != null
+                            ? figure("outputCostPer1k", `$${m.outputCostPer1k}`)
+                            : "—"}
+                          {bar("outputCostPer1k")}
                         </td>
                         <td className="p-2 text-right font-mono text-xs">
-                          {m.contextWindow?.toLocaleString() ?? "—"}
+                          {m.contextWindow != null
+                            ? figure("contextWindow", m.contextWindow.toLocaleString())
+                            : "—"}
+                          {bar("contextWindow")}
                         </td>
                         <td className="p-2 text-right font-mono text-xs">
-                          {m.latencyP50Ms != null ? `${m.latencyP50Ms}ms` : "—"}
+                          {m.latencyP50Ms != null
+                            ? figure("latencyP50Ms", `${m.latencyP50Ms}ms`)
+                            : "—"}
+                          {bar("latencyP50Ms")}
                         </td>
                         <td className="p-2 text-right font-mono text-xs">
-                          {m.latencyP95Ms != null ? `${m.latencyP95Ms}ms` : "—"}
+                          {m.latencyP95Ms != null
+                            ? figure("latencyP95Ms", `${m.latencyP95Ms}ms`)
+                            : "—"}
+                          {bar("latencyP95Ms", m.latencyP50Ms)}
                         </td>
                         <td className="p-2 text-right font-mono">
-                          {m.evalScore != null ? `${(m.evalScore * 100).toFixed(0)}%` : "—"}
+                          {m.evalScore != null
+                            ? figure("evalScore", `${(m.evalScore * 100).toFixed(0)}%`)
+                            : "—"}
+                          {!note && m.evalScore != null && (
+                            <Meter
+                              small
+                              value={m.evalScore * 100}
+                              className="ml-auto mt-1 w-14 print:w-9"
+                            />
+                          )}
                         </td>
-                        <td className="p-2 text-xs text-sub">{m.status}</td>
+                        <td className="p-2 text-xs">
+                          <span className={cn("ink-stamp", STATUS_STAMP[m.status])}>
+                            {m.status}
+                          </span>
+                        </td>
                         <td className="p-2">
                           <button
                             type="button"

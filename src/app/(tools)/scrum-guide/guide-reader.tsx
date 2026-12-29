@@ -1,8 +1,10 @@
 import Link from "@/components/motion/transition-link";
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ScrumGuideCredit } from "@/components/scrum-guide/scrum-guide-credit";
 import { getToolById } from "@/lib/constants/tools";
+import { TOOLKIT_SPANNER } from "@/lib/ink/drawings/options/scrum-guide-reader";
 import { GUIDE_2020 } from "@/lib/scrum-guide/guide-2020";
 import type { GuideBlock, GuideRun, GuideText } from "@/lib/scrum-guide/ids";
 import { GUIDE_REVISIONS_URL, guideNote, type GuideNote } from "@/lib/scrum-guide/notes";
@@ -11,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { CopyLink } from "./copy-link";
 import { CopyPart } from "./copy-part";
 import { MarkRead } from "./mark-read";
+import { PartMark } from "./reading-marks";
 
 /**
  * The 2020 Scrum Guide, rendered on the server (no "use client"), so its
@@ -140,15 +143,19 @@ function NoteBody({ note }: { note: GuideNote }) {
   );
 }
 
-/** A part's note: a collapsed disclosure on a phone, an open box from md. */
+/** The spanner that marks a slip as the toolkit's own. */
+const Spanner = () => <InkArt drawing={TOOLKIT_SPANNER} still className="h-5 w-5 shrink-0" />;
+
+/** A part's note: a collapsed disclosure on a phone, an open slip where the Contents stand beside the text. */
 function Note({ note, title }: { note: GuideNote; title: string }) {
   return (
     <div
       data-sg-note=""
-      className={cn("mt-3 min-w-0 text-xs leading-relaxed text-sub xl:mt-9", NOTE_HIDDEN)}
+      className={cn("mt-3 min-w-0 text-xs leading-relaxed text-sub @[56rem]:mt-9", NOTE_HIDDEN)}
     >
-      <details className="group rounded-lg border border-dashed border-border bg-surface md:hidden">
+      <details className="ink-note group @[40rem]:hidden">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 font-medium text-text [&::-webkit-details-marker]:hidden">
+          <Spanner />
           <span>
             {NOTES_LABEL}
             <span className="sr-only">: {title}</span>
@@ -164,9 +171,12 @@ function Note({ note, title }: { note: GuideNote; title: string }) {
       </details>
       <aside
         aria-label={`${NOTES_LABEL}: ${title}`}
-        className="hidden rounded-lg border border-dashed border-border bg-surface px-3 py-2 md:block"
+        className="ink-note taped hidden w-fit max-w-full px-3 pb-2.5 pt-3 @[40rem]:block @[56rem]:w-auto"
       >
-        <p className="mb-1.5 font-medium text-text">{NOTES_LABEL}</p>
+        <div className="mb-1.5 flex items-start gap-1.5">
+          <Spanner />
+          <p className="min-w-0 font-medium text-text">{NOTES_LABEL}</p>
+        </div>
         <NoteBody note={note} />
       </aside>
     </div>
@@ -189,11 +199,23 @@ function Contents({ guide }: { guide: GuideText }) {
   return (
     <ol className="space-y-0.5 text-sm">
       {guide.sections.map((s) => (
-        <li key={s.id} className={cn(s.level === 3 && "pl-3", s.level === 4 && "pl-6")}>
+        <li
+          key={s.id}
+          className={cn(
+            // One thread down the list, through the marks of the eight parts.
+            "relative before:absolute before:-bottom-0.5 before:left-[9px] before:top-0 before:border-l-2 before:border-border first:before:top-1/2 last:before:bottom-1/2",
+            s.level === 3 && "pl-7",
+            s.level === 4 && "pl-10"
+          )}
+        >
           <a
             href={`#sg-${s.id}`}
-            className="block rounded-sm py-1 text-sub hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:py-3"
+            className={cn(
+              "relative rounded-sm py-1 text-sub hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:py-3",
+              s.level === 2 ? "flex items-center gap-2 font-medium" : "block"
+            )}
           >
+            {s.level === 2 && <PartMark id={s.id} />}
             {s.title}
           </a>
         </li>
@@ -204,80 +226,83 @@ function Contents({ guide }: { guide: GuideText }) {
 
 export function GuideReader({ guide = GUIDE_2020 }: { guide?: GuideText }) {
   return (
-    <div className="min-w-0 md:grid md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-6">
-      <nav aria-label="Contents" className="min-w-0">
-        <details className="group mb-4 rounded-lg border border-border bg-card md:hidden">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-text [&::-webkit-details-marker]:hidden">
-            Contents
-            <ChevronDown
-              className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
-              aria-hidden="true"
-            />
-          </summary>
-          <div className="px-3 pb-3">
+    // By its own width: on a tablet with the site's menu open the text had 190 px left.
+    <div className="min-w-0 @container">
+      <div className="min-w-0 @[40rem]:grid @[40rem]:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] @[40rem]:gap-6">
+        <nav aria-label="Contents" className="min-w-0">
+          <details className="group mb-4 rounded-lg border border-border bg-card @[40rem]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-text [&::-webkit-details-marker]:hidden">
+              Contents
+              <ChevronDown
+                className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="px-3 pb-3">
+              <Contents guide={guide} />
+            </div>
+          </details>
+          <div className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto pr-1 @[40rem]:block">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">Contents</p>
             <Contents guide={guide} />
           </div>
-        </details>
-        <div className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto pr-1 md:block">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">Contents</p>
-          <Contents guide={guide} />
-        </div>
-      </nav>
+        </nav>
 
-      <article aria-labelledby="sg-title" className="min-w-0 space-y-6">
-        <header className="space-y-3">
-          <h2 id="sg-title" className="font-display text-xl font-bold text-text">
-            {guide.title}
-          </h2>
-          <ScrumGuideCredit label="The Guide's credit" />
-        </header>
+        <article aria-labelledby="sg-title" className="min-w-0 space-y-6">
+          <header className="space-y-3">
+            <h2 id="sg-title" className="font-display text-xl font-bold text-text">
+              {guide.title}
+            </h2>
+            <ScrumGuideCredit label="The Guide's credit" />
+          </header>
 
-        {guide.sections.map((s) => {
-          const H = HEADING[s.level];
-          const note = guideNote(s.id);
-          return (
-            <section
-              key={s.id}
-              id={`sg-${s.id}`}
-              data-sg-section={s.id}
-              data-sg-title={s.title}
-              aria-labelledby={`sg-${s.id}-heading`}
-              className={cn(
-                "min-w-0 scroll-mt-10 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] xl:gap-x-6",
-                "group-data-[notes=off]/sg:block"
-              )}
-            >
-              <div className="min-w-0 space-y-2">
-                <H
-                  id={`sg-${s.id}-heading`}
-                  tabIndex={-1}
-                  className={cn(
-                    "rounded-sm text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                    HEADING_CLASS[s.level]
-                  )}
-                >
-                  {s.title}
-                </H>
-                <div className="-ml-2 flex flex-wrap items-center gap-1">
-                  <CopyLink id={s.id} title={s.title} />
-                  <CopyPart id={s.id} title={s.title} />
-                  {s.level === 2 && <MarkRead id={s.id} title={s.title} />}
+          {guide.sections.map((s) => {
+            const H = HEADING[s.level];
+            const note = guideNote(s.id);
+            return (
+              <section
+                key={s.id}
+                id={`sg-${s.id}`}
+                data-sg-section={s.id}
+                data-sg-title={s.title}
+                aria-labelledby={`sg-${s.id}-heading`}
+                className={cn(
+                  "min-w-0 scroll-mt-10 @[56rem]:grid @[56rem]:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] @[56rem]:gap-x-6",
+                  "group-data-[notes=off]/sg:block"
+                )}
+              >
+                <div className="min-w-0 space-y-2">
+                  <H
+                    id={`sg-${s.id}-heading`}
+                    tabIndex={-1}
+                    className={cn(
+                      "rounded-sm text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      HEADING_CLASS[s.level]
+                    )}
+                  >
+                    {s.title}
+                  </H>
+                  <div className="-ml-2 flex flex-wrap items-center gap-1">
+                    <CopyLink id={s.id} title={s.title} />
+                    <CopyPart id={s.id} title={s.title} />
+                    {s.level === 2 && <MarkRead id={s.id} title={s.title} />}
+                  </div>
+                  <div data-sg-text="" className="space-y-3 text-sm leading-relaxed text-text">
+                    {s.blocks.map((block, i) => (
+                      <Block key={i} block={block} />
+                    ))}
+                  </div>
                 </div>
-                <div data-sg-text="" className="space-y-3 text-sm leading-relaxed text-text">
-                  {s.blocks.map((block, i) => (
-                    <Block key={i} block={block} />
-                  ))}
-                </div>
-              </div>
-              {note && <Note note={note} title={s.title} />}
-            </section>
-          );
-        })}
+                {note && <Note note={note} title={s.title} />}
+              </section>
+            );
+          })}
 
-        <footer>
-          <ScrumGuideCredit label="The Guide's credit, at its end" />
-        </footer>
-      </article>
+          <footer>
+            <ScrumGuideCredit label="The Guide's credit, at its end" />
+          </footer>
+        </article>
+      </div>
     </div>
   );
 }

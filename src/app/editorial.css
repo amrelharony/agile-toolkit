@@ -264,7 +264,9 @@ html.hc[data-theme="hc"] [data-amr-network] {
     margin-inline: 0;
     color: var(--accent);
   }
-  .toolkit-shell .toolkit-empty-action {
+  .toolkit-shell .toolkit-empty-icon,
+  .toolkit-shell .toolkit-empty-action,
+  .toolkit-shell .toolkit-empty-action > div {
     justify-content: flex-start;
   }
   .toolkit-shell .toolkit-empty-action button,
@@ -277,7 +279,8 @@ html.hc[data-theme="hc"] [data-amr-network] {
   .toolkit-shell .toolkit-empty-action a {
     height: auto;
   }
-  [data-amr-side="left"] .toolkit-shell .toolkit-empty-action {
+  [data-amr-side="left"] .toolkit-shell .toolkit-empty-action,
+  [data-amr-side="left"] .toolkit-shell .toolkit-empty-action > div {
     justify-content: flex-end;
   }
   .toolkit-hero {

@@ -2,6 +2,8 @@
 
 import { useId } from "react";
 import { AllocationResults } from "@/components/collab/vote-room";
+import { InkTick } from "@/components/ink/ink-tick";
+import { PoleFlag } from "@/components/ink/ruler";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NO_VALUE, listAnd } from "@/lib/charts/chart-text";
 import type { AllocationRound } from "@/lib/stores/workspace-types";
@@ -63,28 +65,41 @@ export function FundingChart({
         Share of each price raised
       </h3>
       <ChartFigure labelledBy={titleId} summary={fundingSummary(features)} table={table}>
-        <ul className="space-y-1.5">
-          {priced.map((f) => {
-            const pct = Math.round((fundedShare(f) ?? 0) * 100);
-            return (
-              <li
-                key={f.id}
-                className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-2 text-xs"
-              >
-                <span dir="auto" className="truncate text-sub">
-                  {f.title}
-                </span>
-                <span className="h-3 rounded bg-card-hover">
-                  <span
-                    className={`block h-3 rounded ${isFunded(f) ? "bg-success" : "bg-accent/70"}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </span>
-                <span className="font-data text-text">{pct}%</span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="relative pt-5">
+          {/* The finishing line all of them run to: the full price. */}
+          <span
+            className="pointer-events-none absolute bottom-0 right-[4.25rem] top-1 z-10 flex flex-col"
+            aria-hidden="true"
+            data-finish=""
+          >
+            <PoleFlag color="var(--success)" className="-mb-px h-[18px] w-[11px] shrink-0" />
+            <span className="ml-px w-0 flex-1 border-l-2 border-text" />
+          </span>
+          <ul className="space-y-2">
+            {priced.map((f) => {
+              const share = fundedShare(f) ?? 0;
+              return (
+                <li
+                  key={f.id}
+                  className="grid grid-cols-[minmax(0,6.5rem)_1fr_4rem] items-center gap-2 text-xs sm:grid-cols-[minmax(0,9rem)_1fr_4rem]"
+                >
+                  <span dir="auto" className="truncate text-sub">
+                    {f.title}
+                  </span>
+                  <span className="meter">
+                    <span
+                      className={`meter-fill ${isFunded(f) ? "bg-success" : "bg-accent"}`}
+                      style={{ width: `${share * 100}%` }}
+                    />
+                  </span>
+                  <span className="flex items-center gap-1 pl-1.5 font-data text-text">
+                    {Math.round(share * 100)}%{isFunded(f) && <InkTick still className="h-4 w-4" />}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </ChartFigure>
     </div>
   );
@@ -107,12 +122,12 @@ export function gameRoundLabel(r: AllocationRound, n: number): string {
  */
 export function GameRounds({ rounds }: { rounds: readonly AllocationRound[] }) {
   return (
-    <ul className="space-y-2" aria-label="Saved rounds">
+    <ul className="ink-thread space-y-2" aria-label="Saved rounds">
       {rounds.map((r, i) => {
         const result = kitResultOf(r);
         return (
-          <li key={r.id}>
-            <details className="rounded-lg border border-border bg-card">
+          <li key={r.id} className="pl-7 [--knot:1rem]">
+            <details className="ink-box">
               <summary className="min-h-11 cursor-pointer px-3 py-2 text-sm text-text">
                 {gameRoundLabel(r, rounds.length - i)}
               </summary>

@@ -560,7 +560,8 @@ describe("Job Story Mapper keyboard focus", () => {
 
   it("lets a nested row's actions wrap on a narrow screen", () => {
     renderJtbd();
-    const actions = editButton("first login").parentElement!;
+    // The icon buttons stay together in a group of their own; the group wraps.
+    const actions = editButton("first login").parentElement!.parentElement!;
     expect(actions).toHaveClass("min-w-0", "flex-wrap");
     expect(actions).not.toHaveClass("shrink-0");
   });

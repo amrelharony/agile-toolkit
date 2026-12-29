@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "@/components/motion/transition-link";
 import { usePathname } from "next/navigation";
-import { Pause, Play, Timer, X } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
+import { MiniDial } from "@/components/ink/mini-dial";
+import { TimeUpBell } from "@/components/timer/time-up-bell";
 import { IconButton } from "@/components/ui/icon-button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
@@ -123,23 +125,36 @@ export function DockedTimer() {
       ref={rootRef}
       data-vt-hold="dock-timer"
       className={cn(
-        "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 flex items-center gap-1 rounded-full border bg-card/95 py-1 pl-3 pr-1 text-sm shadow-lg backdrop-blur md:left-20",
-        done ? "border-warning/50" : "border-border"
+        // A slip of paper taped over the page; at zero the paper itself turns.
+        "ink-note taped fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-1 py-1 pl-3 pr-1 text-sm md:left-20",
+        done && "border-warning"
       )}
+      style={
+        {
+          "--note": done
+            ? "color-mix(in srgb, var(--pigment-warning) 65%, var(--card))"
+            : "var(--card)",
+        } as CSSProperties
+      }
     >
-      <Timer
-        className={cn("h-4 w-4 shrink-0", done ? "text-warning" : "text-accent")}
-        aria-hidden="true"
-      />
+      {done ? (
+        <TimeUpBell className="-ml-1 h-7 w-7" />
+      ) : (
+        <MiniDial left={remaining / timer.totalSeconds} className="-ml-1 h-7 w-7" />
+      )}
       <Link
         href={timer.href}
-        className="flex items-baseline gap-2 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex min-w-0 items-baseline gap-2 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         aria-label={`${timer.label} timer: ${done ? "time's up" : `${formatClock(remaining)} left`}. Open the timer`}
       >
-        <span className="max-w-[8rem] truncate font-medium text-text">{timer.label}</span>
+        {/* On a phone the name gives way, so "Time's up +1:35 over" stays on one line. */}
+        <span className="min-w-0 max-w-[8rem] truncate font-medium text-text">{timer.label}</span>
         <span
           role="timer"
-          className={cn("font-mono tabular-nums", done ? "text-warning" : "text-sub")}
+          className={cn(
+            "shrink-0 whitespace-nowrap font-mono tabular-nums",
+            done ? "text-warning" : "text-sub"
+          )}
         >
           {done ? "Time's up" : formatClock(remaining)}
           {counting && <span className="ml-1.5">{overtimeText(over)}</span>}

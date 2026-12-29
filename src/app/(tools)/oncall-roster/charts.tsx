@@ -2,16 +2,10 @@
 
 // Recharts lives here so the On-call Roster page loads it only when the
 // paging chart mounts. Import this module through next/dynamic.
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip } from "recharts";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { columnMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 
 interface PagingFrequencyChartProps {
@@ -19,34 +13,25 @@ interface PagingFrequencyChartProps {
   changepoints: CausalAnnotationData[];
 }
 
+/** Pages in each week, as columns, with a line where the level changed for good. */
 export function PagingFrequencyChart({ data, changepoints }: PagingFrequencyChartProps) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
-        <XAxis
-          dataKey="week"
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-        />
-        <YAxis
-          allowDecimals={false}
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-        />
+      <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="week" />
+        <YAxis {...valueAxis} allowDecimals={false} />
         <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => [String(v), "pages"]} />
-        {changepoints.map((a, i) => (
-          <CausalLine key={`cp-${i}`} annotation={a} />
-        ))}
-        <Line
-          type="monotone"
+        <Bar
+          {...columnMark}
           dataKey="pages"
-          stroke={chartTheme.colors.cyan}
-          strokeWidth={2}
-          dot={{ r: 2, fill: chartTheme.colors.cyan }}
+          fill={chartTheme.colors.cyan}
           isAnimationActive={false}
         />
-      </LineChart>
+        {changepoints.map((a, i) => (
+          <CausalLine key={`cp-${i}`} annotation={a} overBars />
+        ))}
+      </BarChart>
     </ResponsiveContainer>
   );
 }

@@ -70,7 +70,7 @@ const hostsTable = () =>
 const rowHeaders = (table: HTMLElement) =>
   within(table)
     .getAllByRole("rowheader")
-    .map((th) => th.firstChild?.textContent);
+    .map((th) => (th.querySelector("[data-part-name]") ?? th.firstChild)?.textContent);
 
 beforeEach(() => flags(true, true));
 afterEach(() => {
@@ -224,15 +224,16 @@ describe("the table of parts", () => {
   it("names each column above its cell for the stacked rows, without saying it twice aloud", () => {
     render(<PrivacyPage />);
     const tr = partsTable().querySelector<HTMLElement>('[data-row="tools"]')!;
-    const labels = Array.from(tr.querySelectorAll("[aria-hidden='true']"));
+    const labels = Array.from(tr.querySelectorAll("td [aria-hidden='true']"));
     expect(labels.map((el) => el.textContent)).toEqual([
       "What leaves your browser",
       "What is kept",
     ]);
-    for (const label of labels) expect(label.className).toContain("md:hidden");
-    // The real header row is hidden from sight below md, never from a screen reader.
+    for (const label of labels) expect(label.className).toContain("@[40rem]:hidden");
+    // The real header row is hidden from sight while the rows stack, never from a screen reader.
     const thead = partsTable().querySelector("thead")!;
-    expect(thead.className).toContain("max-md:sr-only");
+    expect(thead.className).toMatch(/(?:^|\s)sr-only(?:\s|$)/);
+    expect(thead.className).toContain("@[40rem]:not-sr-only");
     expect(thead.className).not.toMatch(/(?:^|\s)hidden(?:\s|$)/);
   });
 });

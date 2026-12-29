@@ -32,39 +32,40 @@ export interface LabelSpot {
   text?: string;
 }
 
-/** Between stacked labels, at the map's font size (10). */
-export const LABEL_LINE = 11;
+/** Between stacked labels, at the map's font size (12). */
+export const LABEL_LINE = 14;
 /** The label's start right of its dot, and its baseline below the dot's centre. */
-const DX = 8;
-const DY = 3;
-/** The free edge right of a label, and left of one (clear of the axis title). */
+const DX = 11;
+const DY = 4;
+/** The free edge right of a label, and left of one (clear of the axis). */
 const EDGE_RIGHT = 2;
-const EDGE_LEFT = 20;
+const EDGE_LEFT = 4;
 /** Around a dot's centre: its radius and half its outline. */
-const DOT_R = 6;
-/** Above and below the baseline, at font size 10. */
-const ASCENT = 8;
-const DESCENT = 3;
+const DOT_R = 8;
+/** Above and below the baseline, at font size 12. */
+const ASCENT = 10;
+const DESCENT = 4;
 
-interface Box {
+/** What a name or a dot covers of the map. */
+export interface Box {
   x0: number;
   x1: number;
   y0: number;
   y1: number;
 }
 
-/** Generous glyph widths at font size 10, so a name isn't under-measured. */
+/** Generous glyph widths at font size 12, so a name isn't under-measured. */
 function glyphWidth(ch: string): number {
-  if (/[iljtfrI.,:;'’|!()[\] ]/.test(ch)) return 3.5;
-  if (/[MW@%]/.test(ch)) return 10.5;
-  if (/[mw]/.test(ch)) return 9;
-  if (/[A-Z0-9]/.test(ch)) return 7.5;
-  return (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 12 : 6;
+  if (/[iljtfrI.,:;'’|!()[\] ]/.test(ch)) return 4.4;
+  if (/[MW@%]/.test(ch)) return 13;
+  if (/[mw]/.test(ch)) return 11;
+  if (/[A-Z0-9]/.test(ch)) return 9.2;
+  return (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 14.4 : 7.4;
 }
 
 const textWidth = (text: string) =>
   Math.max(
-    6,
+    7.4,
     Array.from(text).reduce((sum, ch) => sum + glyphWidth(ch), 0)
   );
 
@@ -154,4 +155,48 @@ export function labelSpots(
     out.set(label.id, label.spotAt(y));
   }
   return out;
+}
+
+/** What the dots and the names beside them cover, for a word that wants a free place. */
+export function covered(dots: readonly LabelDot[], spots: ReadonlyMap<string, LabelSpot>): Box[] {
+  return dots.flatMap(({ id, name, cx, cy }) => {
+    const dot = { x0: cx - DOT_R, x1: cx + DOT_R, y0: cy - DOT_R, y1: cy + DOT_R };
+    const spot = spots.get(id);
+    if (!spot) return [dot];
+    const w = textWidth(spot.text ?? name);
+    const x0 = spot.anchor === "end" ? spot.x - w : spot.x;
+    return [dot, { x0, x1: x0 + w, y0: spot.y - ASCENT, y1: spot.y + DESCENT }];
+  });
+}
+
+/** From the middle of the dashed ring to the word above it, below it or beside it. */
+const RING = 15;
+
+/**
+ * Where the word on the next component's ring goes: above it, else below, right
+ * or left of it, wherever it is inside the map and on nothing. Null when all
+ * four are taken: the band's own name still says it.
+ */
+export function wordBeside(
+  x: number,
+  y: number,
+  word: string,
+  taken: readonly Box[],
+  { w, h }: { w: number; h: number }
+): { x: number; y: number } | null {
+  const width = textWidth(word);
+  const middle = Math.min(Math.max(x - width / 2, 2), w - width - 2);
+  const places = [
+    { x: middle, y: y - RING - DESCENT + 2 },
+    { x: middle, y: y + RING + ASCENT },
+    { x: x + RING, y: y + DY },
+    { x: x - RING - width, y: y + DY },
+  ];
+  return (
+    places.find((at) => {
+      const box = { x0: at.x, x1: at.x + width, y0: at.y - ASCENT, y1: at.y + DESCENT };
+      const inside = box.x0 >= 0 && box.x1 <= w && box.y0 >= 0 && box.y1 <= h;
+      return inside && !taken.some((b) => overlaps(b, box));
+    }) ?? null
+  );
 }

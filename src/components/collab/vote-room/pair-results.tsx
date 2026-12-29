@@ -10,11 +10,13 @@
  *
  * The grid is plain markup in `.scroll-x-snap` (it scrolls at 375 px), the
  * cell shading a theme token at an opacity by share (`pairCellFill`),
- * capped so the count on it keeps 4.5:1 in every theme. The answer labels
+ * capped so the count on it keeps 4.5:1 in every theme, its lines ruled by
+ * hand over the cells and the most common pair ringed. The answer labels
  * wrap rather than cut off ("I can live with it" in a 3rem column).
  */
 
 import { useEffect, useId, useRef } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -26,6 +28,9 @@ import {
   type PairSheet,
   type RevealedPair,
 } from "@/lib/realtime/vote-room/pair";
+import { cn } from "@/lib/utils";
+import { pairArt } from "./pair-art";
+import { PRINTED_CELL, RingedCount, RuledGrid, leaders } from "./marks";
 import { ResultsIntro } from "./results-intro";
 
 export interface PairResultsProps {
@@ -217,6 +222,8 @@ function ItemResult({
   }
   const points = sheet.answers.length;
   const top = Math.max(1, ...joint);
+  const lead = leaders(joint, 3);
+  const art = pairArt(sheet.answers);
   const table = {
     columns: ["First answer ↓, second answer →", ...sheet.answers],
     rows: sheet.answers.map((a, f) => [
@@ -235,46 +242,63 @@ function ItemResult({
       >
         <div className="scroll-x-snap">
           <div
-            className="grid min-w-[22rem] gap-1 text-xs"
+            className="relative grid w-[21rem] pb-0.5 pr-0.5 text-xs [print-color-adjust:exact] sm:w-full sm:max-w-2xl"
             style={{
-              gridTemplateColumns: `minmax(6rem, 1.4fr) repeat(${points}, minmax(3rem, 1fr))`,
+              gridTemplateColumns: `minmax(6rem, 1.4fr) repeat(${points}, minmax(2.75rem, 1fr))`,
+              gridTemplateRows: `auto repeat(${points}, minmax(2.25rem, 1fr))`,
             }}
           >
             <span />
-            {sheet.answers.map((a) => (
-              <span key={a} className="self-end break-words text-center leading-tight text-sub">
+            {sheet.answers.map((a, g) => (
+              <span
+                key={a}
+                className={cn(
+                  "break-words px-0.5 pb-1.5 text-center leading-tight text-sub",
+                  // Faces stand in one line; words alone sit on the grid.
+                  art ? "self-start" : "self-end"
+                )}
+              >
+                {art && <InkArt drawing={art[g]} still className="mx-auto mb-1 h-7 w-7" />}
                 {a}
               </span>
             ))}
             {sheet.answers.map((a, f) => (
               <div key={a} className="contents">
-                <span className="self-center break-words leading-tight text-sub">{a}</span>
+                <span className="flex min-w-0 items-center gap-1.5 pr-1.5 leading-tight text-sub">
+                  {art && <InkArt drawing={art[f]} still className="h-6 w-6 shrink-0" />}
+                  <span className="min-w-0 break-words">{a}</span>
+                </span>
                 {sheet.answers.map((b, g) => {
                   const n = pairCount(joint, points, f, g);
                   return (
                     <span
                       key={b}
-                      className="relative flex h-8 items-center justify-center overflow-hidden rounded bg-card-hover"
+                      className={cn(
+                        "relative flex items-center justify-center overflow-hidden",
+                        PRINTED_CELL
+                      )}
                     >
                       <span
                         className="absolute inset-0 bg-accent"
                         data-pair-fill=""
                         style={{ opacity: pairCellFill(n, top) }}
                       />
-                      <span
-                        className={
-                          n === top && n > 0
-                            ? "relative font-data font-semibold text-text"
-                            : "relative font-data text-text"
-                        }
+                      <RingedCount
+                        ringed={lead[f * points + g]}
+                        className={n === top && n > 0 ? "font-semibold" : undefined}
                       >
                         {n}
-                      </span>
+                      </RingedCount>
                     </span>
                   );
                 })}
               </div>
             ))}
+            <RuledGrid
+              cols={points}
+              rows={points}
+              style={{ gridColumn: "2 / -1", gridRow: "2 / -1" }}
+            />
           </div>
         </div>
       </ChartFigure>

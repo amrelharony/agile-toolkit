@@ -13,6 +13,8 @@
  */
 
 import { Plus } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -29,6 +31,7 @@ import {
   likelyDuplicates,
   type IdeaLike,
 } from "@/lib/product-canvas/fields";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/product-canvas";
 import { TITLE_MAX, validateCanvasTitle, validateIdea } from "@/lib/product-canvas/model";
 import {
   PRODUCT_IDEA_SOURCES,
@@ -37,6 +40,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
+import { pictureButton } from "./canvas-art";
 import { SELECT_CLASS } from "./select-class";
 
 export interface NewCanvasDraft {
@@ -145,10 +149,15 @@ export function NewCanvasForm({
                 key={id}
                 type="button"
                 size="sm"
-                variant={draft.format === id ? "toolkit" : "outline"}
+                variant="outline"
                 aria-pressed={draft.format === id}
                 onClick={() => update({ format: id })}
+                className={cn(
+                  pictureButton(draft.format === id),
+                  "min-w-[6.25rem] flex-1 basis-[6.25rem]"
+                )}
               >
+                <ChoicePicture drawing={FORMAT_ART[id]} chosen={draft.format === id} />
                 {PRODUCT_FORMATS[id]?.name}
               </Button>
             ))}
@@ -248,9 +257,19 @@ export function FormatPicker({
         if (!f) return null;
         return (
           <li key={id} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
-            <h3 className="font-display text-base text-text">{f.name}</h3>
-            <p className="text-sm text-sub">{f.useWhen}</p>
-            {f.time && <p className="text-xs text-sub">{f.time}</p>}
+            <div className="flex items-start gap-3">
+              <InkArt
+                drawing={FORMAT_ART[id]}
+                still
+                rich
+                className="h-16 w-16 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="font-display text-base text-text">{f.name}</h3>
+                <p className="text-sm text-sub">{f.useWhen}</p>
+                {f.time && <p className="text-xs text-sub">{f.time}</p>}
+              </div>
+            </div>
             <div className="mt-auto">
               <Button type="button" size="sm" variant="toolkit" onClick={() => onPick(id)}>
                 <Plus aria-hidden="true" />

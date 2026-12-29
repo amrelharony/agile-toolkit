@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
@@ -13,13 +14,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { AGENDA_STATUSES, STATUS_LABELS, type AgendaItem, type AgendaStatus } from "./model";
-
-export const STATUS_TONE: Record<AgendaStatus, string> = {
-  open: "border-warning/40 bg-warning/5",
-  discussed: "border-success/40 bg-success/5",
-  action_required: "border-accent/40 bg-accent/5",
-  done: "border-border bg-card",
-};
+import { STATUS_ART, STATUS_SLIP } from "./one-on-one-art";
 
 /** The longest agenda item. */
 export const AGENDA_MAX = 200;
@@ -101,9 +96,10 @@ export function AgendaItemRow({
   const edit = useInlineEdit();
   const showAction = item.status === "action_required";
   return (
-    <li className={cn("rounded-md border p-2 text-xs", STATUS_TONE[item.status])}>
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1 basis-48">
+    <li className={cn("p-2 text-xs", STATUS_SLIP[item.status])}>
+      <div className="flex flex-wrap items-center gap-2">
+        <InkArt drawing={STATUS_ART[item.status]} still rich className="h-10 w-10 shrink-0" />
+        <div className="min-w-0 flex-1 basis-40">
           {edit.editing ? (
             <InlineItemEditor
               label="Edit agenda item"
@@ -150,7 +146,7 @@ export function AgendaItemRow({
         />
       </div>
       {showAction && (
-        <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+        <div className="mt-2 grid grid-cols-1 gap-1.5 @lg:grid-cols-3">
           {/* Each field names its item: a form list of many "Action"s reads as noise. */}
           <BlurInput
             value={item.action ?? ""}

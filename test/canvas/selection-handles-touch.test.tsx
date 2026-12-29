@@ -362,7 +362,7 @@ describe("the handles' size", () => {
     expect(px(k.style.top) + px(k.style.height) - 260).toBe(HANDLE_REACH_COARSE.above);
     // Its tether runs down from the bottom edge to it.
     const tether = Array.from(document.querySelectorAll<HTMLElement>('[aria-hidden="true"]')).find(
-      (el) => el.style.width === "1px"
+      (el) => el.style.width === "1.5px"
     )!;
     expect(px(tether.style.top)).toBe(260);
     expect(px(tether.style.height)).toBe(ROTATE_OFFSET_COARSE);

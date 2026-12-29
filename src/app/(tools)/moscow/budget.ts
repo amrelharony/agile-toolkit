@@ -10,6 +10,7 @@ import {
   sizeOnBacklog,
   type MoscowBucket,
   type MoscowBudget,
+  type MoscowScale,
   type MoscowSizes,
 } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
@@ -88,4 +89,75 @@ export function offScale(
   return sizeOnBacklog(budget, [])
     ? planned(rows, items, (s) => s.effort !== null && s.jobSize === null)
     : planned(rows, items, (s) => s.effort === null && s.jobSize !== null);
+}
+
+/* ── Drawn ─────────────────────────────────────────────────────────── */
+
+/** The size a row's bar and its part of the tube go by; null when it has none on that scale. */
+const sizeOn = (s: MoscowSizes, scale: MoscowScale | null): number | null =>
+  scale === "jobSize" ? s.jobSize : s.effort;
+
+/** What the list's effort bars are drawn on: one scale for all of them, full at the biggest item. */
+export interface EffortScale {
+  scale: MoscowScale | null;
+  biggest: number;
+}
+
+/** By the list of rows, which is a new one whenever a row or a backlog item changes. */
+const effortScales = new WeakMap<readonly RankedRow[], EffortScale>();
+
+export function effortScale(
+  rows: readonly RankedRow[],
+  items: readonly BacklogItem[]
+): EffortScale {
+  let found = effortScales.get(rows);
+  if (!found) {
+    const { scale } = budgetOf(rows, items);
+    const biggest = rows.reduce((n, r) => Math.max(n, sizeOn(sizesOf(r, items), scale) ?? 0), 0);
+    found = { scale, biggest };
+    effortScales.set(rows, found);
+  }
+  return found;
+}
+
+/**
+ * How long a row's bar is, in percent of the biggest item's. "none" for a row
+ * without any size, null for one that is only sized on the other scale.
+ */
+export function effortShare(sizes: MoscowSizes, on: EffortScale): number | "none" | null {
+  if (!isSized(sizes)) return "none";
+  const size = sizeOn(sizes, on.scale);
+  if (size === null || !(on.biggest > 0)) return size === null ? null : 0;
+  return Math.max(0, Math.min(1, size / on.biggest)) * 100;
+}
+
+/** One bucket's part of the planned effort. */
+export interface PlanPart {
+  bucket: Exclude<MoscowBucket, "wont">;
+  /** Its sized items' effort, on the budget's own scale. */
+  effort: number;
+  /** In percent of the plan. */
+  share: number;
+}
+
+/** The planned effort by bucket, counted as the budget counts it: the parts add up to 100%. */
+export function planParts(
+  rows: readonly RankedRow[],
+  items: readonly BacklogItem[],
+  budget: Pick<MoscowPageBudget, "scale" | "plannedEffort">
+): PlanPart[] {
+  const sum = { must: 0, should: 0, could: 0 };
+  for (const r of rows) {
+    const bucket = bucketOf(r);
+    if (bucket === null || bucket === "wont") continue;
+    const s = sizesOf(r, items);
+    // As mustBudget: the typed effort where there is one, unless job sizes count.
+    const size = budget.scale === "jobSize" ? s.jobSize : (s.effort ?? s.jobSize);
+    if (size !== null && size > 0) sum[bucket] += size;
+  }
+  return (["must", "should", "could"] as const).map((bucket) => ({
+    bucket,
+    effort: sum[bucket],
+    share: budget.plannedEffort > 0 ? (sum[bucket] / budget.plannedEffort) * 100 : 0,
+  }));
 }

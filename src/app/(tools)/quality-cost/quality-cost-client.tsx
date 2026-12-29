@@ -59,6 +59,7 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { usePersisted } from "@/lib/utils/use-persisted";
+import { RuleOfTen, ShareMeter, figureArt, scalesArt } from "./cost-art";
 import { buildExample } from "./example";
 import { qualityCostMarkdown } from "./markdown";
 import { PeriodForm, typedMoney, type PeriodValues } from "./period-form";
@@ -387,10 +388,17 @@ export function QualityCostClient() {
       header: "Failure share",
       align: "right",
       cell: (r) => (
-        <span
-          className={isHighShare(r.breakdown.failureShare) ? "font-data text-danger" : "font-data"}
-        >
-          {r.breakdown.failureShare === null ? "—" : sharePct(r.breakdown.failureShare)}
+        <span className="inline-flex items-center justify-end gap-3">
+          {r.breakdown.failureShare !== null && <ShareMeter share={r.breakdown.failureShare} />}
+          <span
+            className={
+              isHighShare(r.breakdown.failureShare)
+                ? "min-w-[4ch] font-data text-danger"
+                : "min-w-[4ch] font-data"
+            }
+          >
+            {r.breakdown.failureShare === null ? "—" : sharePct(r.breakdown.failureShare)}
+          </span>
         </span>
       ),
     },
@@ -509,10 +517,11 @@ export function QualityCostClient() {
                     </Field>
                   )}
                 </div>
-                <KpiGrid cols={4}>
+                <KpiGrid cols={[2, 2, 2, 4]}>
                   <StatCard
                     variant="compact"
                     icon={DollarSign}
+                    art={figureArt("total", shownBreakdown.total)}
                     label="Total cost"
                     value={money(shownBreakdown.total)}
                     hint={
@@ -525,6 +534,7 @@ export function QualityCostClient() {
                   <StatCard
                     variant="compact"
                     icon={ShieldCheck}
+                    art={figureArt("conformance", sideAmount(shown.costs, "conformance"))}
                     label="Conformance"
                     value={sideText(shown.costs, "conformance")}
                     hint={
@@ -542,6 +552,7 @@ export function QualityCostClient() {
                   <StatCard
                     variant="compact"
                     icon={AlertTriangle}
+                    art={figureArt("nonConformance", sideAmount(shown.costs, "nonConformance"))}
                     label="Non-conformance"
                     value={sideText(shown.costs, "nonConformance")}
                     hint={
@@ -553,6 +564,7 @@ export function QualityCostClient() {
                   />
                   <StatCard
                     variant="compact"
+                    art={scalesArt(shownBreakdown.externalToInternal)}
                     label="External / internal"
                     value={
                       shownBreakdown.externalToInternal === null
@@ -699,6 +711,7 @@ export function QualityCostClient() {
         )}
 
         <CalloutAlert tone="info">
+          <RuleOfTen className="mb-3 @container" />
           <strong>COQ framework:</strong> Cost of Quality splits into <em>conformance</em>{" "}
           (prevention + detection, the textbook &ldquo;appraisal&rdquo; category) and{" "}
           <em>non-conformance</em> (internal + external failure). The 1-10-100 rule of thumb,

@@ -26,7 +26,7 @@
  */
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { MapPin, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { focusFirstInvalid } from "@/lib/utils/form";
@@ -36,6 +36,7 @@ import { spotName, type GridSpot } from "@/lib/quick-vote/spot";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
 import { PairAnswerForm } from "./pair-answer-form";
+import { EdgeArrow, InkPin } from "./marks";
 import { PairGridBackdrop, backdropDescription } from "./pair-grid-board";
 import { usePairGridPicture } from "./pair-grid-picture";
 import { submitError } from "./vote-answer-form";
@@ -120,6 +121,7 @@ function SpotGrid({
   const rows = Array.from({ length: points }, (_, r) => points - 1 - r);
   const cols = Array.from({ length: points }, (_, a) => a);
   const describe = [describedBy, error ? errorId : null].filter(Boolean).join(" ") || undefined;
+  const cellsArea = { gridColumn: "2 / -1", gridRow: `1 / span ${points}` };
 
   const cell = (across: number, up: number) => {
     const spot = { across, up };
@@ -143,12 +145,12 @@ function SpotGrid({
           "relative flex min-h-11 min-w-11 items-center justify-center border transition-colors",
           "focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
           layout === "picture"
-            ? "border-border bg-transparent hover:bg-accent/10"
+            ? "border-transparent bg-transparent hover:bg-accent/10"
             : "rounded-md border-border bg-card hover:bg-accent/10",
           picked && "z-10 bg-accent/20 ring-2 ring-accent"
         )}
       >
-        {picked && <MapPin className="h-5 w-5 text-text" aria-hidden="true" />}
+        {picked && <InkPin />}
       </button>
     );
   };
@@ -167,7 +169,7 @@ function SpotGrid({
             gridTemplateRows: `repeat(${points}, minmax(0, 1fr))`,
           }}
         >
-          {backdrop && <PairGridBackdrop backdrop={backdrop} />}
+          {backdrop && <PairGridBackdrop backdrop={backdrop} points={points} />}
           {rows.map((up) => cols.map((across) => cell(across, up)))}
         </div>
       ) : (
@@ -176,14 +178,17 @@ function SpotGrid({
           aria-labelledby={labelledBy}
           aria-describedby={describe}
           data-scale-invalid={error ? "true" : undefined}
-          className="grid w-fit max-w-full gap-1"
-          style={{ gridTemplateColumns: `minmax(2.5rem, 5rem) repeat(${points}, 2.75rem)` }}
+          className="relative grid w-fit max-w-full gap-1 [--cell:2.75rem] sm:[--cell:3.25rem]"
+          style={{
+            gridTemplateColumns: `minmax(2.5rem, 5rem) repeat(${points}, var(--cell))`,
+            gridTemplateRows: `repeat(${points}, auto) auto`,
+          }}
         >
           {rows.map((up) => (
             <div key={up} className="contents">
               <span
                 aria-hidden="true"
-                className="self-center break-words pr-1 text-right text-xs leading-tight text-sub"
+                className="self-center break-words pr-3 text-right text-xs leading-tight text-sub"
               >
                 {answers[up]}
               </span>
@@ -195,11 +200,13 @@ function SpotGrid({
             <span
               key={across}
               aria-hidden="true"
-              className="break-words text-center text-xs leading-tight text-sub"
+              className="break-words pt-2.5 text-center text-xs leading-tight text-sub"
             >
               {answers[across]}
             </span>
           ))}
+          <EdgeArrow way="up" style={cellsArea} />
+          <EdgeArrow way="across" style={cellsArea} />
         </div>
       )}
       {error && (

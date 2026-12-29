@@ -13,6 +13,8 @@ import { isVipHidden } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
 import { useVipHint } from "@/lib/vip/use-vip-hint";
 import { SECTIONS, getSectionForTool } from "@/lib/constants/sections";
+import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
+import { HeadingIcon, paintedIn } from "@/components/ink/heading-icon";
 import { PRIVACY_PATH, PRIVACY_TITLE, SITE_OWNER } from "@/lib/site/owner";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -650,7 +652,6 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           {SECTIONS.map((section) => {
             const sectionTools = section.toolIds.flatMap((id) => visibleTools.get(id) ?? []);
             if (sectionTools.length === 0) return null;
-            const SectionIcon = section.icon;
             const isActiveSection = section.id === activeSectionId;
 
             // Rail mode: one icon per job instead of all 110 tool icons.
@@ -676,7 +677,9 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
                       : "text-sub hover:bg-accent/10 hover:text-text"
                   )}
                 >
-                  <SectionIcon className="h-4 w-4" aria-hidden="true" />
+                  <span className="flex" style={paintedIn(SECTION_TONE[section.id])}>
+                    <HeadingIcon icon={section.icon} seed={section.id} className="text-current" />
+                  </span>
                 </button>
               );
             }
@@ -712,7 +715,13 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
                     isActiveSection ? "text-accent" : "text-sub hover:text-text"
                   )}
                 >
-                  <SectionIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="flex shrink-0" style={paintedIn(SECTION_TONE[section.id])}>
+                    <HeadingIcon
+                      icon={section.icon}
+                      seed={section.id}
+                      className="h-3.5 w-3.5 text-current"
+                    />
+                  </span>
                   <span className="truncate">{section.label}</span>
                   <ChevronDown
                     className={cn(

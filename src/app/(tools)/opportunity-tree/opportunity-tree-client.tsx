@@ -51,6 +51,7 @@ import { applyNodeValues, type NodeValues } from "./form";
 import { treeToMarkdown } from "./markdown";
 import { NodeCard } from "./node-card";
 import { AddNodeForm } from "./node-form";
+import { TreePicture, hasBranches } from "./tree-picture";
 import {
   KIND_LABEL,
   deleteNote,
@@ -75,7 +76,7 @@ const NO_HYPOTHESES: Hypothesis[] = [];
  */
 const MAX_DEPTH = 30;
 /** Levels that indent; deeper ones line up under their parent so a phone keeps its width. */
-const INDENT_LEVELS = 3;
+const INDENT_LEVELS = 4;
 
 /**
  * Opportunity Solution Tree (Teresa Torres): an outcome, the opportunities
@@ -316,8 +317,10 @@ export function OpportunityTreeClient() {
         {children.length > 0 && (
           <ul
             className={cn(
-              "space-y-2 border-l border-border",
-              depth < INDENT_LEVELS ? "ml-1 pl-3 md:ml-2 md:pl-6" : "pl-1"
+              "space-y-2",
+              depth < INDENT_LEVELS
+                ? "ink-tree ml-1 pl-3 md:ml-2 md:pl-6"
+                : "border-l-2 border-sub pl-2"
             )}
             aria-label={`Under ${nodeTitle(node)}`}
           >
@@ -398,6 +401,7 @@ export function OpportunityTreeClient() {
         ) : (
           <>
             <p className="text-sm font-medium text-text">{verdict}</p>
+            {hasBranches(drawn) && <TreePicture tree={drawn} hypotheses={hypotheses} />}
             <ul className="space-y-4" aria-label="Opportunity tree">
               {drawn.roots.map((n) => renderNode(n, 0))}
             </ul>

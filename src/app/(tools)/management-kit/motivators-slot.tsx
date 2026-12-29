@@ -63,6 +63,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import type { MkLiveRoom, MkLiveRoomRef } from "./live-slot";
+import { ChangeSplit, MotivatorPicture } from "./motivator-art";
 
 const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
@@ -387,15 +388,27 @@ function RankNote({ result }: { result: RankRoundResult }) {
 /** Under a revealed change round: each card's less, same and more. */
 function ChangeNote({ result }: { result: VoteRoundResult }) {
   return (
-    <ul className="space-y-0.5 text-xs text-sub" aria-label="How the change moves each card">
-      {result.questions.map((q) => (
-        <li key={q.id} className="break-words">
-          {motivatorTitle(q.id)}:{" "}
-          {q.distribution && q.distribution.length === 3
-            ? changeCountsText([q.distribution[0], q.distribution[1], q.distribution[2]])
-            : `fewer than ${result.minN} answered`}
-        </li>
-      ))}
+    <ul className="space-y-1 text-xs text-sub" aria-label="How the change moves each card">
+      {result.questions.map((q) => {
+        const counts =
+          q.distribution && q.distribution.length === 3
+            ? ([q.distribution[0], q.distribution[1], q.distribution[2]] as const)
+            : null;
+        return (
+          <li key={q.id} className="flex min-w-0 items-center gap-2">
+            <MotivatorPicture id={q.id} className="h-7 w-7" />
+            <span className="min-w-0 flex-1 break-words">
+              {motivatorTitle(q.id)}:{" "}
+              {counts ? changeCountsText(counts) : `fewer than ${result.minN} answered`}
+            </span>
+            {counts && (
+              <span className="w-20 shrink-0 sm:w-40">
+                <ChangeSplit counts={counts} />
+              </span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

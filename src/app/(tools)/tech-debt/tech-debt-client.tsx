@@ -33,6 +33,13 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { TECH_DEBT_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { FLAME } from "@/lib/ink/drawings/options/signs";
+import {
+  COBWEBBED_BOX,
+  IN_THE_TRAY,
+  IOU,
+  LEAKING_COIN,
+} from "@/lib/ink/drawings/options/tech-debt";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_BROOM } from "@/lib/mascot/pictures/broom";
 import { selectCadenceDoc, useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
@@ -62,7 +69,6 @@ import { undoable } from "@/lib/utils/undoable";
 import {
   countedDebt,
   exportedDebt,
-  heatTone,
   hotspotGrid,
   survivalChartText,
   timeToResolve,
@@ -71,9 +77,10 @@ import { AppearedNotice, ConflictNotice, withBlobValue } from "./conflict-notice
 import { DebtForm, newDebt, type NewDebt } from "./debt-form";
 import { DebtRow, type BacklogStory } from "./debt-row";
 import { buildExample } from "./example";
+import { HotspotMatrix } from "./hotspot-matrix";
 import { toMarkdown, type BacklogState } from "./markdown";
 import { useLegacyDebt } from "./use-legacy-debt";
-import { debtCsv, withPatch, type DebtPatch } from "./view";
+import { debtCsv, topPlaces, withPatch, type DebtPatch } from "./view";
 
 export const TOOL_ID = "tech-debt";
 
@@ -113,9 +120,6 @@ function withLinks(
   const links = update(t.sentTo);
   return links.length > 0 ? { ...t, sentTo: links } : withPatch(t, { sentTo: undefined });
 }
-
-const IMPACTS = [5, 4, 3, 2, 1] as const;
-const EFFORTS = [1, 2, 3, 4, 5] as const;
 
 /**
  * The Tech Debt tracker: one store, workspace.techDebt, which agents, the
@@ -173,6 +177,8 @@ export function TechDebtClient() {
   // under the cursor; "Re-sort" catches the order up.
   const comparator = useMemo(() => debtComparator(len, today), [len, today]);
   const { ordered, isStale, resort } = useStableOrder(records, keyOf, comparator);
+  // The first three open ones as the list lies, so the numbers never jump ahead of a re-sort.
+  const places = useMemo(() => topPlaces(ordered), [ordered]);
 
   const storyOf = useCallback(
     (t: TechDebtItem): BacklogStory | null => {
@@ -486,22 +492,33 @@ export function TechDebtClient() {
                 <StatCard
                   variant="compact"
                   label="Open"
+                  art={IOU}
                   value={summary.open}
                   hint={`${summary.resolved} paid down`}
                 />
                 <StatCard
                   variant="compact"
                   label="Interest a sprint"
+                  art={LEAKING_COIN}
                   value={interestValue}
                   hint={interestHint}
                 />
                 <StatCard
                   variant="compact"
                   label="Oldest open"
+                  art={COBWEBBED_BOX}
                   value={
-                    summary.oldestSprints === null
-                      ? "—"
-                      : `${summary.oldestSprints} ${summary.oldestSprints === 1 ? "sprint" : "sprints"}`
+                    summary.oldestSprints === null ? (
+                      "—"
+                    ) : (
+                      <>
+                        {summary.oldestSprints}
+                        {/* The unit small: beside the picture both stay on one line on a phone. */}
+                        <span className="font-sans text-sm text-sub">
+                          {summary.oldestSprints === 1 ? " sprint" : " sprints"}
+                        </span>
+                      </>
+                    )
                   }
                   hint={
                     lenIsDefault
@@ -512,12 +529,14 @@ export function TechDebtClient() {
                 <StatCard
                   variant="compact"
                   label="On the backlog"
+                  art={IN_THE_TRAY}
                   value={summary.inBacklog}
                   hint="Open items with a story"
                 />
                 <StatCard
                   variant="compact"
                   label="Top hotspot"
+                  art={FLAME}
                   value={summary.hotspot?.area ?? "—"}
                   // An area can be 120 characters: it wraps in full, a long one in smaller type.
                   valueClassName={
@@ -531,7 +550,11 @@ export function TechDebtClient() {
                 />
               </KpiGrid>
 
-              <SectionCard title="Impact × effort" icon={Flame}>
+              <SectionCard
+                title="Impact × effort"
+                icon={Flame}
+                className="print:break-inside-avoid"
+              >
                 <HotspotMatrix grid={hotspot.grid} />
                 <p className="mt-2 text-xs text-sub">
                   {hotspot.open} open {hotspot.open === 1 ? "item" : "items"}. Top left (high
@@ -546,6 +569,7 @@ export function TechDebtClient() {
                   <DebtRow
                     key={t.id}
                     ranked={rankDebt(t, len, today)}
+                    place={places.get(t.id)}
                     sprintLengthDays={len}
                     today={today}
                     example={isExampleId(t.id)}
@@ -595,54 +619,5 @@ export function TechDebtClient() {
         </div>
       )}
     </ToolPageWrapper>
-  );
-}
-
-/**
- * The 5×5 hotspot matrix as a table: impact down (5 at the top), effort
- * across, each cell the number of open items there, tinted by how many
- * (accent tints, never a hex).
- */
-function HotspotMatrix({ grid }: { grid: number[][] }) {
-  return (
-    <div className="relative max-w-sm">
-      <table className="w-full table-fixed border-separate border-spacing-1 text-xs">
-        <caption className="sr-only">
-          Open debt by impact (rows, 5 at the top) and effort (columns)
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="w-8">
-              <span className="sr-only">Impact</span>
-            </th>
-            {EFFORTS.map((e) => (
-              <th key={e} scope="col" className="text-center font-data font-normal text-sub">
-                E{e}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {IMPACTS.map((i) => (
-            <tr key={i}>
-              <th scope="row" className="pr-1 text-right font-data font-normal text-sub">
-                I{i}
-              </th>
-              {EFFORTS.map((e) => {
-                const count = grid[i - 1][e - 1];
-                return (
-                  <td
-                    key={e}
-                    className={`h-8 rounded border text-center font-data ${heatTone(count)}`}
-                  >
-                    {count > 0 ? count : <span className="sr-only">0</span>}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }

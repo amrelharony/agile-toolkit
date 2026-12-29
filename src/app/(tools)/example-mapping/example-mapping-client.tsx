@@ -13,6 +13,7 @@ import { nanoid } from "nanoid";
 import { CircleHelp, ListChecks, Plus, StickyNote, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AmrStill } from "@/components/shared/amr-still";
@@ -95,6 +96,8 @@ import { findLink, getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { sendHandoff, sendHandoffBatch, type HandoffLinkStore } from "@/lib/handoffs/send";
 import { EXAMPLE_MAPPING_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { SAYS_ART } from "@/lib/ink/drawings/options/example-mapping";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
 import { AMR_STICKY_NOTE } from "@/lib/mascot/pictures/sticky-note";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
@@ -117,10 +120,12 @@ import {
   QuestionForm,
   RuleCard,
   SELECT_CLASS,
+  UNDER_RULE,
   type QuestionValues,
 } from "./cards";
 import { DecidePanel } from "./decide-panel";
 import { buildExample } from "./example";
+import { KeyCard, MapPicture, cardPaper } from "./map-art";
 import { toMarkdown } from "./markdown";
 import { currentMaps, findMap, findStory, patchMap, removeMap, saveMap } from "./store";
 import { DockTimebox } from "./timebox";
@@ -142,6 +147,10 @@ const pickable = (stories: readonly Story[]) =>
 /** Whether a link a send recorded still has its story. */
 const storyExists = (l: HandoffLink) =>
   l.route === "backlog-story" && getHandoffRoute("backlog-story").exists(l.targetId);
+
+/** The picture of one thing the map says; a rule's own ends in ":" and its id. Ready has Amr. */
+const sayingArt = (id: string) =>
+  (SAYS_ART as Partial<Record<string, InkDrawing>>)[id.split(":")[0]];
 
 type RuleSuggestion = { kind: "rule" | "question"; text: string };
 
@@ -1025,59 +1034,74 @@ function MapBoard({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       {/* The story card */}
       <section
         aria-labelledby="map-story"
-        className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4"
+        className="ink-note taped grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-4 @[42rem]:grid-cols-[minmax(0,1fr)_20rem_auto] @[42rem]:grid-rows-[1fr_auto]"
+        style={cardPaper("story")}
       >
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-xs font-semibold text-warning">The story</p>
-            {title.editing ? (
-              <InlineItemEditor
-                label="Rename the story"
-                title={map.title}
-                titleLabel="Story"
-                titleMaxLength={CARD_TEXT_MAX}
-                onDone={(next, { refocus }) => {
-                  if (next) a.renameMap(map, next.title);
-                  title.stop({ refocus });
-                }}
-              />
-            ) : (
-              <h2 id="map-story" className="text-lg font-semibold text-text">
-                <button
-                  ref={title.triggerRef}
-                  type="button"
-                  onClick={title.start}
-                  className="min-touch-coarse max-w-full rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  aria-label={`${map.title}. Rename the story`}
-                >
-                  {map.title}
-                </button>
-              </h2>
-            )}
-            <p className="text-xs text-sub">
-              {story
-                ? `In the backlog${story.points ? ` · ${plural(story.points, "point", "points")}` : ""}`
-                : "Not in the backlog yet"}
-              {" · "}
-              {plural(counts.rules, "rule", "rules")},{" "}
-              {plural(counts.examples, "example", "examples")},{" "}
+        <div className="min-w-0 space-y-1">
+          <p className="text-xs font-semibold text-text">The story</p>
+          {title.editing ? (
+            <InlineItemEditor
+              label="Rename the story"
+              title={map.title}
+              titleLabel="Story"
+              titleMaxLength={CARD_TEXT_MAX}
+              onDone={(next, { refocus }) => {
+                if (next) a.renameMap(map, next.title);
+                title.stop({ refocus });
+              }}
+            />
+          ) : (
+            <h2 id="map-story" className="font-display text-xl font-semibold text-text">
+              <button
+                ref={title.triggerRef}
+                type="button"
+                onClick={title.start}
+                className="min-touch-coarse max-w-full rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-label={`${map.title}. Rename the story`}
+              >
+                {map.title}
+              </button>
+            </h2>
+          )}
+          <p className="text-xs text-sub">
+            {story
+              ? `In the backlog${story.points ? ` · ${plural(story.points, "point", "points")}` : ""}`
+              : "Not in the backlog yet"}
+            {" · "}
+            <span className="whitespace-nowrap">
+              <KeyCard kind="rule" />
+              {plural(counts.rules, "rule", "rules")}
+            </span>
+            ,{" "}
+            <span className="whitespace-nowrap">
+              <KeyCard kind="example" />
+              {plural(counts.examples, "example", "examples")}
+            </span>
+            ,{" "}
+            <span className="whitespace-nowrap">
+              <KeyCard kind="question" />
               {plural(counts.open, "open question", "open questions")}
-              {map.verdict ? ` · ${VERDICT_LABEL[map.verdict]}` : ""}
-            </p>
-          </div>
-          <IconButton
-            label={`Delete the map of “${map.title}”`}
-            icon={<Trash2 aria-hidden="true" />}
-            variant="ghost"
-            size="icon"
-            onClick={() => a.deleteMap(map)}
-          />
+            </span>
+            {map.verdict ? ` · ${VERDICT_LABEL[map.verdict]}` : ""}
+          </p>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
+        <IconButton
+          label={`Delete the map of “${map.title}”`}
+          icon={<Trash2 aria-hidden="true" />}
+          variant="ghost"
+          size="icon"
+          className="@[42rem]:col-start-3"
+          onClick={() => a.deleteMap(map)}
+        />
+        <MapPicture
+          map={map}
+          className="col-span-2 @[42rem]:col-span-1 @[42rem]:col-start-2 @[42rem]:row-span-2 @[42rem]:row-start-1 @[42rem]:justify-self-end"
+        />
+        <div className="col-span-2 flex flex-wrap items-end gap-3 @[42rem]:col-span-1 @[42rem]:col-start-1 @[42rem]:row-start-2">
           <DockTimebox
             label={`Example Mapping · ${shortText(map.title, 40)}`}
             href={EXAMPLE_MAPPING_PATH}
@@ -1114,12 +1138,12 @@ function MapBoard({
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 @[54rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {/* Rules and their examples */}
         <SectionCard
           title={`Rules (${counts.rules})`}
           icon={ListChecks}
-          contentClassName="space-y-3"
+          contentClassName="space-y-3 @container"
         >
           <CaptureLine
             ref={ruleInput}
@@ -1169,7 +1193,7 @@ function MapBoard({
             </p>
           ) : (
             <ol
-              className="grid grid-cols-1 gap-3 md:grid-cols-2"
+              className="grid grid-cols-1 gap-x-5 gap-y-8 pt-1 @[30rem]:grid-cols-2"
               aria-label="Rules, each with its examples"
             >
               {map.rules.map((rule, i) => {
@@ -1245,7 +1269,10 @@ function MapBoard({
                     }
                   >
                     {examples.length > 0 && (
-                      <ul className="space-y-2" aria-label={`Examples of “${rule.text}”`}>
+                      <ul
+                        className={cn("ink-tree space-y-2", UNDER_RULE)}
+                        aria-label={`Examples of “${rule.text}”`}
+                      >
                         {examples.map((e) => (
                           <ExampleCard
                             key={e.id}
@@ -1265,6 +1292,7 @@ function MapBoard({
                       submitLabel="Add example"
                       onAdd={(text) => a.addExample(map, rule.id, { text })}
                       fullReason={exampleRoomProblem(map, rule.id)}
+                      className={UNDER_RULE}
                     />
                   </RuleCard>
                 );
@@ -1354,23 +1382,27 @@ function MapBoard({
 
       <SectionCard title="What the map says" icon={StickyNote} contentClassName="space-y-3">
         <ul className="space-y-1.5" aria-label="What the map says">
-          {signals.map((s) => (
-            <li
-              key={s.id}
-              className={cn(
-                "flex items-center gap-3 rounded-md border px-3 py-2 text-sm",
-                s.tone === "ready"
-                  ? "border-success/40 bg-success/10 text-text"
-                  : s.tone === "warn"
-                    ? "border-warning/40 bg-warning/10 text-text"
-                    : "border-border bg-card text-text"
-              )}
-            >
-              {/* Said once at most, when the whole map is ready. */}
-              {s.tone === "ready" && <AmrStill picture={AMR_READY_TO_GO} size="xs" decorative />}
-              <span className="min-w-0">{s.text}</span>
-            </li>
-          ))}
+          {signals.map((s) => {
+            const art = sayingArt(s.id);
+            return (
+              <li
+                key={s.id}
+                className={cn(
+                  "flex items-center gap-3 rounded-md border px-3 py-2 text-sm",
+                  s.tone === "ready"
+                    ? "border-success/40 bg-success/10 text-text"
+                    : s.tone === "warn"
+                      ? "border-warning/40 bg-warning/10 text-text"
+                      : "border-border bg-card text-text"
+                )}
+              >
+                {/* Said once at most, when the whole map is ready. */}
+                {s.tone === "ready" && <AmrStill picture={AMR_READY_TO_GO} size="xs" decorative />}
+                {art && <ChoicePicture drawing={art} className="-my-1 h-9 w-9" />}
+                <span className="min-w-0">{s.text}</span>
+              </li>
+            );
+          })}
         </ul>
         <DecidePanel
           map={map}

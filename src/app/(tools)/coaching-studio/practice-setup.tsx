@@ -10,6 +10,7 @@
 
 import { useId } from "react";
 import { Play } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,11 +33,23 @@ import {
   type PracticeField,
   type PracticeValues,
 } from "@/lib/coaching/practice";
+import {
+  OWN_SCENE_ART,
+  PUSH_ART,
+  REACTION_ART,
+  sceneArt,
+} from "@/lib/ink/drawings/options/coaching-studio-practice";
+import { outlined } from "@/lib/ink/unpainted";
 import { COACHING_MAX } from "@/lib/stores/workspace-types";
 
 /** A native select: 44 px and 16 px text on touch, smaller only for a mouse at md+. */
 export const SELECT_CLASS =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base pointer-fine:md:text-sm text-text shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+/** Before a scene is picked: a stage with no light on it. */
+const EMPTY_STAGE = outlined(OWN_SCENE_ART);
+/** Three across in a narrow form, in one row from there. */
+const TILES = "grid grid-cols-3 @md:inline-flex";
 
 export function PracticeSetup({
   onSave,
@@ -60,31 +73,40 @@ export function PracticeSetup({
       submitLabel="Save and practise"
       submitIcon={<Play className="h-4 w-4" aria-hidden="true" />}
       onCancel={onCancel}
-      className="space-y-4"
+      className="space-y-4 @container"
     >
-      <Field
-        label="Scene"
-        hint="A scene fills in the rest. Change anything."
-        error={errors.scene}
-        required
-      >
-        {(props) => (
-          <select
-            {...props}
-            value={draft.scene}
-            onChange={(e) => update(withScene(draft, e.target.value))}
-            className={SELECT_CLASS}
-          >
-            <option value="">Pick a scene</option>
-            {SCENES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-            <option value={OWN_SCENE}>{OWN_SCENE_NAME}</option>
-          </select>
-        )}
-      </Field>
+      <div className="flex min-w-0 flex-col gap-3 @xs:flex-row @xs:items-start">
+        <Field
+          label="Scene"
+          hint="A scene fills in the rest. Change anything."
+          error={errors.scene}
+          required
+          className="min-w-0 @xs:flex-1"
+        >
+          {(props) => (
+            <select
+              {...props}
+              value={draft.scene}
+              onChange={(e) => update(withScene(draft, e.target.value))}
+              className={SELECT_CLASS}
+            >
+              <option value="">Pick a scene</option>
+              {SCENES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+              <option value={OWN_SCENE}>{OWN_SCENE_NAME}</option>
+            </select>
+          )}
+        </Field>
+        <InkArt
+          drawing={draft.scene ? sceneArt(draft.scene) : EMPTY_STAGE}
+          still
+          rich
+          className="mt-1 h-16 w-16 shrink-0"
+        />
+      </div>
 
       <Field
         label="Who you'll talk to"
@@ -116,7 +138,7 @@ export function PracticeSetup({
         )}
       </Field>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @md:grid-cols-2">
         <Field label="What you want from it" error={errors.want} required>
           {(props) => (
             <Textarea
@@ -150,10 +172,12 @@ export function PracticeSetup({
         <ToggleGroup
           label="How they may react"
           size="sm"
+          className={TILES}
           aria-describedby={`${reactId}-means`}
           options={PRACTICE_STANCE_LIST.map((st) => ({
             value: st,
             label: PRACTICE_STANCE_INFO[st].label,
+            art: REACTION_ART[st],
             description: PRACTICE_STANCE_INFO[st].meaning,
           }))}
           value={draft.stance}
@@ -171,10 +195,12 @@ export function PracticeSetup({
         <ToggleGroup
           label="How hard they push"
           size="sm"
+          className={TILES}
           aria-describedby={`${pushId}-means`}
           options={PRACTICE_PUSH_LIST.map((p) => ({
             value: p,
             label: PUSH_INFO[p].label,
+            art: PUSH_ART[p],
             description: PUSH_INFO[p].meaning,
           }))}
           value={draft.push}

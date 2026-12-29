@@ -1,16 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  Sparkles,
-  Eye,
-  EyeOff,
-  ExternalLink,
-  Loader2,
-  Check,
-  AlertCircle,
-  Trash2,
-} from "lucide-react";
+import { Sparkles, Eye, EyeOff, ExternalLink, Check, AlertCircle, Trash2 } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import {
   Dialog,
   DialogContent,
@@ -575,7 +567,7 @@ function ProviderPanel({
           className="gap-1.5 border-border"
         >
           {testing ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <InkSpinner className="w-3.5 h-3.5" />
           ) : testResult === "ok" ? (
             <Check className="w-3.5 h-3.5 text-accent" />
           ) : testResult === "fail" ? (

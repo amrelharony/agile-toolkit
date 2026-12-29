@@ -72,7 +72,8 @@ function runs(rows: Row[]): LLMEval[] {
   }));
 }
 
-const regressionsKpi = () => screen.getByText("Regressions").parentElement?.textContent ?? "";
+const regressionsKpi = () =>
+  screen.getByText("Regressions").parentElement?.parentElement?.textContent ?? "";
 const regressionSignals = () =>
   recentSignals().filter((s) => s.kind === "llmEval.regressionDetected");
 

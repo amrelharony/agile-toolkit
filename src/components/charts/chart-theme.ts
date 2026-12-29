@@ -25,11 +25,82 @@ export const chartTheme = {
     fontSize: "12px",
   },
   legendStyle: {
+    // As wide as the chart, not the room between its side margins: with a
+    // negative left margin the keys ran up to the card's edge on a phone.
+    left: 0,
+    width: "100%",
     color: "var(--sub, #574e44)",
     fontSize: "12px",
     fontFamily: "var(--font-inter, sans-serif)",
   },
 };
+
+const axisText = { fill: chartTheme.axisColor, fontSize: 12 };
+
+/**
+ * The axis the marks stand on: one quiet line and its names, no tick marks. The names keep
+ * clear of the "0" beside them.
+ */
+export const baseAxis = {
+  tick: axisText,
+  tickMargin: 6,
+  axisLine: { stroke: chartTheme.gridColor },
+  tickLine: false,
+} as const;
+
+/** A figure as the page beside the chart writes it: "40,000". */
+export const figure = (value: unknown): string =>
+  typeof value === "number" && Math.abs(value) >= 1000
+    ? value.toLocaleString("en-US")
+    : String(value ?? "");
+
+/** The axis a value is read from: its figures alone, for the ruled grid draws its lines. */
+export const valueAxis = {
+  tick: axisText,
+  axisLine: false,
+  tickLine: false,
+  tickFormatter: figure,
+} as const;
+
+/**
+ * A radar's scale, up its top spoke: on any other the figures lie on their side.
+ * The name over that spoke stands 5 px clear of the last one.
+ */
+export const radarScale = {
+  angle: 90,
+  tick: axisText,
+  stroke: chartTheme.gridColor,
+} as const;
+
+/**
+ * Words inside the plot ("WIP limit 5"), in a halo of the card, so a line that
+ * runs behind them never strikes them out: spread into a marker's `label`.
+ */
+export const onPlot = {
+  fontSize: 12,
+  stroke: "var(--card, #ffffff)",
+  strokeWidth: 3,
+  strokeLinejoin: "round",
+  paintOrder: "stroke",
+} as const;
+
+/** The tooltip of a chart of typed names: no wider than a phone's chart, whatever the name. */
+export const nameTooltipStyle = {
+  ...chartTheme.tooltipStyle,
+  maxWidth: 190,
+  whiteSpace: "normal",
+  overflowWrap: "anywhere",
+} as const;
+
+/**
+ * What every `Legend` takes: the shared look, and its keys in the order the series
+ * are drawn. Left to itself Recharts sorts them by name, so severities read
+ * Critical, High, Low, Medium.
+ */
+export const chartLegend = { wrapperStyle: chartTheme.legendStyle, itemSorter: null };
+
+/** The same for a `Tooltip` that lists more than one series: its `itemSorter`. */
+export const asDrawn = () => 0;
 
 export const CHART_COLORS = [
   "var(--chart-1, #1958b3)",

@@ -21,6 +21,10 @@ import {
   type FocusSound,
   type FocusSoundHandle,
 } from "@/lib/facilitator-timers/sounds";
+import { FAN, RAIN, WAVES } from "@/lib/ink/drawings/options/facilitator-timers";
+import type { InkDrawing } from "@/lib/ink/types";
+
+const SOUND_ART: Record<FocusSound, InkDrawing> = { rain: RAIN, hum: FAN, waves: WAVES };
 
 /**
  * Focus sounds for quiet work: soft rain, a low hum or slow waves, made in
@@ -70,14 +74,19 @@ export function FocusSoundsCard({
   };
 
   return (
-    <SectionCard title="Focus sounds" icon={Headphones} titleSize="sm">
+    <SectionCard title="Focus sounds" icon={Headphones} titleSize="base">
       {/* Disabled until hydration: text typed earlier would be lost. */}
       <ReadyFieldset>
         <div className="flex flex-col gap-4">
           <ToggleGroup<FocusSound>
             label="Focus sound"
             size="sm"
-            options={FOCUS_SOUNDS.map((s) => ({ value: s, label: FOCUS_SOUND_LABEL[s] }))}
+            options={FOCUS_SOUNDS.map((s) => ({
+              value: s,
+              label: FOCUS_SOUND_LABEL[s],
+              art: SOUND_ART[s],
+            }))}
+            className="grid w-full grid-cols-3 gap-2 [&>button]:min-w-0"
             value={sound}
             onValueChange={(s) => {
               onSound(s);
@@ -107,7 +116,7 @@ export function FocusSoundsCard({
           <Button
             type="button"
             variant={playing ? "outline" : "default"}
-            className="gap-1.5 self-start"
+            className="gap-1.5 self-start print:hidden"
             aria-pressed={playing}
             onClick={() => (playing ? stop() : start(sound))}
           >
@@ -146,8 +155,8 @@ export function SoundboardCard({
   const [last, setLast] = useState<string | null>(null);
   const supported = canPlaySounds();
   return (
-    <SectionCard title="Soundboard" icon={Music} titleSize="sm">
-      <div className="flex flex-col gap-4">
+    <SectionCard title="Soundboard" icon={Music} titleSize="base">
+      <div className="@container flex flex-col gap-4">
         <SoundboardButtons
           onPlayed={(press) => {
             setLast(

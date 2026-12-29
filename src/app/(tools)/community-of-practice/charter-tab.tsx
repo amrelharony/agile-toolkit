@@ -41,6 +41,7 @@ import {
   type AddedLine,
   type DraftLine,
 } from "@/lib/sectioned/model";
+import { CHARTER_ART } from "@/lib/ink/drawings/options/community-of-practice";
 import { COMMUNITY_CHARTER_AI_LINE } from "@/lib/site/community-disclosure";
 import {
   COMMUNITY_BRIEF_MAX,
@@ -78,8 +79,8 @@ function Details({ handle }: { handle: CommunityHandle }) {
     log(COMMUNITY_OF_PRACTICE_ACTIONS.COMMUNITY_UPDATED, { communityId: c.id });
   };
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="space-y-3 @container">
+      <div className="grid gap-3 @lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor={`${c.id}-name`} className="text-sm text-text">
             Name
@@ -297,7 +298,7 @@ export function CharterTab({ handle }: { handle: CommunityHandle }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       <Details handle={handle} />
       <DraftPanel handle={handle} />
       {gaps.length > 0 && (
@@ -310,11 +311,12 @@ export function CharterTab({ handle }: { handle: CommunityHandle }) {
           </ul>
         </div>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 @[40rem]:grid-cols-2">
         {CHARTER_FORMAT.sections.map((def) => (
           <SectionItemsCard<SectionItem>
             key={`${c.id}:${def.id}`}
             def={def}
+            art={CHARTER_ART[def.id]}
             items={sections[def.id]}
             itemMax={COMMUNITY_ITEM_MAX}
             onChange={(next) => writeSection(def.id, next)}

@@ -14,6 +14,7 @@ import { nameKey, useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-tea
 import type { Validation } from "@/lib/utils/form";
 import { cn } from "@/lib/utils";
 import { shortClock } from "./agenda";
+import { SpeakerBadge } from "./speaker-badge";
 import type { Participant, SpeakerPlan, SpeakerSlot } from "./speakers";
 
 /** A name to add: required, and not already in the order (any case). */
@@ -171,16 +172,26 @@ export function SpeakersCard({
                   key={p.id}
                   aria-current={isCurrent ? "step" : undefined}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-sm",
+                    "flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm",
                     isCurrent ? "bg-accent/10 text-accent" : "text-text",
                     slot?.status === "skipped" && "text-sub line-through decoration-sub/50"
                   )}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="font-data text-xs text-sub">{i + 1}.</span>
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1">
+                  <span className="shrink-0 font-data text-xs text-sub">{i + 1}.</span>
+                  <SpeakerBadge
+                    name={p.name}
+                    status={started ? slot?.status : undefined}
+                    left={
+                      slot && slot.shareSeconds > 0
+                        ? (slot.shareSeconds - slot.spentSeconds) / slot.shareSeconds
+                        : 1
+                    }
+                  />
+                  {/* On a narrow card the time goes under the name. */}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+                    <span className="min-w-0 flex-1 basis-20 [overflow-wrap:anywhere]">
+                      {p.name}
+                    </span>
                     {status && (
                       <span
                         className={cn(
@@ -191,15 +202,15 @@ export function SpeakersCard({
                         {status.text}
                       </span>
                     )}
-                    <IconButton
-                      label={`Remove ${p.name}`}
-                      icon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
-                      onClick={() => onRemove(p)}
-                      disabled={locked}
-                      {...(locked ? { "aria-describedby": lockedId } : {})}
-                      className="text-sub hover:text-danger"
-                    />
                   </span>
+                  <IconButton
+                    label={`Remove ${p.name}`}
+                    icon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => onRemove(p)}
+                    disabled={locked}
+                    {...(locked ? { "aria-describedby": lockedId } : {})}
+                    className="text-sub hover:text-danger"
+                  />
                 </li>
               );
             })}

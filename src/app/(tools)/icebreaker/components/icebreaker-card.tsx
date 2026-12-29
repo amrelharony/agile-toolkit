@@ -1,12 +1,13 @@
 "use client";
 
-import { Clock, History, Users, Zap } from "lucide-react";
+import { History } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IceBreaker } from "@/lib/constants/icebreakers";
 import { CATEGORY_COLORS, ENERGY_COLORS } from "../labels";
 import { peopleLabel } from "../sizes";
 import { FavoriteToggle } from "./favorite-toggle";
+import { CategoryBand, CategoryMark, EnergyMark, PeopleMark, TimeMark } from "./marks";
 
 /** One activity in Browse All: open it, favourite it, see when it was last used. */
 export function IcebreakerCard({
@@ -28,10 +29,12 @@ export function IcebreakerCard({
     // card so the card stays clickable, while the favourite toggle sits above
     // it (a clickable <Card> div was mouse-only, and a button can't contain
     // the favourite button).
-    <Card className="relative bg-card border-border hover:border-accent-cyan/30 transition-all duration-200 cursor-pointer group">
+    <Card className="relative bg-card border-border hover:border-accent-cyan/30 transition-all duration-200 cursor-pointer group print:break-inside-avoid">
+      <CategoryBand category={icebreaker.category} />
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <CardTitle className="text-sm font-semibold text-text group-hover:text-accent transition-colors">
+        <div className="flex items-center gap-3">
+          <CategoryMark category={icebreaker.category} className="h-10 w-10" />
+          <CardTitle className="min-w-0 flex-1 text-sm font-semibold text-text group-hover:text-accent transition-colors">
             <button
               type="button"
               onClick={() => onSelect(icebreaker)}
@@ -57,15 +60,15 @@ export function IcebreakerCard({
             {icebreaker.category}
           </Badge>
           <Badge variant="outline" className="text-xs bg-card-hover text-sub border-border">
-            <Clock className="w-3 h-3 mr-0.5" aria-hidden="true" />
+            <TimeMark minutes={icebreaker.timeMinutes} className="mr-1" />
             {icebreaker.timeMinutes}m
           </Badge>
           <Badge variant="outline" className="text-xs bg-card-hover text-sub border-border">
-            <Users className="w-3 h-3 mr-0.5" aria-hidden="true" />
+            <PeopleMark className="mr-1" />
             {peopleLabel(icebreaker)}
           </Badge>
           <Badge variant="outline" className={`text-xs ${ENERGY_COLORS[icebreaker.energyLevel]}`}>
-            <Zap className="w-3 h-3 mr-0.5" aria-hidden="true" />
+            <EnergyMark level={icebreaker.energyLevel} className="mr-1" />
             {icebreaker.energyLevel}
           </Badge>
           {usedText && (

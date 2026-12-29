@@ -4,6 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ToolPictureById } from "@/components/ink/tool-picture-by-id";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
@@ -193,35 +194,41 @@ export function SendToDialog({
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm text-sub">Where it goes</legend>
           <div className="grid gap-1.5">
-            {CANVAS_SEND_ROUTES.map((r) => (
-              <label
-                key={r.id}
-                data-send-route={r.id}
-                className={cn(
-                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 transition-colors",
-                  route === r.id
-                    ? "border-accent bg-accent/10"
-                    : "border-border hover:border-accent/40"
-                )}
-              >
-                <input
-                  ref={route === r.id ? checkedRef : undefined}
-                  type="radio"
-                  name={`${uid}-route`}
-                  value={r.id}
-                  checked={route === r.id}
-                  onChange={() => setRoute(r.id)}
-                  aria-describedby={`${uid}-${r.id}-hint`}
-                  className="mt-1 h-4 w-4 shrink-0 accent-accent"
-                />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium text-text">{r.label}</span>
-                  <span id={`${uid}-${r.id}-hint`} className="block text-xs text-sub">
-                    {r.hint}
+            {CANVAS_SEND_ROUTES.map((r) => {
+              return (
+                <label
+                  key={r.id}
+                  data-send-route={r.id}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
+                    route === r.id
+                      ? "border-accent bg-accent/10"
+                      : "border-border hover:border-accent/40"
+                  )}
+                >
+                  <input
+                    ref={route === r.id ? checkedRef : undefined}
+                    type="radio"
+                    name={`${uid}-route`}
+                    value={r.id}
+                    checked={route === r.id}
+                    onChange={() => setRoute(r.id)}
+                    aria-describedby={`${uid}-${r.id}-hint`}
+                    className="h-4 w-4 shrink-0 accent-accent"
+                  />
+                  <ToolPictureById
+                    toolId={getHandoffRoute(r.id).targetToolId}
+                    className="-my-1 h-11 w-11"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-text">{r.label}</span>
+                    <span id={`${uid}-${r.id}-hint`} className="block text-xs text-sub">
+                      {r.hint}
+                    </span>
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </div>
         </fieldset>
 

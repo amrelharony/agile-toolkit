@@ -4,11 +4,16 @@
  * the feedback categories' labels and colours. Pure data, no React.
  */
 
+import type { CSSProperties } from "react";
+import type { InkTone } from "@/lib/ink/types";
 import type { FeedbackCategory } from "./types";
 
 // The checklist and the old starter draft moved to lib/sprints/review-doc,
 // so the cockpit and agents can tell the starter draft from a real one.
 export { LEGACY_STARTER, STANDARD_CHECKLIST } from "@/lib/sprints/review-doc";
+
+/** Who the feedback from a feedback room is from: the room, never a person. */
+export const FEEDBACK_ROOM_STAKEHOLDER = "Feedback room";
 
 /** The longest demo slot the form takes: a full working day. */
 export const MAX_DEMO_MINUTES = 480;
@@ -46,9 +51,15 @@ export const CATEGORY_COLORS: Record<FeedbackCategory, string> = {
   suggestion: "bg-accent-amber/10 text-accent-amber border-accent-amber/20",
 };
 
-/** The summary's left rule per category (theme tokens). */
-export const CATEGORY_RULE: Record<FeedbackCategory, string> = {
-  positive: "border-accent-green",
-  concern: "border-danger",
-  suggestion: "border-accent-amber",
+/** The paint of a balloon or a note per category, as in its picture. */
+export const CATEGORY_TONE: Record<FeedbackCategory, InkTone> = {
+  positive: "success",
+  concern: "danger",
+  suggestion: "warning",
+};
+
+export const CATEGORY_NOTE: Record<FeedbackCategory, CSSProperties> = {
+  positive: { "--note": "var(--pigment-success)" } as CSSProperties,
+  concern: { "--note": "var(--pigment-danger)" } as CSSProperties,
+  suggestion: { "--note": "var(--pigment-warning)" } as CSSProperties,
 };

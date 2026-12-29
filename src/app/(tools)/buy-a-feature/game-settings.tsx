@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Users, Wallet } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -211,9 +212,21 @@ export function GameSettings({
           {problem}
         </p>
       ) : pool && check ? (
-        <p className="text-sm text-text" data-testid="buy-a-feature-budget">
-          {budgetText(check, pool, unit)}
-        </p>
+        <div className="space-y-1">
+          <p className="text-sm text-text" data-testid="buy-a-feature-budget">
+            {budgetText(check, pool, unit)}
+          </p>
+          {/* The pool against all the prices: the flag stands at half of them, where it should be. */}
+          {check.sumOfPrices > 0 && (
+            <Meter
+              value={check.pool}
+              max={check.sumOfPrices}
+              flag={check.sumOfPrices / 2}
+              flagColor="var(--success)"
+              className="max-w-md"
+            />
+          )}
+        </div>
       ) : (
         <p className="text-sm text-sub">
           Set the players and each one&apos;s budget. The pool is the two multiplied, and it should

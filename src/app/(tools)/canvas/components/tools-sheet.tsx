@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Check, ImagePlus, Palette, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -9,19 +8,23 @@ import { useBoardPaper } from "../hooks/use-board-paper";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { DIAGRAM_TOOL, PEN_KIT, TOOL_GROUPS, isPenKitTool, toolDef } from "../lib/tool-catalog";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
+import { SWIPE } from "./bar-parts";
 import { CanvasSheet } from "./canvas-sheet";
 import { MORE_SHAPES } from "../lib/more-shapes";
 import { MoreShapeIcon } from "./diagram-shape-picker";
 import { ImagePickerInput } from "./image-picker-input";
+import { BandSample, InkBlot, NoteSwatch, StrokeSample } from "./ink-swatches";
 import { StickyShapePicker } from "./sticky-options";
+import { ToolIcon } from "./tool-icon";
+import { ImageMark, ManyMark } from "./tool-marks";
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
+  inkShown,
   inksOn,
   STICKY_COLORS,
   colorName,
-  onColor,
 } from "./property-sections/shared";
 
 /**
@@ -31,7 +34,9 @@ import {
  */
 export const TILE =
   "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-center text-xs text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent";
-export const TILE_ON = "bg-accent/15 text-accent ring-1 ring-accent/50";
+export const TILE_ON = SWIPE;
+/** A tool's picture on its tile. */
+const TILE_ICON = "h-7 w-7 shrink-0";
 export const TILE_NAME = "w-full break-words leading-tight";
 /**
  * The tiles' grid: as many 4.5rem columns as fit (four on a phone held
@@ -63,7 +68,6 @@ export function ToolsSheet() {
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
   const pickedDiagramShape = useCanvasStore((s) => s.pickedDiagramShape);
-  const stickyColor = useCanvasStore((s) => s.stickyColor);
   const setPickedDiagramShape = useCanvasStore((s) => s.setPickedDiagramShape);
   const openSheet = useBoardChromeStore((s) => s.openSheet);
   const edit = useOpenCanvasActions();
@@ -89,7 +93,6 @@ export function ToolsSheet() {
       {TOOL_GROUPS.map((group) => (
         <Group key={group.id} title={group.label}>
           {group.tools.map((t) => {
-            const Icon = t.icon;
             const on = tool === t.id;
             return (
               <button
@@ -99,7 +102,7 @@ export function ToolsSheet() {
                 onClick={() => pick(t.id)}
                 className={cn(TILE, on && TILE_ON)}
               >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <ToolIcon tool={t} className={TILE_ICON} />
                 <span className={TILE_NAME}>{t.label}</span>
               </button>
             );
@@ -120,7 +123,7 @@ export function ToolsSheet() {
               }}
               className={cn(TILE, on && TILE_ON)}
             >
-              <MoreShapeIcon shape={shape} className="h-5 w-5 shrink-0" />
+              <MoreShapeIcon shape={shape} className={TILE_ICON} />
               <span className={TILE_NAME}>{shape.label}</span>
             </button>
           );
@@ -139,11 +142,11 @@ export function ToolsSheet() {
           }}
           className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
         >
-          <Palette className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+          <ToolIcon tool={toolDef("freehand")} className="h-6 w-6 shrink-0" />
           Pen colour and width
         </button>
         {/* The same for the Sticky's colours (its slot goes into Tools
-            last, but it does go): the dot is the next sticky's colour. */}
+            last, but it does go): the note is the next sticky's colour. */}
         <button
           type="button"
           aria-haspopup="dialog"
@@ -153,12 +156,7 @@ export function ToolsSheet() {
           }}
           className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
         >
-          <span
-            aria-hidden="true"
-            data-testid="tools-sheet-sticky-dot"
-            className="h-4 w-4 shrink-0 rounded-full border border-black/20"
-            style={{ background: stickyColor }}
-          />
+          <ToolIcon tool={toolDef("sticky")} className="h-6 w-6 shrink-0" />
           Sticky colour
         </button>
         <button
@@ -167,7 +165,7 @@ export function ToolsSheet() {
           onClick={() => fileRef.current?.click()}
           className="flex w-full min-h-11 items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep disabled:opacity-40 disabled:hover:bg-transparent"
         >
-          <ImagePlus className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+          <ImageMark className="h-6 w-6 shrink-0" aria-hidden="true" />
           Photo or image
         </button>
         <ImagePickerInput ref={fileRef} onPicked={close} data-testid="tools-sheet-image-input" />
@@ -220,8 +218,8 @@ function KeepToolSwitch() {
 }
 
 /**
- * A peek's colour: a 44 px target round a swatch, ringed and ticked when
- * it's the one in use.
+ * A peek's colour: a 44 px target round a note of it, or a blot of its ink
+ * (`ink`), ringed and ticked when it's the one in use.
  */
 export function PeekSwatch({
   color,
@@ -229,12 +227,15 @@ export function PeekSwatch({
   on,
   onPick,
   disabled = false,
+  ink,
 }: {
   color: string;
   label: string;
   on: boolean;
   onPick: () => void;
   disabled?: boolean;
+  /** A colour to draw with: its place in the row. Unset: a note's. */
+  ink?: number;
 }) {
   return (
     <button
@@ -243,19 +244,13 @@ export function PeekSwatch({
       aria-pressed={on}
       disabled={disabled}
       onClick={onPick}
-      className={cn(
-        "flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-40",
-        on && "ring-2 ring-accent"
-      )}
+      className="flex h-11 w-11 items-center justify-center rounded-lg disabled:opacity-40"
     >
-      <span
-        aria-hidden="true"
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-black/20"
-        style={{ background: color }}
-      >
-        {/* The ring is a shadow, gone in high contrast; the mark stays. */}
-        {on && <Check className={cn("h-3.5 w-3.5", onColor(color))} strokeWidth={3.5} />}
-      </span>
+      {ink === undefined ? (
+        <NoteSwatch color={color} on={on} className="h-8 w-8" />
+      ) : (
+        <InkBlot color={color} on={on} i={ink} className="h-7 w-7" tick="h-4 w-4" />
+      )}
     </button>
   );
 }
@@ -284,7 +279,7 @@ export function StickyPeekSheet() {
       title="Sticky"
       closeLabel="Close sticky"
       data-testid="sticky-peek-sheet"
-      bodyClassName="px-3 pb-3"
+      bodyClassName="px-3 pb-3 pt-2"
     >
       <div role="group" aria-label="Sticky colour" className="flex flex-wrap gap-1">
         {STICKY_COLORS.map((c) => (
@@ -303,7 +298,7 @@ export function StickyPeekSheet() {
         onClick={() => openSheet("manyStickies")}
         className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
       >
-        <Rows3 className="h-5 w-5 shrink-0 text-sub" aria-hidden="true" />
+        <ManyMark className="h-6 w-6 shrink-0" aria-hidden="true" />
         Many at once…
       </button>
       <div className="mt-2">
@@ -316,8 +311,8 @@ export function StickyPeekSheet() {
 /** The Pen's widths, px: fine to marker. */
 export const PEN_WIDTHS = [2, 3, 5, 8] as const;
 
-/** A width's line in its button, px: as drawn, up to what the button holds. */
-const widthLine = (w: number) => Math.min(w, 12);
+/** A highlighter's band in its button, px: a third of what it draws, up to what the button holds. */
+const bandLine = (w: number) => Math.min(Math.round(w / 3), 12);
 
 /**
  * The Pen's kit row's grid: four across where its box has 20rem (a phone
@@ -352,7 +347,6 @@ function PenKitRow({ value, onPick }: { value: CanvasTool; onPick: (id: CanvasTo
       <div role="radiogroup" aria-label="Pen tool" className={PEN_KIT_GRID}>
         {PEN_KIT.map((id, i) => {
           const def = toolDef(id);
-          const Icon = def.icon;
           const on = i === picked;
           return (
             <button
@@ -368,7 +362,7 @@ function PenKitRow({ value, onPick }: { value: CanvasTool; onPick: (id: CanvasTo
               onKeyDown={(e) => onKeyDown(e, i)}
               className={cn(TILE, on && TILE_ON)}
             >
-              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <ToolIcon tool={def} className={TILE_ICON} />
               <span className={TILE_NAME}>{def.label}</span>
             </button>
           );
@@ -379,7 +373,7 @@ function PenKitRow({ value, onPick }: { value: CanvasTool; onPick: (id: CanvasTo
 }
 
 /**
- * A pen's widths as 44 px buttons, its line drawn in each, and a pressed
+ * A pen's widths as 44 px buttons, a stroke of its drawn in each, and a pressed
  * Custom after them for a width off the list (a stroke restyled on the bar,
  * or another device): the peek never says the next stroke is a width it isn't.
  */
@@ -387,14 +381,14 @@ function WidthRow({
   label,
   widths,
   width,
-  line,
+  sample,
   onPick,
 }: {
   label: string;
   widths: readonly number[];
   width: number;
-  /** How thick each width's line is drawn in its button. */
-  line: (w: number) => number;
+  /** A width's stroke, as its button shows it. */
+  sample: (w: number) => ReactNode;
   onPick: (w: number) => void;
 }) {
   const custom = widths.includes(width) ? null : width;
@@ -410,14 +404,10 @@ function WidthRow({
           onClick={() => onPick(w)}
           className={cn(
             "flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg hover:bg-surface-deep",
-            width === w && "bg-accent/15 ring-1 ring-accent/50"
+            width === w && SWIPE
           )}
         >
-          <span
-            aria-hidden="true"
-            className="block w-6 rounded-full bg-text"
-            style={{ height: line(w) }}
-          />
+          {sample(w)}
         </button>
       ))}
       {custom !== null && (
@@ -426,13 +416,12 @@ function WidthRow({
           aria-label={`${label} ${custom} px`}
           aria-pressed
           title="Custom"
-          className="flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg bg-accent/15 ring-1 ring-accent/50 hover:bg-surface-deep"
+          className={cn(
+            "flex h-11 min-w-11 flex-1 items-center justify-center hover:bg-surface-deep",
+            SWIPE
+          )}
         >
-          <span
-            aria-hidden="true"
-            className="block w-6 rounded-full bg-text"
-            style={{ height: line(custom) }}
-          />
+          {sample(custom)}
         </button>
       )}
     </div>
@@ -476,6 +465,7 @@ export function PenPeekSheet() {
   // under the open peek): the Pen's settings.
   const mode: CanvasTool = isPenKitTool(tool) ? tool : "freehand";
   const note = KIT_NOTES[mode];
+  const inks = inksOn(paper, PAINT_COLORS);
 
   return (
     <CanvasSheet
@@ -487,15 +477,16 @@ export function PenPeekSheet() {
       title="Pen"
       closeLabel="Close pen"
       data-testid="pen-peek-sheet"
-      bodyClassName="px-3 pb-3"
+      bodyClassName="px-3 pb-3 pt-2"
     >
       <PenKitRow value={mode} onPick={setTool} />
       {mode === "freehand" && (
         <>
           <div role="group" aria-label="Pen colour" className="mt-2 flex flex-wrap gap-1">
-            {inksOn(paper, PAINT_COLORS).map(({ color, shown, name }) => (
+            {inks.map(({ color, shown, name }, i) => (
               <PeekSwatch
                 key={color}
+                ink={i}
                 color={shown}
                 label={`Pen colour ${name}`}
                 on={penColor === color}
@@ -507,7 +498,9 @@ export function PenPeekSheet() {
             label="Pen width"
             widths={PEN_WIDTHS}
             width={penWidth}
-            line={widthLine}
+            sample={(w) => (
+              <StrokeSample color={inkShown(paper, penColor)} width={Math.min(w, 12)} />
+            )}
             onPick={setPenWidth}
           />
         </>
@@ -515,9 +508,10 @@ export function PenPeekSheet() {
       {mode === "highlighter" && (
         <>
           <div role="group" aria-label="Highlighter colour" className="mt-2 flex flex-wrap gap-1">
-            {HIGHLIGHTER_COLORS.map((c) => (
+            {HIGHLIGHTER_COLORS.map((c, i) => (
               <PeekSwatch
                 key={c}
+                ink={i}
                 color={c}
                 label={`Highlighter colour ${colorName(c)}`}
                 on={highlighter.color === c}
@@ -529,7 +523,7 @@ export function PenPeekSheet() {
             label="Highlighter width"
             widths={HIGHLIGHTER_WIDTHS}
             width={highlighter.width}
-            line={(w) => Math.min(Math.round(w / 3), 12)}
+            sample={(w) => <BandSample color={highlighter.color} band={bandLine(w)} />}
             onPick={(w) => rememberStyle("highlighter", { width: w })}
           />
         </>

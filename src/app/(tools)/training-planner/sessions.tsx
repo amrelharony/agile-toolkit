@@ -10,6 +10,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ClipboardCheck, Pencil, Trash2 } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { FistOfFive, type Fingers } from "@/components/ink/hand-sign";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -229,9 +233,13 @@ export function Sessions({
             return (
               <li key={d.id} className="min-w-0 rounded-md border border-border bg-bg p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
-                    {deliveryLine(d)}
-                  </p>
+                  <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
+                    <CalendarLeaf date={d.date} />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="break-words text-sm text-text">{deliveryLine(d)}</p>
+                      <SessionMarks session={d} />
+                    </div>
+                  </div>
                   <div className="flex items-center gap-1">
                     <Button
                       type="button"
@@ -259,7 +267,9 @@ export function Sessions({
                   </div>
                 </div>
                 {d.change && (
-                  <p className="mt-1 break-words text-sm text-sub">To change: {d.change}</p>
+                  <p className="ink-note taped mt-4 w-fit max-w-full break-words px-3 pb-2 pt-3 text-sm text-text">
+                    To change: {d.change}
+                  </p>
                 )}
                 {editing === d.id && (
                   <DeliveryForm
@@ -312,6 +322,26 @@ export function Sessions({
         <p role="alert" className="text-sm text-danger">
           {note}
         </p>
+      )}
+    </div>
+  );
+}
+
+/** Heads are counted up to here; past it the number says how many. */
+const HEADS = 20;
+
+/** Who came, and the ROTI on its scale of 0 to 4: none while too few have answered to show one. */
+export function SessionMarks({ session }: { session: TrainingDelivery }) {
+  const average = rotiAverage(session.roti);
+  if (session.people === undefined && average === null) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-hidden="true">
+      {session.people !== undefined && <Tally count={session.people} shape="head" limit={HEADS} />}
+      {average !== null && (
+        <span className="flex items-center gap-1.5 text-xs text-sub">
+          0
+          <Meter value={average} max={4} places={4} className="w-32" />4
+        </span>
       )}
     </div>
   );
@@ -389,7 +419,11 @@ function DeliveryForm({
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {ROTI_POINT_LABELS.map((label, i) => (
             <label key={label} className="block min-w-0 space-y-1 text-xs text-sub">
-              <span className="block break-words">{label}</span>
+              {/* Five beside each other are too narrow for a hand and its words in one row. */}
+              <span className="flex items-center gap-2 lg:block lg:space-y-1">
+                <FistOfFive fingers={i as Fingers} className="h-9 w-9 shrink-0" />
+                <span className="block min-w-0 break-words">{label}</span>
+              </span>
               <Input
                 type="number"
                 inputMode="numeric"

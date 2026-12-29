@@ -2,12 +2,14 @@
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Repeat, SkipForward, Trash2, CheckCheck } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useFollowedDraft, type FollowDraft } from "@/hooks/use-followed-draft";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
+import { MOVE_FAIR, MOVE_TURN } from "@/lib/ink/drawings/options/team-time";
 import {
   CEREMONY_KINDS,
   CEREMONY_LABEL,
@@ -37,6 +39,7 @@ import type { FormErrors } from "@/lib/utils/form";
 import { undoable } from "@/lib/utils/undoable";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { putBack } from "@/lib/utils/put-back";
+import { BurdenCaught, BurdenHead, BurdenRow, BurdenSign, PointsChart } from "./burden-sign";
 import type { TeamTimeCtx } from "./context";
 import { SELECT_CLASS, WEEK_ORDER, ZonePicker } from "./fields";
 
@@ -381,22 +384,32 @@ function RotationForm({
       <fieldset>
         <legend className="text-sm text-text">How it moves</legend>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-          {[
-            ["in-turn", "In turn", "each time in order"],
-            ["fairest", "Fairest", "the time that keeps the worst-off person's points lowest"],
-          ].map(([value, label, hint]) => (
+          {(
+            [
+              ["in-turn", "In turn", "each time in order", MOVE_TURN],
+              [
+                "fairest",
+                "Fairest",
+                "the time that keeps the worst-off person's points lowest",
+                MOVE_FAIR,
+              ],
+            ] as const
+          ).map(([value, label, hint, drawing]) => (
             <label
               key={value}
-              className="inline-flex items-center gap-1.5 text-sm text-text pointer-coarse:min-h-11"
+              className="inline-flex items-center gap-2 text-sm text-text pointer-coarse:min-h-11"
             >
               <input
                 type="radio"
                 name="tt-rotation-mode"
-                className="h-4 w-4 accent-[var(--accent)]"
+                className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                 checked={draft.mode === value}
                 onChange={() => set("mode", value)}
               />
-              {label} <span className="text-xs text-sub">({hint})</span>
+              <ChoicePicture drawing={drawing} className="h-11 w-11" />
+              <span className="min-w-0">
+                {label} <span className="text-xs text-sub">({hint})</span>
+              </span>
             </label>
           ))}
         </div>
@@ -566,6 +579,7 @@ function RotationCard({
     [r, ctx.people, ctx.now, ctx.holidays]
   );
   const attendees = rotationAttendees(r, ctx.people);
+  const names = attendees.map((p) => ctx.name(p.id));
   const optionLabel = (id: string) => {
     const o = r.options.find((x) => x.id === id);
     return o ? o.label || `${WEEKDAY_LABEL[o.weekday]} ${o.time} ${zoneLabel(o.timeZone)}` : "";
@@ -619,7 +633,8 @@ function RotationCard({
 
   return (
     <li
-      className="space-y-2 rounded-lg border border-border bg-card p-3"
+      // Longer than what a page has left as a rule, and its rows are whole by themselves.
+      className="space-y-2 rounded-lg border border-border bg-card p-3 print:break-inside-auto"
       aria-labelledby={headingId}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -674,45 +689,65 @@ function RotationCard({
       {plan.length === 0 ? (
         <p className="text-sm text-sub">No meetings ahead: check the times and the first week.</p>
       ) : (
-        <ol className="space-y-1" aria-label={`The next meetings of ${r.meeting}`}>
-          {plan.map((o, i) => {
-            const outside = Object.entries(o.burdens).filter(([, b]) => b > 0);
-            return (
-              <li key={`${o.cycle}-${o.optionId}`} className="text-sm text-text">
-                <span className="font-medium">
-                  {localDateTimeText(ctx.zone, Date.parse(o.start))}
-                </span>{" "}
-                <span className="text-sub">{optionLabel(o.optionId)}</span>
-                {outside.length > 0 ? (
-                  <span className="text-xs text-sub">
-                    {" "}
-                    · outside hours for{" "}
-                    {outside.map(([id, b]) => `${ctx.name(id)} (${BURDEN_LABEL[b]})`).join(", ")}
+        <div className="@container">
+          <BurdenHead names={names} className="mb-1 hidden justify-end @xl:grid" />
+          <ol className="ink-thread space-y-2" aria-label={`The next meetings of ${r.meeting}`}>
+            {plan.map((o, i) => {
+              const outside = Object.entries(o.burdens).filter(([, b]) => b > 0);
+              const burdens = attendees.map((p) => o.burdens[p.id] ?? 0);
+              return (
+                <li
+                  key={`${o.cycle}-${o.optionId}`}
+                  className="gap-x-4 pl-7 text-sm text-text @xl:grid @xl:grid-cols-[minmax(0,1fr)_auto]"
+                >
+                  <span>
+                    <span className="font-medium">
+                      {localDateTimeText(ctx.zone, Date.parse(o.start))}
+                    </span>{" "}
+                    <span className="text-sub">{optionLabel(o.optionId)}</span>
+                    {outside.length > 0 ? (
+                      <span className="text-xs text-sub">
+                        {" "}
+                        · outside hours for{" "}
+                        {outside
+                          .map(([id, b]) => `${ctx.name(id)} (${BURDEN_LABEL[b]})`)
+                          .join(", ")}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-sub"> · in everyone&apos;s hours</span>
+                    )}
+                    <BurdenCaught burdens={burdens} names={names} />
+                    {i === 0 && (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => mark(false)}
+                        >
+                          <CheckCheck aria-hidden="true" />
+                          Mark held
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => mark(true)}>
+                          <SkipForward aria-hidden="true" />
+                          Skip
+                        </Button>
+                      </span>
+                    )}
                   </span>
-                ) : (
-                  <span className="text-xs text-sub"> · in everyone&apos;s hours</span>
-                )}
-                {i === 0 && (
-                  <span className="ml-2 inline-flex flex-wrap gap-1">
-                    <Button type="button" size="sm" variant="outline" onClick={() => mark(false)}>
-                      <CheckCheck aria-hidden="true" />
-                      Mark held
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => mark(true)}>
-                      <SkipForward aria-hidden="true" />
-                      Skip
-                    </Button>
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+                  <BurdenRow burdens={burdens} />
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       )}
       {totals.totals.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs text-sub">
-            Late or night points, held and planned (1 early or late, 2 at night or on a day off):{" "}
+            Late or night points, held and planned (
+            <BurdenSign burden={1} className="mb-0.5 mr-0.5 inline" />1 early or late,{" "}
+            <BurdenSign burden={2} className="mb-0.5 mr-0.5 inline" />2 at night or on a day off):{" "}
             {/* bdi: an Arabic name's points would sit before it, next to the last person's. */}
             {totals.totals.map((t, i) => (
               <Fragment key={t.personId}>
@@ -721,6 +756,15 @@ function RotationCard({
               </Fragment>
             ))}
           </p>
+          <div className="@container py-1">
+            <PointsChart
+              rows={totals.totals.map((t) => ({
+                id: t.personId,
+                name: ctx.name(t.personId),
+                points: t.points,
+              }))}
+            />
+          </div>
           <p className="text-sm text-text" role="status">
             {fairnessLine(totals, ctx.name, ctx.place)}
           </p>

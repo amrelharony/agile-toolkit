@@ -11,7 +11,9 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { plottedPoints, type RampPoint } from "./model";
 
@@ -23,25 +25,19 @@ export function RampCurveChart({ data }: { data: RampPoint[] }) {
   const chartMotion = useChartMotion();
   // A single point (only day 0 has enough people yet) makes no segment, so
   // it is drawn as a dot; a line needs none.
-  const dot = plottedPoints(data) === 1 ? { r: 4, fill: chartTheme.colors.cyan } : false;
+  const dot = plottedPoints(data) === 1 ? dotMark(chartTheme.colors.cyan) : false;
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
           mustn't be a tab stop. */}
-      <LineChart data={data} accessibilityLayer={false}>
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-        <XAxis
-          dataKey="day"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          tickFormatter={(v) => `${v}d`}
-          axisLine={{ stroke: chartTheme.gridColor }}
-        />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          domain={[0, 100]}
-          tickFormatter={(v) => `${v}%`}
-        />
+      <LineChart
+        data={data}
+        margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+        accessibilityLayer={false}
+      >
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="day" tickFormatter={(v) => `${v}d`} />
+        <YAxis {...valueAxis} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           labelFormatter={(v, payload) => {

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { ListChecks } from "lucide-react";
 import { MethodTool, type MethodToolConfig } from "@/components/prioritization/method-tool";
+import { BUCKET_ART } from "@/components/prioritization/moscow-art";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { generateMoscowPrompts } from "@/lib/ai-prompts/moscow";
 import { MOSCOW_ACTIONS } from "@/lib/history/event-actions";
@@ -32,6 +33,7 @@ export function moscowGroups(rows: readonly RankedRow[]) {
     id: b,
     label: MOSCOW_LABEL[b],
     rows: rows.filter((r) => bucketOf(r) === b),
+    art: BUCKET_ART[b],
   }));
   const unsorted = rows.filter((r) => bucketOf(r) === null);
   return unsorted.length > 0
@@ -40,8 +42,8 @@ export function moscowGroups(rows: readonly RankedRow[]) {
 }
 
 /** A row's values with its Move menu (a stable component, so rows don't remount). */
-function RowValues({ ranked }: { ranked: RankedRow }) {
-  return <MoscowRowValues ranked={ranked} config={MOSCOW_TOOL} />;
+function RowValues({ ranked, rows }: { ranked: RankedRow; rows: readonly RankedRow[] }) {
+  return <MoscowRowValues ranked={ranked} rows={rows} config={MOSCOW_TOOL} />;
 }
 
 /**
@@ -50,7 +52,8 @@ function RowValues({ ranked }: { ranked: RankedRow }) {
  * export and the live backlog binding come from MethodTool; the bucket and
  * its 4 / 3 / 2 / 1 priority from the method registry. The list groups by
  * bucket with a Move menu per row (no rank or score on a row: the bucket
- * is the answer), and the Must budget sits under it.
+ * is the answer), each bucket a tray under its part of the house, and the
+ * Must budget sits under it.
  */
 export const MOSCOW_TOOL: MethodToolConfig = {
   methodId: "moscow",
@@ -80,6 +83,7 @@ export const MOSCOW_TOOL: MethodToolConfig = {
   RowValues,
   rowScore: false,
   groups: moscowGroups,
+  trays: true,
   Panels: MustBudgetPanel,
 };
 

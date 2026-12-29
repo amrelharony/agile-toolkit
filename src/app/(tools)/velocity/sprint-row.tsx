@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, Trash2 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -160,6 +161,14 @@ export const GRADE_TONE: Record<SayDoGrade, string> = {
   over: "text-info",
 };
 
+/** The same grades as a meter's fill. */
+const GRADE_METER: Record<SayDoGrade, string> = {
+  met: "bg-success",
+  close: "bg-warning",
+  missed: "bg-danger",
+  over: "bg-info",
+};
+
 function SprintMeta({ row, sprint }: { row: VelocityRow; sprint: Sprint }) {
   const dates = sprintDates(sprint);
   return (
@@ -173,7 +182,15 @@ function SprintMeta({ row, sprint }: { row: VelocityRow; sprint: Sprint }) {
 }
 
 /** The finished sprint's say/do and points per person-day, under its numbers. */
-function Outcome({ row, linkPlans }: { row: VelocityRow; linkPlans: boolean }) {
+function Outcome({
+  row,
+  sayDoTop,
+  linkPlans,
+}: {
+  row: VelocityRow;
+  sayDoTop: number;
+  linkPlans: boolean;
+}) {
   if (row.status === "completed" && !row.finished && row.completed === 0) {
     return (
       <p className="col-span-2 text-xs text-sub sm:order-last sm:col-span-4">
@@ -183,10 +200,21 @@ function Outcome({ row, linkPlans }: { row: VelocityRow; linkPlans: boolean }) {
   }
   if (!row.finished) return null;
   return (
-    <p className="col-span-2 flex flex-wrap gap-x-3 gap-y-1 text-xs sm:order-last sm:col-span-4">
+    <div className="col-span-2 flex flex-wrap items-end gap-x-3 gap-y-1 text-xs sm:order-last sm:col-span-4">
       {row.sayDo ? (
-        <span className={cn("font-medium", GRADE_TONE[row.sayDo.grade])}>
-          Say/do {row.sayDo.pct}% · {SAY_DO_GRADE_LABEL[row.sayDo.grade]}
+        <span className="flex items-end gap-2">
+          {/* Every row on one scale, so the flags (what was said) stand under each other. */}
+          <Meter
+            value={row.sayDo.pct}
+            max={sayDoTop}
+            fill={GRADE_METER[row.sayDo.grade]}
+            flag={100}
+            small
+            className="w-28 shrink-0 pb-1"
+          />
+          <span className={cn("font-medium", GRADE_TONE[row.sayDo.grade])}>
+            Say/do {row.sayDo.pct}% · {SAY_DO_GRADE_LABEL[row.sayDo.grade]}
+          </span>
         </span>
       ) : (
         <span className="text-sub">No commitment to compare with</span>
@@ -203,7 +231,7 @@ function Outcome({ row, linkPlans }: { row: VelocityRow; linkPlans: boolean }) {
           Plan its capacity for points per person-day
         </Link>
       ) : null}
-    </p>
+    </div>
   );
 }
 
@@ -214,6 +242,8 @@ export interface SprintRowProps {
   selected: boolean;
   /** Example preview: show the numbers, change nothing. */
   readOnly?: boolean;
+  /** The say/do percentage at the end of every row's meter. */
+  sayDoTop: number;
   /** YYYY-MM-DD, local. */
   today: string;
   onRename?: (name: string) => void;
@@ -231,6 +261,7 @@ export function SprintRow({
   sprint,
   selected,
   readOnly = false,
+  sayDoTop,
   today,
   onRename,
   onGoal,
@@ -259,7 +290,7 @@ export function SprintRow({
         <span className="w-9 sm:order-last" aria-hidden="true" />
         <ReadOnlyPoints label="Committed" value={row.committed} />
         <ReadOnlyPoints label="Completed" value={row.completed} />
-        <Outcome row={row} linkPlans={false} />
+        <Outcome row={row} sayDoTop={sayDoTop} linkPlans={false} />
       </div>
     );
   }
@@ -360,7 +391,7 @@ export function SprintRow({
           )
         )}
       </div>
-      <Outcome row={row} linkPlans />
+      <Outcome row={row} sayDoTop={sayDoTop} linkPlans />
     </div>
   );
 }

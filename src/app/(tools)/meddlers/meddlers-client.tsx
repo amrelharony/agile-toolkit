@@ -76,7 +76,9 @@ import { GameOutcome } from "./game-outcome";
 import { GameSetup } from "./game-setup";
 import { MEDDLERS_CREDIT, gameToMarkdown } from "./markdown";
 import { NewGameForm } from "./new-game-form";
+import { GamePicture } from "./structure-picture";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "meddlers";
 const NONE: readonly never[] = [];
@@ -528,7 +530,7 @@ export function MeddlersClient() {
               {startCard}
             </>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <ListBeside>
               <nav aria-label="Games" className="min-w-0 space-y-2">
                 <ul className="space-y-1.5">
                   {games.map((g) => {
@@ -540,18 +542,21 @@ export function MeddlersClient() {
                           aria-current={current ? "true" : undefined}
                           onClick={() => show(g.id)}
                           className={cn(
-                            "w-full min-w-0 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            "flex w-full min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                             current
                               ? "border-2 border-accent bg-accent/10"
                               : "border-border bg-card hover:border-accent/40"
                           )}
                         >
-                          <span className="block break-words text-sm font-medium text-text">
-                            {g.title}
-                          </span>
-                          <span className="block text-xs text-sub">
-                            {g.structures.length} of 4 structures · {g.challenges.length}{" "}
-                            {g.challenges.length === 1 ? "challenge" : "challenges"}
+                          <GamePicture game={g} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-sm font-medium text-text">
+                              {g.title}
+                            </span>
+                            <span className="block text-xs text-sub">
+                              {g.structures.length} of 4 structures · {g.challenges.length}{" "}
+                              {g.challenges.length === 1 ? "challenge" : "challenges"}
+                            </span>
                           </span>
                         </button>
                       </li>
@@ -626,7 +631,7 @@ export function MeddlersClient() {
                   </section>
                 )}
               </div>
-            </div>
+            </ListBeside>
           )}
 
           {(canRate || roundOpen) && (

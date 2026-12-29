@@ -20,6 +20,7 @@ import {
   type WsjfKey,
 } from "@/lib/prioritization/methods/wsjf";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { PartSwatch, WSJF_ART, WsjfFraction } from "./fraction";
 
 const isBlank = (v: unknown) => v === undefined || (typeof v === "string" && v.trim() === "");
 
@@ -66,7 +67,7 @@ export function keptText(kept: { value: number; item: BacklogItem }): string {
 /**
  * WSJF's inputs in the method-tool shell: the registry's four parts, each
  * on the modified Fibonacci scale 1, 2, 3, 5, 8, 13, 20 (one row of seven
- * from 640 px), under the relative-scoring legend. A title with no parts
+ * where it fits), under the relative-scoring legend. A title with no parts
  * is allowed: it waits as "Not scored" for the column-by-column scoring
  * above the list (between the add form and the list). Blanking every part
  * of a feature whose backlog item sits on the Value/Effort matrix says
@@ -94,6 +95,7 @@ export function WsjfInputs({
         errors={errors}
         custom={custom}
         size={size}
+        art={WSJF_ART}
         className="xl:grid-cols-2"
       />
       {kept !== null && item && (
@@ -121,25 +123,32 @@ const NAME: Record<WsjfKey, string> = {
   jobSize: "Job size",
 };
 
-/** A row's parts as "BV 8 · TC 13 · RR/OE 3 · Size 2", an off-scale one tagged "custom", a blank "—". */
-export function WsjfRowValues({ ranked }: { ranked: RankedRow }) {
+/**
+ * A row's parts as "BV 8 · TC 13 · RR/OE 3 · Size 2", an off-scale one tagged
+ * "custom", a blank "—", and the fraction they make under them.
+ */
+export function WsjfRowValues({ ranked, rows }: { ranked: RankedRow; rows: readonly RankedRow[] }) {
   return (
-    <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-sub">
-      {WSJF_KEYS.map((key) => (
-        <div key={key} className="flex gap-1">
-          <dt title={NAME[key]}>
-            <span aria-hidden="true">{WSJF_SHORT[key]}</span>
-            <span className="sr-only">{NAME[key]}</span>
-          </dt>
-          <dd className="text-text">
-            {ranked.values[key] === undefined ? (
-              "—"
-            ) : (
-              <ScaleValue steps={FIBONACCI_STEPS} value={ranked.values[key]} />
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="w-full max-w-[17rem] space-y-1.5 @[50rem]:w-[17rem]">
+      <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-sub">
+        {WSJF_KEYS.map((key) => (
+          <div key={key} className="flex gap-1">
+            <dt title={NAME[key]} className="flex gap-1">
+              <PartSwatch part={key} />
+              <span aria-hidden="true">{WSJF_SHORT[key]}</span>
+              <span className="sr-only">{NAME[key]}</span>
+            </dt>
+            <dd className="text-text">
+              {ranked.values[key] === undefined ? (
+                "—"
+              ) : (
+                <ScaleValue steps={FIBONACCI_STEPS} value={ranked.values[key]} />
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <WsjfFraction ranked={ranked} rows={rows} />
+    </div>
   );
 }

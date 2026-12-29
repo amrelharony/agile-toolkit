@@ -33,7 +33,10 @@ import { AGENTIC_WORKFLOW_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
-import { themed, tint } from "@/lib/utils/theme-color";
+import { InkArt } from "@/components/ink/ink-art";
+import { STEP_ART } from "@/lib/ink/drawings/options/agentic-workflow";
+import { cn } from "@/lib/utils";
+import { FlowMark, flowOf } from "./flow-line";
 
 // Lazy-load — adapter chunks stay async for users who only sketch
 // workflows without running them.
@@ -47,12 +50,12 @@ const AiRunPanel = dynamic(
   }
 );
 
-const KIND_COLORS: Record<AgentNode["kind"], string> = {
-  agent: "#00f0ff",
-  tool: "#9d4edd",
-  human: "#00ff88",
-  fallback: "#ff6b6b",
-  branch: "#ffaa00",
+const KIND_CHIP: Record<AgentNode["kind"], string> = {
+  agent: "bg-accent/10 text-accent",
+  tool: "bg-accent-3/10 text-accent-3",
+  human: "bg-accent-green/10 text-accent-green",
+  fallback: "bg-danger/10 text-danger",
+  branch: "bg-accent-amber/10 text-accent-amber",
 };
 const KINDS: AgentNode["kind"][] = ["agent", "tool", "human", "fallback", "branch"];
 
@@ -142,6 +145,8 @@ export function AgenticWorkflowClient() {
     [nodes, activeWfId]
   );
 
+  const flow = useMemo(() => flowOf(wfNodes), [wfNodes]);
+
   // Auto-select first workflow after hydration if none selected (race: initial
   // useState ran before persist rehydrated, so workflows[0] was undefined), and
   // when the open one is gone, deleted in another tab or by an agent.
@@ -219,7 +224,10 @@ export function AgenticWorkflowClient() {
         <SectionCard title="Workflows" icon={Workflow}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div ref={wfFormRef} className="grid grid-cols-1 items-start sm:grid-cols-3 gap-2">
+            <div
+              ref={wfFormRef}
+              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] items-start gap-2"
+            >
               <Field label="Workflow name" hideLabel error={wfNeeds.missing.name}>
                 {(field) => (
                   <Input
@@ -295,7 +303,10 @@ export function AgenticWorkflowClient() {
               </>
             }
           >
-            <div ref={stepFormRef} className="grid grid-cols-1 items-start sm:grid-cols-3 gap-2">
+            <div
+              ref={stepFormRef}
+              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] items-start gap-2"
+            >
               <Field label="Step label" hideLabel error={stepNeeds.missing.label}>
                 {(field) => (
                   <Input
@@ -314,7 +325,10 @@ export function AgenticWorkflowClient() {
                 <SelectContent>
                   {KINDS.map((k) => (
                     <SelectItem key={k} value={k}>
-                      {k}
+                      <span className="flex items-center gap-2">
+                        <InkArt drawing={STEP_ART[k]} still className="h-6 w-6 shrink-0" />
+                        {k}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -332,7 +346,7 @@ export function AgenticWorkflowClient() {
               className="mt-2"
               rows={2}
             />
-            <ol className="mt-3 space-y-1.5">
+            <ol className="mt-4">
               {wfNodes.map((n, i) => {
                 const isTesting = testingNodeId === n.id;
                 const isAgent = n.kind === "agent";
@@ -341,82 +355,92 @@ export function AgenticWorkflowClient() {
                 // label, which is often enough for quick iteration.
                 const stepPrompt = [n.label, n.description?.trim()].filter(Boolean).join("\n\n");
                 return (
-                  <li key={n.id} className="border border-border bg-surface-deep rounded">
-                    {/* On a phone the step's words take their own line: beside
+                  <li
+                    key={n.id}
+                    className={cn(
+                      "relative pb-6 last:pb-0",
+                      flow[i].side ? "pl-[4.5rem] sm:pl-24" : "pl-12 sm:pl-14"
+                    )}
+                  >
+                    <FlowMark kind={n.kind} place={flow[i]} rich={wfNodes.length <= 40} />
+                    <div className="ink-box @container">
+                      {/* In a narrow card the step's words take their own line: beside
                         the buttons they had room for three letters. */}
-                    <div className="flex flex-wrap items-center gap-2 p-2 sm:flex-nowrap">
-                      <span className="shrink-0 text-xs text-sub font-mono min-w-6">#{i + 1}</span>
-                      <span
-                        className="shrink-0 text-xs uppercase font-bold px-1.5 py-0.5 rounded"
-                        style={{
-                          backgroundColor: tint(KIND_COLORS[n.kind], 13),
-                          color: themed(KIND_COLORS[n.kind]),
-                        }}
-                      >
-                        {n.kind}
-                      </span>
-                      <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
-                        <p className="text-sm text-text">{n.label}</p>
-                        {n.description && (
-                          <p className="text-xs text-sub whitespace-pre-wrap">
-                            <LongText
-                              text={n.description}
-                              max={300}
-                              of={`the description of ${n.label}`}
-                            />
-                          </p>
-                        )}
-                      </div>
-                      {/* Test step button — agent-kind only. Other node kinds
+                      <div className="flex min-h-10 flex-wrap items-center gap-x-1.5 gap-y-2 p-2 @md:flex-nowrap @md:gap-x-2">
+                        <span className="shrink-0 font-mono text-xs text-sub @md:min-w-6">
+                          #{i + 1}
+                        </span>
+                        <span
+                          className={cn(
+                            "shrink-0 rounded px-1.5 py-0.5 text-xs font-bold",
+                            KIND_CHIP[n.kind]
+                          )}
+                        >
+                          {n.kind}
+                        </span>
+                        <div className="order-last w-full min-w-0 @md:order-none @md:w-auto @md:flex-1">
+                          <p className="text-sm text-text">{n.label}</p>
+                          {n.description && (
+                            <p className="text-xs text-sub whitespace-pre-wrap">
+                              <LongText
+                                text={n.description}
+                                max={300}
+                                of={`the description of ${n.label}`}
+                              />
+                            </p>
+                          )}
+                        </div>
+                        {/* Test step button — agent-kind only. Other node kinds
                           aren't executable as LLM prompts (tool steps call
                           external code; human steps need a person; fallbacks
                           are reactive; branches are routers). */}
-                      {isAgent && (
+                        {isAgent && (
+                          <button
+                            type="button"
+                            onClick={() => setTestingNodeId(isTesting ? null : n.id)}
+                            disabled={!llm.isReady}
+                            className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-sub hover:text-accent hover:border-accent/40 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-sub disabled:hover:border-border"
+                            title={
+                              !llm.isReady
+                                ? "Configure an AI provider in settings to test this step"
+                                : isTesting
+                                  ? "Hide test panel"
+                                  : "Run this step's prompt against your BYOK provider"
+                            }
+                            aria-label={isTesting ? "Hide test panel" : "Test step"}
+                            aria-expanded={isTesting}
+                          >
+                            {isTesting ? (
+                              <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                            ) : (
+                              <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                            )}
+                            <Beaker className="hidden w-3 h-3 @md:block" aria-hidden="true" />
+                            Test
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setTestingNodeId(isTesting ? null : n.id)}
-                          disabled={!llm.isReady}
-                          className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs px-2 py-1 rounded border border-border text-sub hover:text-accent hover:border-accent/40 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-sub disabled:hover:border-border"
-                          title={
-                            !llm.isReady
-                              ? "Configure an AI provider in settings to test this step"
-                              : isTesting
-                                ? "Hide test panel"
-                                : "Run this step's prompt against your BYOK provider"
+                          data-remove-row
+                          onClick={(e) =>
+                            removeFocusedRow(
+                              e.currentTarget,
+                              () => deleteNode(n),
+                              () => firstBox(stepFormRef.current)
+                            )
                           }
-                          aria-label={isTesting ? "Hide test panel" : "Test step"}
-                          aria-expanded={isTesting}
+                          aria-label={`Remove step: ${n.label}`}
+                          className={`${isAgent ? "" : "ml-auto "}shrink-0 text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center pointer-coarse:-mr-2`}
                         >
-                          {isTesting ? (
-                            <ChevronDown className="w-3 h-3" aria-hidden="true" />
-                          ) : (
-                            <ChevronRight className="w-3 h-3" aria-hidden="true" />
-                          )}
-                          <Beaker className="w-3 h-3" aria-hidden="true" />
-                          Test
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        data-remove-row
-                        onClick={(e) =>
-                          removeFocusedRow(
-                            e.currentTarget,
-                            () => deleteNode(n),
-                            () => firstBox(stepFormRef.current)
-                          )
-                        }
-                        aria-label={`Remove step: ${n.label}`}
-                        className={`${isAgent ? "" : "ml-auto "}shrink-0 text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center`}
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                    {isAgent && isTesting && llm.isReady && (
-                      <div className="px-2 pb-2">
-                        <AiRunPanel prompt={stepPrompt} toolName={`Agentic step: ${n.label}`} />
                       </div>
-                    )}
+                      {isAgent && isTesting && llm.isReady && (
+                        <div className="px-2 pb-2">
+                          <AiRunPanel prompt={stepPrompt} toolName={`Agentic step: ${n.label}`} />
+                        </div>
+                      )}
+                    </div>
                   </li>
                 );
               })}

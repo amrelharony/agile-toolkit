@@ -21,7 +21,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Lock, StickyNote } from "lucide-react";
+import { StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useDraftSource } from "../../hooks/use-edit-draft";
@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { CANVAS_BOARD_ATTR, modKeyName } from "@/lib/whiteboard/keyboard";
 import { cleanRichHtml, wordsDir } from "../../lib/rich-html";
 import { isMacContextClick } from "../../lib/secondary-click";
+import { PAPER_TAG, SHEET_SHADOW } from "./drawn-parts";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -320,6 +321,28 @@ export function InlineEditor({
   );
 }
 
+/** A brass padlock, for a tag 16 px square. */
+function Padlock() {
+  return (
+    <svg
+      viewBox="0 0 13.5 13.5"
+      style={{ display: "block", width: "100%", height: "100%" }}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M3.2 6.3L10.4 6.1L10.2 11L3.5 11.1Z" fill="var(--pigment-warning)" />
+      <path
+        d="M4.8 6V4.4Q4.9 2.4 6.8 2.4Q8.7 2.4 8.8 4.4V6M3.2 6.3L10.4 6.1L10.2 11L3.5 11.1Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /**
  * Tiny lock badge in the top-right corner of locked objects. Without
  * this users have no signal that an object is locked except for the
@@ -333,22 +356,18 @@ export function LockBadge({ z }: { z: number }) {
       role="img"
       aria-label="Locked"
       style={{
+        ...PAPER_TAG,
         position: "absolute",
         top: 4,
         right: 4,
         width: 16,
         height: 16,
-        borderRadius: 4,
-        background: "rgba(0,0,0,0.55)",
-        color: "#fde68a",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
+        boxSizing: "border-box",
         zIndex: z + 1,
         pointerEvents: "none",
       }}
     >
-      <Lock style={{ width: 10, height: 10 }} aria-hidden="true" />
+      <Padlock />
     </div>
   );
 }
@@ -425,17 +444,14 @@ export function FramePresenterNotesAffordance({
           position: "absolute",
           bottom: 6,
           right: 6,
+          ...PAPER_TAG,
           height: 22,
-          padding: "0 8px",
-          borderRadius: 11,
-          background: "var(--wb-panel, rgba(11,15,23,0.95))",
-          border: `1px solid ${hasNotes ? "var(--accent)" : "var(--wb-line, #475569)"}`,
-          color: hasNotes ? "var(--accent)" : "var(--wb-soft, #94a3b8)",
-          fontFamily: "ui-monospace, SF Mono, monospace",
-          fontSize: 10,
+          padding: "0 7px",
+          border: `1.25px solid ${hasNotes ? "var(--accent)" : "var(--border)"}`,
+          color: hasNotes ? "var(--accent)" : "var(--sub)",
+          fontSize: 12,
           fontWeight: 600,
-          textTransform: "uppercase",
-          letterSpacing: 0.5,
+          lineHeight: 1,
           display: "inline-flex",
           alignItems: "center",
           gap: 4,
@@ -460,23 +476,22 @@ export function FramePresenterNotesAffordance({
             width: 280,
             maxHeight: 200,
             zIndex: 3,
-            background: "var(--wb-panel, rgba(11,15,23,0.98))",
-            border: "1px solid var(--accent)",
-            borderRadius: 6,
+            background: "var(--card)",
+            border: "1.5px solid var(--accent)",
+            borderRadius: "9px 6px 10px 7px / 7px 10px 6px 9px",
             padding: 8,
-            boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
+            boxShadow: SHEET_SHADOW,
           }}
         >
           <label
             htmlFor={`${fieldId}-notes`}
             style={{
               display: "block",
-              fontSize: 9,
-              color: "var(--wb-soft, #94a3b8)",
-              textTransform: "uppercase",
-              letterSpacing: 1,
+              fontSize: 12,
+              fontWeight: 600,
+              lineHeight: "16px",
+              color: "var(--text)",
               marginBottom: 4,
-              fontFamily: "ui-monospace, monospace",
             }}
           >
             Speaker notes
@@ -499,13 +514,14 @@ export function FramePresenterNotesAffordance({
             maxLength={4000}
             placeholder="What to say when this slide is up…"
             style={{
+              display: "block",
               width: "100%",
               height: 120,
               boxSizing: "border-box",
-              background: "var(--wb-panel, rgba(15,23,42,0.5))",
-              border: "1px solid var(--wb-line, #475569)",
+              background: "var(--bg)",
+              border: "1px solid var(--input)",
               borderRadius: 4,
-              color: "var(--wb-ink, #e5e7eb)",
+              color: "var(--text)",
               fontFamily: "ui-sans-serif, system-ui, sans-serif",
               fontSize: 12,
               padding: 6,
@@ -517,10 +533,10 @@ export function FramePresenterNotesAffordance({
           <div
             id={`${fieldId}-hint`}
             style={{
-              fontSize: 9,
-              color: "var(--wb-line, #475569)",
+              fontSize: 12,
+              lineHeight: "16px",
+              color: "var(--sub)",
               marginTop: 4,
-              fontFamily: "ui-monospace, monospace",
             }}
           >
             Esc / click-out to save · shown in presentation mode

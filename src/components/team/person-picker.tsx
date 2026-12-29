@@ -3,6 +3,7 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Plus, UserPlus, X } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -231,8 +232,9 @@ export function PeoplePicker({
           {values.map((name) => (
             <li
               key={nameKey(name)}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-2.5 pr-0.5 text-xs text-text [overflow-wrap:anywhere]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pl-1 pr-0.5 text-xs text-text [overflow-wrap:anywhere] print:pr-2.5"
             >
+              <PersonBadge name={name} className="h-7 w-7" />
               {name}
               <IconButton
                 label={`Remove ${name}`}

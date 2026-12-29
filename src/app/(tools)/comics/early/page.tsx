@@ -178,6 +178,7 @@ export default async function EarlyComicsPage({ searchParams }: EarlyPageProps) 
               story={story}
               href={earlyComicHref(story.ep)}
               note={releaseDayLabel(story.releaseAt)}
+              releases
             />
           ))}
         </ul>

@@ -21,7 +21,7 @@ import {
   type TalkDimension,
 } from "@/lib/health-check/score";
 import { cn } from "@/lib/utils";
-import { TrafficDot } from "./dimension-row";
+import { DimensionPicture, SmallLight } from "./light-art";
 
 function healthTone(pct: number | null): string {
   if (pct === null) return "text-sub";
@@ -125,6 +125,11 @@ export function HealthHistory({ doc, checks, readOnly, onSendReds, onDelete }: H
         key: `dim:${d.key}`,
         header: (
           <span title={d.name}>
+            <DimensionPicture
+              name={d.name}
+              custom={d.custom}
+              className="mx-auto mb-1 h-6 w-6 print:hidden"
+            />
             <span aria-hidden="true">{initials(d.name)}</span>
             <span className="sr-only">{d.name}</span>
           </span>
@@ -132,7 +137,7 @@ export function HealthHistory({ doc, checks, readOnly, onSendReds, onDelete }: H
         align: "center",
         cell: (e) => (
           <span className="flex justify-center">
-            <TrafficDot light={storedLight(e, d.key)} />
+            <SmallLight light={storedLight(e, d.key)} />
           </span>
         ),
       })
@@ -190,10 +195,10 @@ export function HealthHistory({ doc, checks, readOnly, onSendReds, onDelete }: H
                 {pct === null ? "—" : `${pct}%`}
               </span>
             </div>
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-sub">
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-sub">
               {dims.map((d) => (
-                <li key={d.key} className="flex min-w-0 items-start gap-1.5">
-                  <TrafficDot light={storedLight(e, d.key)} />
+                <li key={d.key} className="flex min-w-0 items-center gap-2">
+                  <SmallLight light={storedLight(e, d.key)} />
                   <span className="min-w-0 [overflow-wrap:anywhere]">{d.name}</span>
                 </li>
               ))}

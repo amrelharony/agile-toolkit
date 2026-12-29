@@ -63,6 +63,7 @@ import { ExerciseDraft } from "./exercise-draft";
 import { DecisionForm, type NewDecision } from "./decision-form";
 import { buildExample } from "./example";
 import { decisionsToMarkdown } from "./markdown";
+import { DaysToDecide, statusArt } from "./record-art";
 import { TemplateSwitch } from "./template-switch";
 import { useLegacyDecisions } from "./use-legacy-decisions";
 import {
@@ -70,6 +71,7 @@ import {
   PAGE,
   byNumberDesc,
   countByTemplate,
+  daysToDecide,
   decisionsCsv,
   matchesTemplate,
   type TemplateFilter,
@@ -158,6 +160,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   const verdict = decisionVerdict(records, today);
   const real = useMemo(() => records.filter((d) => !isExampleId(d.id)), [records]);
   const speed = timeToDecide(real);
+  const days = useMemo(() => daysToDecide(real), [real]);
   const decidedWithDays = real.filter((d) => isDecided(d.status) && d.decidedAt && d.date).length;
 
   const markdown = decisionsToMarkdown(ordered, {
@@ -426,13 +429,17 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
           ) : (
             <>
               <p className="text-sm font-medium text-text">{verdict}</p>
-              <KpiGrid cols={5}>
+              <KpiGrid
+                cols={[2, 2, 3, 5]}
+                className="[&>:last-child]:col-span-2 @xl:[&>:last-child]:col-span-1"
+              >
                 {STATUSES.map((s) => (
                   <StatCard
                     key={s}
                     variant="compact"
                     label={DECISION_STATUS_LABEL[s]}
                     value={byStatus[s]}
+                    art={statusArt(s, byStatus[s])}
                   />
                 ))}
               </KpiGrid>
@@ -466,7 +473,7 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
                   </AmrBeside>
                 </div>
               ) : (
-                <ul className="space-y-2" aria-label="Decision records">
+                <ul className="space-y-3" aria-label="Decision records">
                   {ordered.map((d) => (
                     <DecisionCard
                       key={d.id}
@@ -486,16 +493,19 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
 
               <AdvancedAnalysis summary="How long decisions take">
                 {speed ? (
-                  <p className="flex items-start gap-2 text-sm text-text">
-                    <Timer className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
-                    <span>
-                      Median time from raised to decided:{" "}
-                      <span className="font-mono font-semibold">
-                        {speed.medianDays === 1 ? "1 day" : `${speed.medianDays} days`}
+                  <>
+                    <p className="flex items-start gap-2 text-sm text-text">
+                      <Timer className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+                      <span>
+                        Median time from raised to decided:{" "}
+                        <span className="font-mono font-semibold">
+                          {speed.medianDays === 1 ? "1 day" : `${speed.medianDays} days`}
+                        </span>
+                        , over {speed.n} decided records.
                       </span>
-                      , over {speed.n} decided records.
-                    </span>
-                  </p>
+                    </p>
+                    <DaysToDecide days={days} median={speed.medianDays} />
+                  </>
                 ) : (
                   <NotEnoughData
                     have={decidedWithDays}

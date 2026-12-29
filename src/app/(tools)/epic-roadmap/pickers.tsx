@@ -2,7 +2,8 @@
 
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { EPIC_COLORS, colorVar, type EpicColorKey } from "@/lib/roadmap/palette";
+import { EPIC_COLORS, type EpicColorKey } from "@/lib/roadmap/palette";
+import { EpicFlag } from "./epic-mark";
 
 /**
  * The quarter picker ("2026 Q3") moved to components/shared, where the
@@ -11,8 +12,8 @@ import { EPIC_COLORS, colorVar, type EpicColorKey } from "@/lib/roadmap/palette"
 export { QuarterPicker } from "@/components/shared/quarter-picker";
 
 /**
- * The epic's colour from the theme palette. Native radios, so arrow keys
- * move between swatches and the group is one tab stop.
+ * The epic's colour from the theme palette, on the flag it will fly. Native
+ * radios, so arrow keys move between swatches and the group is one tab stop.
  */
 export function ColorPicker({
   value,
@@ -45,11 +46,12 @@ export function ColorPicker({
             <span
               aria-hidden="true"
               className={cn(
-                "min-touch-coarse h-7 w-7 rounded-full border-2 border-transparent ring-offset-2 ring-offset-bg transition",
-                "peer-checked:border-text peer-focus-visible:ring-2 peer-focus-visible:ring-accent"
+                "min-touch-coarse inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-transparent ring-offset-2 ring-offset-bg transition",
+                "peer-checked:border-text peer-checked:bg-card peer-focus-visible:ring-2 peer-focus-visible:ring-accent"
               )}
-              style={{ background: colorVar(c.key) }}
-            />
+            >
+              <EpicFlag color={c.key} className="h-[30px] w-[22px]" />
+            </span>
             <span className="sr-only">{c.name}</span>
           </label>
         ))}

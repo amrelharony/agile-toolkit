@@ -192,7 +192,7 @@ function EpicFields({
           />
         )}
       </Field>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
         <QuarterPicker
           label="Start quarter"
           value={draft.startQuarter}
@@ -220,7 +220,7 @@ function EpicFields({
           required
         />
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
         <PersonPicker
           label="Owner"
           value={draft.owner}

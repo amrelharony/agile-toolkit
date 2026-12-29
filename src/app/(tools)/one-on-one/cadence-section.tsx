@@ -1,7 +1,8 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { CalendarClock } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { ResortChip } from "@/components/shared/resort-chip";
@@ -17,9 +18,8 @@ import {
   type CadenceDays,
   type ReportCadence,
 } from "./model";
-
-/** The timeline's span: the last 26 weeks, today included. */
-export const TIMELINE_DAYS = 182;
+import { RhythmLanes, SinceMeter } from "./one-on-one-art";
+import { TIMELINE_DAYS } from "./rhythm";
 
 /** The timeline's text: who met how often in the span, and a row per report. */
 export function timelineText(rows: readonly ReportCadence[], today: string): ChartText {
@@ -56,51 +56,6 @@ export function timelineText(rows: readonly ReportCadence[], today: string): Cha
 }
 
 /**
- * One row per report, a dot per 1:1 over the last 26 weeks: an even rhythm
- * reads as evenly spaced dots, a gap as a gap. Plain HTML; ChartFigure
- * hides it from screen readers behind its summary and table.
- */
-function Timeline({ rows, today }: { rows: readonly ReportCadence[]; today: string }) {
-  const held = rows.filter((r) => r.meetings > 0);
-  return (
-    <div className="space-y-2">
-      {held.map((r) => (
-        <div
-          key={r.key}
-          className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] items-center gap-2 text-xs"
-        >
-          {/* dir="auto": an Arabic name is cut at its end, not at its start. */}
-          <span dir="auto" className="truncate text-text" title={r.name}>
-            {r.name}
-          </span>
-          <div className="relative h-4 rounded bg-surface-deep">
-            {r.dates.map((d) => {
-              const ago = daysBetween(d, today);
-              if (ago === null || ago < 0 || ago >= TIMELINE_DAYS) return null;
-              const left = ((TIMELINE_DAYS - 1 - ago) / (TIMELINE_DAYS - 1)) * 100;
-              return (
-                <span
-                  key={d}
-                  className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"
-                  style={{ left: `${left}%` }}
-                />
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      <div className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-2 text-xs text-sub">
-        <span />
-        <span className="flex justify-between">
-          <span>26 weeks ago</span>
-          <span>Today</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/**
  * Cadence per report: "Raj · last 1:1 18 days ago · every 14 days → 4 days
  * overdue", with the cadence picked per report (or read from their usual
  * gap once there are four 1:1s), and the timeline. The list keeps its
@@ -119,37 +74,44 @@ export function CadenceSection({
   const { ordered, isStale, resort } = useStableOrder(rows, (r) => r.key, compareCadence);
   const baseId = useId();
   const text = timelineText(rows, today);
+  const held = useMemo(() => rows.filter((r) => r.meetings > 0), [rows]);
   if (rows.length === 0) return null;
   return (
     <SectionCard title="Cadence per report" icon={CalendarClock} contentClassName="space-y-4">
       <ResortChip isStale={isStale} onResort={resort} what="Cadences" />
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <ul className="divide-y divide-border rounded-lg border border-border @container">
         {ordered.map((r) => {
           const selectId = `${baseId}-${r.key}`;
           const target = targetText(r);
           return (
             <li
               key={r.key}
-              className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 px-3 py-2.5 @lg:flex-row @lg:items-center @lg:justify-between"
             >
-              <p className="min-w-0 text-sm">
-                <span className="font-medium text-text">{r.name}</span>
-                <span className="text-sub"> · {lastText(r)}</span>
-                {target && <span className="text-sub"> · {target}</span>}
-                {r.overdueBy !== null && (
-                  <span className="font-medium text-danger">
-                    {" "}
-                    → {r.overdueBy === 1 ? "1 day" : `${r.overdueBy} days`} overdue
-                  </span>
-                )}
-                {r.nextDate && <span className="text-sub"> · next {r.nextDate}</span>}
-                {r.openActions > 0 && (
-                  <span className="text-sub">
-                    {" "}
-                    · {r.openActions === 1 ? "1 open action" : `${r.openActions} open actions`}
-                  </span>
-                )}
-              </p>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <PersonBadge name={r.name} />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="min-w-0 text-sm">
+                    <span className="font-medium text-text">{r.name}</span>
+                    <span className="text-sub"> · {lastText(r)}</span>
+                    {target && <span className="text-sub"> · {target}</span>}
+                    {r.overdueBy !== null && (
+                      <span className="font-medium text-danger">
+                        {" "}
+                        → {r.overdueBy === 1 ? "1 day" : `${r.overdueBy} days`} overdue
+                      </span>
+                    )}
+                    {r.nextDate && <span className="text-sub"> · next {r.nextDate}</span>}
+                    {r.openActions > 0 && (
+                      <span className="text-sub">
+                        {" "}
+                        · {r.openActions === 1 ? "1 open action" : `${r.openActions} open actions`}
+                      </span>
+                    )}
+                  </p>
+                  <SinceMeter row={r} />
+                </div>
+              </div>
               <div className="flex shrink-0 items-center gap-2">
                 <label htmlFor={selectId} className="text-xs text-sub">
                   Cadence
@@ -181,14 +143,14 @@ export function CadenceSection({
           );
         })}
       </ul>
-      {rows.some((r) => r.meetings > 0) && (
+      {held.length > 0 && (
         <ChartFigure
           label="1:1s per report over the last 26 weeks"
           summary={text.summary}
           table={text.table}
           caption="1:1s per report"
         >
-          <Timeline rows={rows} today={today} />
+          <RhythmLanes rows={held} today={today} />
         </ChartFigure>
       )}
     </SectionCard>

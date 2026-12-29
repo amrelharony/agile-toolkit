@@ -23,6 +23,7 @@ import {
 } from "@/lib/prioritization/methods/kano";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import type { Validation } from "@/lib/utils/form";
+import { QUESTION_ART } from "./kano-art";
 import { draftCounts, previewText } from "./model";
 
 /** How the form takes answers: one person's pair, or counts from a survey run elsewhere. */
@@ -96,7 +97,7 @@ export function KanoInputs({ method, draft, update, errors, size }: MethodInputs
     update({ ...cleared(next === "counts" ? PAIR_KEYS : COUNT_KEYS), [MODE_KEY]: next });
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       {picked && (
         <p className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-sub">
           Picked by hand as {KANO_CATEGORY_LABEL[picked]}. Add answers to derive the category: the
@@ -127,6 +128,7 @@ export function KanoInputs({ method, draft, update, errors, size }: MethodInputs
           errors={errors}
           size={size}
           only={PAIR_KEYS}
+          art={QUESTION_ART}
         />
       ) : (
         <MethodInputs

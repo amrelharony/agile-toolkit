@@ -33,6 +33,7 @@ import dynamic from "next/dynamic";
 import { LayoutTemplate, Plus } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { useActiveProductGoal } from "@/components/product-goal/product-goal-line";
+import { InkArt } from "@/components/ink/ink-art";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -55,6 +56,7 @@ import { Button } from "@/components/ui/button";
 import { useToday } from "@/hooks/use-today";
 import { useProductGoalPrefs } from "@/app/(tools)/product-goal/store";
 import { generateProductCanvasPrompts } from "@/lib/ai-prompts/product-canvas";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/product-canvas";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -80,6 +82,7 @@ import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { CanvasHandle } from "./boxes";
+import { PALE_NOTE } from "./canvas-art";
 import { CanvasView } from "./canvas-view";
 import { EXAMPLE_STORY_TITLES, EXAMPLE_VISION, buildExample, exampleGoal } from "./example";
 import {
@@ -99,6 +102,7 @@ import {
   setWithRequesters,
   useProductCanvasPrefs,
 } from "./store";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const InboxPanel = dynamic(
   part(() => import("./panels/inbox-panel").then((m) => m.InboxPanel)),
@@ -552,7 +556,7 @@ export function ProductCanvasClient() {
                   headingRef={tableHeadingRef}
                 />
               )}
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+              <ListBeside>
                 <nav aria-label="Canvases" className="space-y-3">
                   <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
                     <Button
@@ -573,6 +577,9 @@ export function ProductCanvasClient() {
                         aria-pressed={filter === id}
                         onClick={() => setLastFormat(id)}
                       >
+                        <span className="rounded-sm bg-card" aria-hidden="true">
+                          <InkArt drawing={FORMAT_ART[id]} still className="!h-6 !w-6" />
+                        </span>
                         {PRODUCT_FORMATS[id]?.name}{" "}
                         <span className="font-mono text-xs opacity-80">{counts.get(id) ?? 0}</span>
                       </Button>
@@ -600,7 +607,7 @@ export function ProductCanvasClient() {
                           {filter ? `No ${productFormat(filter)?.name} yet.` : "No canvas yet."}
                         </p>
                       ) : (
-                        <ul className="space-y-1.5">
+                        <ul className="space-y-2">
                           {shown.map((c) => {
                             const current = selected?.id === c.id;
                             return (
@@ -610,16 +617,24 @@ export function ProductCanvasClient() {
                                   aria-current={current ? "true" : undefined}
                                   onClick={() => select(c.id)}
                                   className={cn(
-                                    "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                                    current
-                                      ? "border-accent bg-accent/10"
-                                      : "border-border bg-card hover:border-accent/40"
+                                    "flex w-full items-center gap-3 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                                    current ? "ink-note" : "ink-box hover:border-accent"
                                   )}
+                                  style={PALE_NOTE}
                                 >
-                                  <span className="block break-words text-sm font-medium text-text">
-                                    {c.title}
+                                  <InkArt
+                                    drawing={FORMAT_ART[c.format]}
+                                    still
+                                    className="h-10 w-10 shrink-0"
+                                  />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block break-words text-sm font-medium text-text">
+                                      {c.title}
+                                    </span>
+                                    <span className="block text-xs text-sub">
+                                      {formatOf(c).name}
+                                    </span>
                                   </span>
-                                  <span className="block text-xs text-sub">{formatOf(c).name}</span>
                                 </button>
                               </li>
                             );
@@ -672,11 +687,11 @@ export function ProductCanvasClient() {
                     Pick an idea to check it, or log one: it lands here.
                   </p>
                 ) : null}
-              </div>
+              </ListBeside>
             </>
           )}
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3 print:hidden">
             <AiPromptGenerator config={promptConfig} />
             <ExportButton filename="product-canvas" markdown={markdown} clipboardText={markdown} />
           </div>

@@ -3,9 +3,11 @@
 import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { BookPlus, Scissors, Send, Vote } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { VERDICT_LABEL, suggestedVerdict } from "@/lib/example-mapping/model";
+import { VERDICT_ART } from "@/lib/ink/drawings/options/example-mapping";
 import { pollLinkHref } from "@/lib/quick-vote/link";
 import {
   EXAMPLE_MAP_VERDICTS,
@@ -71,16 +73,23 @@ export function DecidePanel({
           value={map.verdict ?? NO_VERDICT}
           onValueChange={(v) => onVerdict(v === NO_VERDICT ? null : v)}
           options={[
-            ...EXAMPLE_MAP_VERDICTS.map((v) => ({ value: v, label: VERDICT_LABEL[v] })),
-            { value: NO_VERDICT, label: "Undecided" },
+            ...EXAMPLE_MAP_VERDICTS.map((v) => ({
+              value: v,
+              label: VERDICT_LABEL[v],
+              art: VERDICT_ART[v],
+            })),
+            { value: NO_VERDICT, label: "Undecided", art: VERDICT_ART.undecided },
           ]}
         />
         {suggested && suggested !== map.verdict && (
-          <p className="text-xs text-sub">The cards point to: {VERDICT_LABEL[suggested]}.</p>
+          <div className="flex items-center gap-2">
+            <ChoicePicture drawing={VERDICT_ART[suggested]} className="h-9 w-9" />
+            <p className="text-xs text-sub">The cards point to: {VERDICT_LABEL[suggested]}.</p>
+          </div>
         )}
         <Link
           href={pollLinkHref(READY_POLL.question, READY_POLL.options)}
-          className="min-touch-coarse inline-flex items-center gap-1.5 rounded text-sm text-accent underline-offset-2 hover:underline"
+          className="min-touch-coarse flex w-fit items-center gap-1.5 rounded text-sm text-accent underline-offset-2 hover:underline"
         >
           <Vote className="h-4 w-4" aria-hidden="true" />
           Ask the room in Quick Vote

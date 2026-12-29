@@ -27,6 +27,7 @@ import {
 } from "../lib/pick-status";
 import { useSecondTicks } from "../hooks/use-session-timer";
 import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
+import { BOARD_PAPER, PILL_CORNERS } from "./bar-parts";
 import { hasToolStrip } from "./tool-strip";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
@@ -346,7 +347,7 @@ export function BoardStatusSlot({
       // own outranks its `right`, so the cap counts that start too: a
       // long status truncates rather than run its button off the board (a
       // note wraps instead, its button going under it).
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 ${wraps ? "flex-wrap rounded-3xl pr-2" : "rounded-full pr-0"} border border-accent/50 bg-card/95 py-0 pl-3 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 ${wraps ? "flex-wrap pr-2" : "pr-0"} ${PILL_CORNERS} ${BOARD_PAPER} py-0 pl-3 text-xs font-mono text-text`}
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
       <span

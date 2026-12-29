@@ -2,7 +2,11 @@
 
 import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
+import type {
+  WhiteboardMindMapNode,
+  WhiteboardObject,
+  WhiteboardSticky,
+} from "@/lib/stores/workspace-types";
 import { branchColors, hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
 import { onLightPaper } from "@/lib/whiteboard/paper-ink";
 import type { StampEmoji } from "@/lib/whiteboard/stamps";
@@ -18,7 +22,9 @@ import { connectorTargetAt } from "../lib/connector-pick";
 import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membership";
 import { cardStatusLabel } from "../lib/kanban-columns";
 import type { Side } from "../lib/next-shape";
+import { NOTE_INK, inkMix } from "../lib/object-ink";
 import type { DotVoteView } from "../hooks/use-dot-vote";
+import { PEN_PX } from "./objects/drawn-parts";
 import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
 import { StampBadges } from "./stamp-badges";
 
@@ -32,10 +38,27 @@ const DIMMED_WRAPPER_STYLE: CSSProperties = {
   transition: "opacity 120ms",
 };
 
+const BOARD_POSTMARK: CSSProperties = {
+  background: "var(--card)",
+  color: "var(--text)",
+  border: `${PEN_PX}px solid var(--text)`,
+};
+
+/** A postmark on a sticky is in the note's own ink, on its own paper. */
+function notePostmark(o: WhiteboardSticky): CSSProperties {
+  const words = o.textColor ?? "#0b0f17";
+  const paper = o.color || "var(--card)";
+  return {
+    background: inkMix("white", paper, 0.45),
+    color: words,
+    border: `${PEN_PX}px solid ${inkMix(words, paper, NOTE_INK)}`,
+  };
+}
+
 /**
- * The badge of an object sent on with Send to… ("→ Backlog"): a pill on
- * its bottom edge at the right, like a tab, in a box laid over it as the
- * object is (its place, size and turn), one z above it. Half of it hangs
+ * The badge of an object sent on with Send to… ("→ Backlog"): a postmark on
+ * its bottom edge at the right, in the note's own ink or the board's, in a
+ * box laid over it as the object is (its place, size and turn), one z above it. Half of it hangs
  * below the edge and half lies in the object's own padding (a card's 8 px
  * and border, a sticky's 10 px), so it never covers what the object says:
  * a card's chips (owner, due day, points) run to the right along its foot.
@@ -69,22 +92,22 @@ const SentBadge = memo(function SentBadge({
         role="img"
         aria-label={`Sent ${label.replace(/^→\s*/, "to ")}`}
         style={{
+          ...(o.type === "sticky" ? notePostmark(o) : BOARD_POSTMARK),
           position: "absolute",
           right: 6,
           bottom: 0,
-          // 18 px tall (16 px line, 1 px above and below): 9 px either side of the edge.
+          // 18 px tall (15 px line and its border): 9 px either side of the edge.
           transform: "translateY(50%)",
+          rotate: "-2deg",
           maxWidth: "calc(100% - 12px)",
           overflow: "hidden",
           textOverflow: "ellipsis",
           whiteSpace: "nowrap",
-          padding: "1px 6px",
-          borderRadius: 999,
-          fontSize: 10,
+          padding: "0 6px",
+          borderRadius: "7px 5px 8px 4px / 5px 8px 4px 7px",
+          fontSize: 12,
           fontWeight: 600,
-          lineHeight: "16px",
-          background: "rgba(0,0,0,0.6)",
-          color: "#f8fafc",
+          lineHeight: "15px",
         }}
       >
         {label}

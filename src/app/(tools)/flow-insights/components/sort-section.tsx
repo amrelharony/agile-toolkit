@@ -26,6 +26,7 @@ import {
   flowInsightsClassifyTask,
 } from "@/lib/ai/tasks/flow-insights.lite";
 import { classifyPlan, type FlowData, type RowRef, type TypeChange } from "../model";
+import { KindMark } from "./mix-art";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
 const SELECT_CLASS =
@@ -251,11 +252,14 @@ function SortRow({
     : "Not sorted: no guess";
   return (
     <li className="grid gap-2 px-3 py-2 @[34rem]:grid-cols-[minmax(0,1fr)_16rem_auto] @[34rem]:items-end">
-      <div className="min-w-0">
-        <p className="break-words text-sm text-text">{item.title || "Untitled"}</p>
-        <p className="text-xs text-sub">
-          {item.kind === "story" ? "Story" : "Card"} · done {item.doneOn} · {guess}
-        </p>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <KindMark kind={item.type ?? "unsorted"} className="h-8 w-8" />
+        <div className="min-w-0">
+          <p className="break-words text-sm text-text">{item.title || "Untitled"}</p>
+          <p className="text-xs text-sub">
+            {item.kind === "story" ? "Story" : "Card"} · done {item.doneOn} · {guess}
+          </p>
+        </div>
       </div>
       <div className="flex min-w-0 items-center gap-2">
         <select

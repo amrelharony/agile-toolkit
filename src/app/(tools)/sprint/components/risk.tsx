@@ -3,8 +3,9 @@
 import { useId } from "react";
 import dynamic from "next/dynamic";
 import { part } from "@/components/shared/page-part";
-import { CheckCircle2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrStill } from "@/components/shared/amr-still";
+import { FLAG_FALLEN, FLAG_HALFWAY, FLAG_PLANTED } from "@/lib/ink/drawings/options/signs";
 import { AMR_GOAL_AT_RISK } from "@/lib/mascot/pictures/goal-at-risk";
 import { AMR_GOAL_WATCH } from "@/lib/mascot/pictures/goal-watch";
 import { RISK_LEVEL_LABEL, type SprintRisk } from "@/lib/sprints/risk";
@@ -57,7 +58,7 @@ export function CockpitRisk({
   if (risk.level === "none") {
     return (
       <p className="flex items-start gap-2 text-sm text-sub" data-risk="none">
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+        <InkArt drawing={FLAG_PLANTED} still className="-my-0.5 h-6 w-6 shrink-0" />
         <span>{risk.headline}</span>
       </p>
     );
@@ -87,17 +88,27 @@ export function CockpitRisk({
       </div>
       <ul className="space-y-2 text-sm" aria-label="Reasons">
         {risk.reasons.map((r) => (
-          <li key={r.id} data-risk-reason={r.id} className="min-w-0 break-words">
-            <span
-              className={cn(
-                "mr-1 font-medium",
-                r.level === "at_risk" ? "text-destructive" : "text-warning"
-              )}
-            >
-              {RISK_LEVEL_LABEL[r.level]}:
+          <li key={r.id} data-risk-reason={r.id} className="flex min-w-0 items-start gap-2.5">
+            {!compact && (
+              <InkArt
+                drawing={r.level === "at_risk" ? FLAG_FALLEN : FLAG_HALFWAY}
+                still
+                rich
+                className="h-10 w-10 shrink-0"
+              />
+            )}
+            <span className="min-w-0 break-words">
+              <span
+                className={cn(
+                  "mr-1 font-medium",
+                  r.level === "at_risk" ? "text-destructive" : "text-warning"
+                )}
+              >
+                {RISK_LEVEL_LABEL[r.level]}:
+              </span>
+              <span className="text-text">{r.text}</span>
+              {!compact && <span className="block text-sub">Try: {r.tryThis}</span>}
             </span>
-            <span className="text-text">{r.text}</span>
-            {!compact && <span className="block text-sub">Try: {r.tryThis}</span>}
           </li>
         ))}
       </ul>

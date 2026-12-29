@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, Eye, EyeOff, SkipForward, Timer, UserX } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Medal } from "@/components/ink/medal";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { TallyStrokes } from "@/components/ink/tally-strokes";
 import { PeoplePicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -24,6 +27,7 @@ import {
 import { lineKey } from "@/lib/quiz/bank";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { createRng, shuffle } from "@/lib/utils/random";
+import { Easel, FoldedSlip } from "../components/easel";
 import { clockText } from "../markdown";
 import { useGameLists } from "./game-lists";
 import { PlayButtons, TabOnlyLine } from "./parts";
@@ -242,21 +246,30 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
 
   const canvas = getToolById("canvas");
 
-  const scores = (
+  const best = Math.max(0, ...session.scores);
+  const scores = (over: boolean) => (
     <section aria-labelledby="ib-draw-scores" className="space-y-1">
       <h4 id="ib-draw-scores" className="text-sm font-semibold text-text">
         Scores
       </h4>
       <ol className="flex flex-wrap gap-2">
-        {players.map((p, i) => (
-          <li
-            key={lineKey(p)}
-            className="min-w-0 rounded-full border border-border bg-card px-3 py-1 text-sm text-text"
-          >
-            <span className="break-words">{p}</span>{" "}
-            <span className="font-data text-sub">{session.scores[i] ?? 0}</span>
-          </li>
-        ))}
+        {players.map((p, i) => {
+          const points = session.scores[i] ?? 0;
+          return (
+            <li
+              key={lineKey(p)}
+              className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-card py-1 pl-1 pr-3 text-sm text-text"
+            >
+              {over && points > 0 && points === best ? (
+                <Medal place={1} />
+              ) : (
+                <PersonBadge name={p} className="h-8 w-8" />
+              )}
+              <span className="min-w-0 break-words">{p}</span> <TallyStrokes count={points} />
+              <span className="font-data text-sub">{points}</span>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
@@ -272,7 +285,7 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
         >
           That was the last word
         </h3>
-        {scores}
+        {scores(true)}
         <Button type="button" variant="outline" onClick={api.backToSetup}>
           Back to the setup
         </Button>
@@ -314,49 +327,61 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
         {artist} draws
       </h3>
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1"
-            aria-pressed={show}
-            onClick={() => setShow((v) => !v)}
-          >
-            {show ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            Show the word
-          </Button>
-          <CopyButton text={at.word} label="Copy the word" announcement="Word copied" />
-        </div>
-        {show && (
-          <p className="break-words rounded-md border border-accent-cyan/30 bg-accent-cyan/10 px-3 py-2 font-display text-xl font-bold text-text">
-            {at.word}
-          </p>
-        )}
-        <p className="text-xs text-sub">{DRAW_PRIVATE_LINE}</p>
-      </div>
+      <div className="@container">
+        <div className="flex flex-col gap-4 @md:flex-row @md:items-center @md:gap-8">
+          <Easel left={left} total={seconds} className="@md:order-last @md:h-40 @md:w-36" />
+          <div className="min-w-0 space-y-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  aria-pressed={show}
+                  onClick={() => setShow((v) => !v)}
+                >
+                  {show ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  Show the word
+                </Button>
+                <CopyButton text={at.word} label="Copy the word" announcement="Word copied" />
+              </div>
+              {/* The slip keeps its place, so nothing below it moves as it opens. */}
+              <div className="flex min-h-12 items-center">
+                {show ? (
+                  <p className="ink-note min-w-0 max-w-full break-words px-4 py-1.5 font-display text-xl font-bold text-text">
+                    {at.word}
+                  </p>
+                ) : (
+                  <FoldedSlip />
+                )}
+              </div>
+              <p className="text-xs text-sub">{DRAW_PRIVATE_LINE}</p>
+            </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          className="gap-1"
-          onClick={() => {
-            const t = Date.now();
-            warned.current = { ten: false, up: false };
-            setNow(t);
-            setEndsAt(t + seconds * 1000);
-          }}
-        >
-          <Timer aria-hidden="true" />
-          {endsAt === null ? `Start the ${seconds}-second turn` : "Start the turn again"}
-        </Button>
-        {left !== null && (
-          <p className="font-data text-2xl text-text">
-            {left === 0 ? "Time's up" : clockText(left)}
-          </p>
-        )}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1"
+                onClick={() => {
+                  const t = Date.now();
+                  warned.current = { ten: false, up: false };
+                  setNow(t);
+                  setEndsAt(t + seconds * 1000);
+                }}
+              >
+                <Timer aria-hidden="true" />
+                {endsAt === null ? `Start the ${seconds}-second turn` : "Start the turn again"}
+              </Button>
+              {left !== null && (
+                <p className="font-data text-2xl text-text">
+                  {left === 0 ? "Time's up" : clockText(left)}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
       {canvas && (
         <p className="text-sm text-sub">
@@ -423,7 +448,7 @@ function DrawPlay({ api, lists }: { api: GameApi; lists: IcebreakerGamesState })
         </div>
       )}
 
-      {scores}
+      {scores(false)}
       <TabOnlyLine />
       <Button type="button" variant="ghost" onClick={api.backToSetup}>
         Back to the setup

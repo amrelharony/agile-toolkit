@@ -1,0 +1,63 @@
+/*
+ * The 5 Whys as a flight of stairs going down: the problem is the landing, and every
+ * why the next step, one tread further along. All the steps are as wide as each other,
+ * so the flight shows on both sides. The step gets shorter for a long chain and in a
+ * narrow card, where the way down is a short straight arrow instead of a bend.
+ */
+
+.flight {
+  --step: 0.375rem;
+  --rise: 1.5rem;
+}
+.flight[data-long] {
+  --step: 0.125rem;
+}
+
+.landing,
+.stair {
+  position: relative;
+  width: calc(100% - var(--whys) * var(--step));
+}
+.stair {
+  margin-top: var(--rise);
+  margin-left: calc(var(--at) * var(--step));
+}
+
+/* The way down into a step: from the foot of the one above to its own first words. */
+.bend {
+  display: none;
+}
+.drop {
+  position: absolute;
+  bottom: 100%;
+  left: 1.25rem;
+  width: 0.875rem;
+  height: var(--rise);
+}
+
+@container (min-width: 38rem) {
+  /* A full tread, or as much of one as leaves every step 28rem for its words. */
+  .flight {
+    --step: min(2.25rem, (100% - 28rem) / max(1, var(--whys)));
+  }
+  .flight[data-long] {
+    --step: 0.5rem;
+  }
+  .flight:not([data-long]) .drop {
+    display: none;
+  }
+  .flight:not([data-long]) .bend {
+    position: absolute;
+    display: block;
+    top: calc(var(--rise) * -1);
+    right: 100%;
+    width: 1.5rem;
+    height: 3rem;
+  }
+}
+
+@media print {
+  .stair {
+    break-inside: avoid;
+  }
+}

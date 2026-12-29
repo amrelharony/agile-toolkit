@@ -3,13 +3,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ExternalLink, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getToolById } from "@/lib/constants/tools";
+import { LANGUAGE_ART, STATUS_ART } from "@/lib/ink/drawings/options/scrum-guide";
+import { unpainted } from "@/lib/ink/unpainted";
 import type { ScrumPatternCard } from "@/lib/scrum-patterns/catalog";
-import type { ScrumPatternEntry } from "@/lib/scrum-patterns/ids";
+import type { ScrumPatternEntry, ScrumPatternLanguage } from "@/lib/scrum-patterns/ids";
 import {
   PATTERN_NOTE_MAX,
   PATTERN_SEND_ROUTE,
@@ -25,6 +28,7 @@ import {
   type ScrumPatternMark,
   type ScrumPatternStatus,
 } from "@/lib/stores/workspace-types";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 
@@ -38,6 +42,25 @@ export const TRY_AT_RETRO_LABEL = "Try it at the next retro";
 
 const LINK =
   "rounded-sm text-accent underline underline-offset-2 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+/** What the pattern is about, by its language: its picture, and the paint of the card's rule. */
+const LANGUAGE_LOOK: Record<ScrumPatternLanguage, { art: InkDrawing; rule: string }> = {
+  "Product Organization Pattern Language": {
+    art: LANGUAGE_ART.po,
+    rule: "border-[var(--pigment-accent3)]",
+  },
+  "Value Stream Pattern Language": {
+    art: LANGUAGE_ART.vs,
+    rule: "border-[var(--pigment-info)]",
+  },
+};
+
+/** The three marks as pen lines, for the buttons that aren't pressed. */
+const STATUS_LINES: Record<ScrumPatternStatus, InkDrawing> = {
+  using: unpainted(STATUS_ART.using),
+  trying: unpainted(STATUS_ART.trying),
+  "not-now": unpainted(STATUS_ART["not-now"]),
+};
 
 export interface PatternCardProps {
   entry: ScrumPatternEntry;
@@ -98,9 +121,14 @@ export function PatternCard({
     <article
       id={patternCardId(entry.id)}
       aria-labelledby={`${patternCardId(entry.id)}-name`}
-      className="min-w-0 scroll-mt-10 space-y-2.5 rounded-lg border border-border bg-card p-3"
+      className="ink-box min-w-0 scroll-mt-10 space-y-2.5 p-3"
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b-2 pb-1.5 [.hc_&]:border-text",
+          LANGUAGE_LOOK[entry.language].rule
+        )}
+      >
         <h4
           id={`${patternCardId(entry.id)}-name`}
           tabIndex={-1}
@@ -108,7 +136,8 @@ export function PatternCard({
         >
           {name}
         </h4>
-        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-sub">
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-sub">
+          <InkArt drawing={LANGUAGE_LOOK[entry.language].art} still className="h-7 w-7" />
           {languageLabel(entry.language)}
         </span>
       </div>
@@ -153,13 +182,17 @@ export function PatternCard({
               key={status}
               type="button"
               size="sm"
-              variant={on ? "toolkit" : "outline"}
+              variant="outline"
               aria-pressed={on}
               aria-label={`Mark ${name} as ${PATTERN_STATUS_LABEL[status].toLowerCase()}`}
               data-status-button=""
               onClick={() => onStatus(status)}
-              className={cn(on && "font-semibold")}
+              className={cn(
+                "gap-1.5 [&_svg]:size-6",
+                on && "border-accent bg-accent/10 font-semibold text-text"
+              )}
             >
+              <InkArt drawing={on ? STATUS_ART[status] : STATUS_LINES[status]} still />
               {PATTERN_STATUS_LABEL[status]}
             </Button>
           );

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { FormPrivacyNote } from "@/components/data/form-privacy-note";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { Card, CardContent } from "@/components/ui/card";
 import { LICENSE_PATH } from "@/lib/comics/rights";
 import { LICENCE_FORM_NOTE, TOOLS_STAY_FREE } from "@/lib/site/disclosures";
 import { comicMetadata } from "../comic-metadata";
 import { LicenceForm } from "./licence-form";
+import { TERM_ART } from "@/lib/ink/drawings/options/comics-licence";
 import { scrollArt } from "@/lib/ink/drawings/pages/scroll";
 
 export const metadata: Metadata = comicMetadata({
@@ -33,7 +35,7 @@ const TERMS = [
     who: "Everyone",
     what: "Use the comics as they are: no editing or cropping.",
   },
-];
+] as const;
 
 export default function ComicLicensePage() {
   return (
@@ -45,10 +47,21 @@ export default function ComicLicensePage() {
       <div className="max-w-2xl space-y-6">
         <Card>
           <CardContent className="space-y-3 p-4 sm:p-6">
-            <dl className="space-y-3">
+            <dl className="space-y-4">
               {TERMS.map((term) => (
-                <div key={term.who}>
-                  <dt className="font-semibold text-text">{term.who}</dt>
+                <div
+                  key={term.who}
+                  className="relative min-h-14 pl-[4.5rem] print:min-h-0 print:pl-0"
+                >
+                  <dt className="font-semibold text-text">
+                    <InkArt
+                      drawing={TERM_ART[term.who]}
+                      still
+                      rich
+                      className="absolute left-0 top-0 h-14 w-14"
+                    />
+                    {term.who}
+                  </dt>
                   <dd className="mt-1 text-sub">{term.what}</dd>
                 </div>
               ))}

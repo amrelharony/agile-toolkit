@@ -12,7 +12,14 @@ import { isExampleId } from "@/components/tool-frame/example-data";
 import type { Okr } from "@/lib/stores/workspace-types";
 import { normalizeQuarter } from "@/lib/roadmap/quarters";
 import { AMR_TARGET } from "@/lib/mascot/pictures/target";
-import { krProgressText, okrProgressLabel, resolveLinkedOkrs } from "./okr-links";
+import { krPercent } from "@/lib/okrs/progress";
+import {
+  krProgressText,
+  okrMeasuredPercent,
+  okrProgressLabel,
+  resolveLinkedOkrs,
+} from "./okr-links";
+import { OkrMeter } from "./okr-meter";
 import { focusAfterRemoval } from "./focus";
 
 /** Whether the goal has key-result notes to show: anything but the old single blank row. */
@@ -116,11 +123,13 @@ export function OkrStep({
                     </span>
                   </span>
                 </label>
+                <OkrMeter percent={okrMeasuredPercent(okr)} className="ml-7 mt-1 max-w-sm" />
                 {linked && okr.keyResults.length > 0 && (
-                  <ul className="ml-7 mt-2 space-y-1 text-xs text-sub" aria-label="Its key results">
+                  <ul className="ml-7 mt-3 space-y-2 text-xs text-sub" aria-label="Its key results">
                     {okr.keyResults.map((kr) => (
                       <li key={kr.id}>
                         <bdi className="text-text">{kr.title}</bdi>: {krProgressText(kr)}
+                        <OkrMeter percent={krPercent(kr)} className="mt-0.5 max-w-xs" />
                       </li>
                     ))}
                   </ul>

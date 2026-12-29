@@ -23,6 +23,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { LABELLED, MENDED } from "@/lib/ink/drawings/options/hallucination-log";
 import type { Hallucination } from "@/lib/stores/workspace-types";
 import { shortText } from "@/lib/utils/cut-text";
 
@@ -93,8 +94,8 @@ export function splitFixApplied(fixApplied: string | undefined): {
 }
 
 const OUTCOMES = [
-  { value: "fixed" as const, label: "Fixed" },
-  { value: "accepted" as const, label: "Accepted limitation" },
+  { value: "fixed" as const, label: "Fixed", art: MENDED },
+  { value: "accepted" as const, label: "Accepted limitation", art: LABELLED },
 ];
 
 export function ResolveDialog({

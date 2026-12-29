@@ -132,7 +132,7 @@ function BookEpisodePage({
     <>
       {/* Beside the wrapper, not in it: its entrance leaves a transform behind,
           and the intro's fixed overlay would cover the wrapper, not the screen. */}
-      <PosterIntro ep={ep} title={title} panels={panels} />
+      <PosterIntro ep={ep} title={title} panels={panels} theme={episode.theme} />
       <ToolPageWrapper art={comicsArt} title={title} description={`Episode ${ep}, by Amr Elharony`}>
         <VisitRecorder path="/comics" />
         <div className="space-y-4">

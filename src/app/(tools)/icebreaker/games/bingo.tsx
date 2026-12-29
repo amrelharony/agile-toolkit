@@ -28,6 +28,7 @@ import { BINGO_TITLE_MAX, bingoLink, readCardLink } from "@/lib/icebreaker/play-
 import type { BingoRound } from "@/lib/icebreaker/session";
 import { PLAY_LINK_LINE } from "@/lib/site/icebreaker-disclosure";
 import { cn } from "@/lib/utils";
+import { BallTray, BingoBall } from "../components/bingo-ball";
 import { useGameLists } from "./game-lists";
 import { PlayButtons, TabOnlyLine } from "./parts";
 import { ShareLink } from "./share-link";
@@ -351,31 +352,33 @@ function BingoPlay({ api, round }: { api: GameApi; round: BingoRound }) {
         <p className="text-sm text-sub">
           Tap a word when someone says it. {called.length} of {round.words.length} called.
         </p>
-        <ul
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4"
-          aria-label="Words to call"
-        >
-          {round.words.map((w, i) => {
-            const on = round.called.includes(i);
-            return (
-              <li key={w} className="min-w-0">
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggle(i)}
-                  className={cn(
-                    "flex min-h-11 w-full min-w-0 items-center rounded-md border px-2 py-1.5 text-left text-sm break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                    on
-                      ? "border-accent-cyan bg-accent-cyan/20 font-semibold text-text"
-                      : "border-border bg-card text-text hover:bg-surface"
-                  )}
-                >
-                  <span className="min-w-0 break-words">{w}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <BallTray words={called} />
+        <div className="@container">
+          <ul
+            className="grid grid-cols-2 gap-2 @lg:grid-cols-3 @3xl:grid-cols-4"
+            aria-label="Words to call"
+          >
+            {round.words.map((w, i) => {
+              const on = round.called.includes(i);
+              return (
+                <li key={w} className="min-w-0">
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggle(i)}
+                    className={cn(
+                      "flex min-h-11 w-full min-w-0 items-center gap-1.5 rounded-md border bg-card px-2 py-1.5 text-left text-sm text-text break-words sm:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      on ? "border-text font-semibold" : "border-border hover:bg-surface"
+                    )}
+                  >
+                    <BingoBall called={on} seed={i} className="h-5 w-5 sm:h-7 sm:w-7" />
+                    <span className="min-w-0 break-words">{w}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         <Button
           type="button"
           variant="ghost"

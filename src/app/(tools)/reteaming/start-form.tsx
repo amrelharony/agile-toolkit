@@ -9,11 +9,13 @@
 
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { PATTERN_ART } from "@/lib/ink/drawings/options/reteaming";
 import {
   oneLine,
   teamKey,
@@ -98,9 +100,9 @@ export function StartReteaming({
       onCancel={onCancel}
       className="space-y-4"
     >
-      <fieldset className="min-w-0 space-y-2">
+      <fieldset className="min-w-0 space-y-2 @container">
         <legend className="text-sm font-medium text-text">Pick a pattern</legend>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-2 @lg:grid-cols-2 @3xl:grid-cols-3">
           {PATTERNS.map((p) => {
             const on = draft.pattern === p.id;
             return (
@@ -111,14 +113,17 @@ export function StartReteaming({
                 aria-invalid={errors.pattern && !draft.pattern ? true : undefined}
                 onClick={() => update({ pattern: p.id })}
                 className={cn(
-                  "flex min-h-11 min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "flex min-h-11 min-w-0 items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   on
                     ? "border-2 border-accent bg-accent/10"
                     : "border-border bg-card hover:border-accent/40"
                 )}
               >
-                <span className="text-sm font-medium text-text">{p.name}</span>
-                <span className="text-xs text-sub">{p.useWhen}</span>
+                <ChoicePicture drawing={PATTERN_ART[p.id]} chosen={on} className="h-14 w-14" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-sm font-medium text-text">{p.name}</span>
+                  <span className="text-xs text-sub">{p.useWhen}</span>
+                </span>
               </button>
             );
           })}

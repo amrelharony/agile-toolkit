@@ -49,6 +49,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizBank } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { PracticeEnd, PracticeMeta } from "./practice-run";
+import { PickedPicture, sourcePicture } from "./pictures";
 import { SELECT_CLASS } from "./select-class";
 
 const PracticeRun = dynamic(
@@ -347,39 +348,41 @@ export function PractiseTab({
   }
 
   return (
-    <div className="min-w-0 space-y-4">
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <Field label="Questions from" className="min-w-0" hint={readyText || undefined}>
-          {(control) => (
-            <select
-              {...control}
-              className={SELECT_CLASS}
-              value={sourceId}
-              onChange={(e) => {
-                setSourceId(e.target.value);
-                setTopic("");
-                setNote(null);
-              }}
-            >
-              <optgroup label="Built-in sets">
-                {BUILT_IN_SETS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} ({s.count})
-                  </option>
-                ))}
-              </optgroup>
-              {quizzes.length > 0 && (
-                <optgroup label="My quizzes">
-                  {quizzes.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.title}
+    <div className="min-w-0 space-y-4 @container/questions">
+      <div className="grid min-w-0 gap-3 @[38rem]/questions:grid-cols-2">
+        <PickedPicture drawing={sourcePicture(sourceId)}>
+          <Field label="Questions from" className="min-w-0" hint={readyText || undefined}>
+            {(control) => (
+              <select
+                {...control}
+                className={SELECT_CLASS}
+                value={sourceId}
+                onChange={(e) => {
+                  setSourceId(e.target.value);
+                  setTopic("");
+                  setNote(null);
+                }}
+              >
+                <optgroup label="Built-in sets">
+                  {BUILT_IN_SETS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title} ({s.count})
                     </option>
                   ))}
                 </optgroup>
-              )}
-            </select>
-          )}
-        </Field>
+                {quizzes.length > 0 && (
+                  <optgroup label="My quizzes">
+                    {quizzes.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            )}
+          </Field>
+        </PickedPicture>
         <Field label="Topic" className="min-w-0">
           {(control) => (
             <select

@@ -5,11 +5,12 @@ import { Check, Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { useDraftDay } from "@/hooks/use-today";
+import { KIND_ART, SCORE_FACES } from "@/lib/ink/drawings/options/nps-csat";
 import { isValidScore, type SurveyKind } from "@/lib/nps/score";
 import { NPS_TAG_LIMIT, NPS_TAG_MAX_LENGTH } from "@/lib/stores/workspace-types";
 import {
@@ -22,6 +23,7 @@ import {
   type ResponseField,
   type ResponseValues,
 } from "./form";
+import { NpsGroups } from "./figures";
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -36,11 +38,22 @@ export const NPS_STEPS: readonly ScaleStep[] = range(0, 10).map((value) => ({
 export const CSAT_STEPS: readonly ScaleStep[] = range(1, 5).map((value) => ({
   value,
   meaning: value >= 4 ? "Satisfied" : value === 3 ? "Neutral" : "Dissatisfied",
+  art: SCORE_FACES[value],
 }));
 
-const KINDS: { value: SurveyKind; label: string; description: string }[] = [
-  { value: "nps", label: "NPS (0–10)", description: "How likely are you to recommend us?" },
-  { value: "csat", label: "CSAT (1–5)", description: "How satisfied were you?" },
+const KINDS: ToggleOption<SurveyKind>[] = [
+  {
+    value: "nps",
+    label: "NPS (0–10)",
+    description: "How likely are you to recommend us?",
+    art: KIND_ART.nps,
+  },
+  {
+    value: "csat",
+    label: "CSAT (1–5)",
+    description: "How satisfied were you?",
+    art: KIND_ART.csat,
+  },
 ];
 
 /** The form's first control: the survey's checked (or first) option, else a field. */
@@ -169,18 +182,24 @@ export function ResponseForm({
             custom={custom}
             onValueChange={(score) => update({ score })}
             hint={
-              draft.kind === "nps"
-                ? "9–10 promoter, 7–8 passive, 0–6 detractor."
-                : "4–5 satisfied, 3 neutral, 1–2 dissatisfied."
+              draft.kind === "nps" ? (
+                <>
+                  <NpsGroups />
+                  9–10 promoter, 7–8 passive, 0–6 detractor.
+                </>
+              ) : (
+                "4–5 satisfied, 3 neutral, 1–2 dissatisfied."
+              )
             }
             error={errors.score}
             size="sm"
-            // Six to a row on a phone: as wide as the row allows, where the larger
-            // type of presentation mode makes a full-size button too wide for it.
+            className="max-w-2xl @container"
+            // Six to a row where eleven don't fit: as wide as the row allows, where the
+            // larger type of presentation mode makes a full-size button too wide for it.
             optionsClassName={
               draft.kind === "nps"
-                ? "grid grid-cols-6 gap-0.5 sm:inline-flex sm:gap-1 max-sm:[&>button]:min-w-0"
-                : undefined
+                ? "grid grid-cols-6 gap-0.5 @[34rem]:grid-cols-11 @[34rem]:gap-1 [&>button]:min-w-0 [&>button]:px-1 [&>button:nth-child(12)]:col-span-4"
+                : "grid max-w-md grid-cols-5 gap-1 [&>button]:px-1"
             }
           />
         ) : (

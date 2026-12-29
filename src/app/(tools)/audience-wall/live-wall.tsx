@@ -19,8 +19,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Cloud, ListOrdered, Sparkles, Trophy } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { RaisedHand } from "@/components/collab/wall-room/wall-art";
 import { WallRoomHost } from "@/components/collab/wall-room/wall-room-host";
 import type { SaveRound } from "@/components/collab/vote-room/save-round";
+import { FistOfFive } from "@/components/ink/hand-sign";
+import { paintedIn } from "@/components/ink/heading-icon";
+import { Meter } from "@/components/ink/meter";
 import { Button } from "@/components/ui/button";
 import type { AiSource } from "@/lib/ai/task-types";
 import {
@@ -40,6 +44,7 @@ import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
 import { undoable } from "@/lib/utils/undoable";
 import { WALL_KIND_HOW, WALL_KIND_SETUP } from "./kinds";
+import { TopTen, meanScore } from "./top-ten";
 import { WordCloud } from "./word-cloud";
 
 export interface LiveWallProps {
@@ -305,46 +310,73 @@ function DuplicateQuestions({ room }: { room: WallRoom }) {
   );
 }
 
+/** Hands drawn behind the first one: the rest are a number, and names in the queue. */
+const BEHIND = 5;
+
+/** The queue as it stands: the first hand up, painted, and the others waiting behind it. */
+export function HandQueue({ hands }: { hands: number }) {
+  const behind = Math.max(0, hands - 1);
+  return (
+    <div className="flex items-end" aria-hidden="true" data-hands={hands}>
+      <RaisedHand up={hands > 0} place={hands > 0 ? 1 : undefined} />
+      <span className="ml-2.5 flex items-end pb-1" style={paintedIn("paper")}>
+        {Array.from({ length: Math.min(BEHIND, behind) }, (_, i) => (
+          <FistOfFive key={i} fingers={5} className="-ml-1.5 h-9 w-9" />
+        ))}
+        {behind > BEHIND && (
+          <span className="pb-1 pl-1 font-data text-sm text-sub">+{behind - BEHIND}</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 /** Raised hands: who's next, and done with them. */
 function NextSpeaker({ room }: { room: WallRoom }) {
   const announce = useAnnounce();
   const lineRef = useRef<HTMLParagraphElement>(null);
   const [first, second] = room.hands;
   return (
-    <section aria-label="Next speaker" className="space-y-2 rounded-lg border border-border p-3">
-      <p
-        ref={lineRef}
-        tabIndex={-1}
-        className={
-          first
-            ? "break-words text-base font-semibold text-text outline-none"
-            : "text-sm text-sub outline-none"
-        }
-      >
-        {first
-          ? `Next: ${first.name}`
-          : "No hands up. People raise theirs from their phone, and the queue shows here in order."}
-      </p>
-      {first && (
-        <>
-          {second && <p className="break-words text-sm text-sub">Then: {second.name}</p>}
-          <Button
-            type="button"
-            variant="toolkit"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => {
-              room.lowerHand(first.id);
-              announce(second ? `Next up: ${second.name}.` : "That was the last raised hand.");
-              // The button goes with the last hand: keep focus on the queue's line.
-              if (!second) lineRef.current?.focus();
-            }}
-          >
-            <ListOrdered className="h-4 w-4" aria-hidden="true" />
-            {second ? "Done, call the next" : "Done"}
-          </Button>
-        </>
-      )}
+    <section
+      aria-label="Next speaker"
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border p-3"
+    >
+      <HandQueue hands={room.hands.length} />
+      <div className="min-w-0 flex-1 basis-52 space-y-2">
+        <p
+          ref={lineRef}
+          tabIndex={-1}
+          className={
+            first
+              ? "break-words text-base font-semibold text-text outline-none"
+              : "text-sm text-sub outline-none"
+          }
+        >
+          {first
+            ? `Next: ${first.name}`
+            : "No hands up. People raise theirs from their phone, and the queue shows here in order."}
+        </p>
+        {first && (
+          <>
+            {second && <p className="break-words text-sm text-sub">Then: {second.name}</p>}
+            <Button
+              type="button"
+              variant="toolkit"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                room.lowerHand(first.id);
+                announce(second ? `Next up: ${second.name}.` : "That was the last raised hand.");
+                // The button goes with the last hand: keep focus on the queue's line.
+                if (!second) lineRef.current?.focus();
+              }}
+            >
+              <ListOrdered className="h-4 w-4" aria-hidden="true" />
+              {second ? "Done, call the next" : "Done"}
+            </Button>
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -416,6 +448,7 @@ function CrowdScoring({ room }: { room: WallRoom }) {
             : `${r.scored ?? 0} ${r.scored === 1 ? "score" : "scores"} in.`}{" "}
           The totals stay hidden until you show them.
         </p>
+        {most > 0 && <Meter value={r.scored ?? 0} max={most} className="max-w-md" />}
         <Button
           type="button"
           variant="toolkit"
@@ -451,18 +484,14 @@ function CrowdScoring({ room }: { room: WallRoom }) {
       {top.length === 0 ? (
         <p className="text-sm text-sub">Nobody scored a post.</p>
       ) : (
-        <ol className="space-y-1.5">
-          {top.map((p, i) => (
-            <li key={p.id} className="flex min-w-0 items-baseline gap-2 text-sm">
-              <span className="w-6 shrink-0 text-right font-data text-sub">{i + 1}.</span>
-              {/* On a phone the score goes under the idea, so the idea keeps the width. */}
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-                <span className="min-w-0 break-words text-text sm:flex-1">{p.text}</span>
-                <span className="text-xs text-sub sm:shrink-0">{scoreText(p)}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+        <TopTen
+          ideas={top.map((p) => ({
+            id: p.id,
+            text: p.text,
+            mean: meanScore(p),
+            words: scoreText(p),
+          }))}
+        />
       )}
     </section>
   );

@@ -16,6 +16,7 @@ import Link from "@/components/motion/transition-link";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { CheckCircle2, FlaskConical, Gauge, PackageCheck, Pencil, Trash2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";
+import { InkArt } from "@/components/ink/ink-art";
 import { BlurTextarea } from "@/components/shared/blur-fields";
 import { DayInput } from "@/components/shared/day-input";
 import { Button } from "@/components/ui/button";
@@ -56,18 +57,40 @@ import {
   type HypothesisDraft,
   type HypothesisValues,
 } from "@/lib/hypotheses/model";
+import { draftArrow, nib } from "@/lib/ink/draft";
+import {
+  DRAFTED,
+  FELL,
+  FINISH,
+  HELD_UP,
+  IN_THE_FLASK,
+  LEVER,
+  MAGNIFIER,
+  UNSURE,
+} from "@/lib/ink/drawings/options/hypothesis-tracker";
+import type { InkDrawing } from "@/lib/ink/types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
 import { HypothesisEditor } from "./hypothesis-form";
 import { SELECT_CLASS } from "./hypothesis-fields";
+import { TargetRuler } from "./target-ruler";
 import { STATUS_LABEL, missingText, statusLabel, targetText } from "./view";
 
 const STATUS_TONE: Record<HypothesisStatus, string> = {
   drafted: "border-border text-sub",
   running: "border-info/40 bg-info/10 text-info",
-  validated: "border-success/40 bg-success/10 text-success",
-  invalidated: "border-danger/40 bg-danger/10 text-danger",
-  inconclusive: "border-warning/40 bg-warning/10 text-warning",
+  // The state a test ends in is stamped on its card.
+  validated: "text-success",
+  invalidated: "text-danger",
+  inconclusive: "text-warning",
+};
+
+const STATUS_ART: Record<HypothesisStatus, InkDrawing> = {
+  drafted: DRAFTED,
+  running: IN_THE_FLASK,
+  validated: HELD_UP,
+  invalidated: FELL,
+  inconclusive: UNSURE,
 };
 
 /** What a value check and the A/B line read (P2.5): the product metrics, OKRs and A/B tests. */
@@ -295,13 +318,22 @@ export function HypothesisCard({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "space-y-3 rounded-lg border p-3 sm:p-4",
+        "space-y-3 rounded-lg border p-3 @container sm:p-4",
         resolved ? "border-border bg-surface" : "border-border bg-card",
         missing.length > 0 && "border-warning/40"
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+      {/* The state's picture stands by the word that names it, and on a wider card by the title too. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 print:block print:space-y-2">
+        {STATUS_ART[h.status] && (
+          <InkArt
+            drawing={STATUS_ART[h.status]}
+            still
+            rich
+            className="col-start-1 row-start-2 h-11 w-11 sm:row-span-2 sm:row-start-1 sm:h-14 sm:w-14"
+          />
+        )}
+        <div className="col-span-2 col-start-1 row-start-1 min-w-0 sm:col-span-1 sm:col-start-2">
           <p className="text-xs text-sub">We believe</p>
           <h3 id={titleId} className="break-words text-sm font-medium text-text">
             {title}
@@ -315,7 +347,7 @@ export function HypothesisCard({
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center">
+        <div className="col-start-3 row-start-1 flex shrink-0 items-start">
           <IconButton
             ref={editRef}
             label={`Edit ${title}`}
@@ -332,38 +364,41 @@ export function HypothesisCard({
             onClick={() => onRemove(h)}
           />
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span
-          className={cn(
-            "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
-            STATUS_TONE[h.status] ?? "border-border text-sub"
+        <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-1.5">
+          <span
+            className={cn(
+              resolved
+                ? "ink-stamp"
+                : "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
+              STATUS_TONE[h.status] ?? "border-border text-sub"
+            )}
+          >
+            {statusLabel(h.status)}
+          </span>
+          {missing.length > 0 && (
+            <span className="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
+              Needs detail: {missingText(missing)}
+            </span>
           )}
-        >
-          {statusLabel(h.status)}
-        </span>
-        {missing.length > 0 && (
-          <span className="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
-            Needs detail: {missingText(missing)}
-          </span>
-        )}
-        {due && (
-          <span className="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
-            Due
-          </span>
-        )}
-        {isExampleId(h.id) && (
-          <span className="inline-flex items-center rounded-full border border-info/30 px-2 py-0.5 text-xs text-info">
-            Example
-          </span>
-        )}
+          {due && (
+            <span className="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
+              Due
+            </span>
+          )}
+          {isExampleId(h.id) && (
+            <span className="inline-flex items-center rounded-full border border-info/30 px-2 py-0.5 text-xs text-info">
+              Example
+            </span>
+          )}
+        </div>
       </div>
 
-      <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
-        <Line term="We will" value={h.willDo} missing={missing.includes("willDo")} />
-        <Line term="To learn" value={h.toLearn} />
+      <dl className="grid grid-cols-1 gap-x-9 gap-y-5 text-sm @lg:grid-cols-3">
+        <Line art={LEVER} term="We will" value={h.willDo} missing={missing.includes("willDo")} />
+        <Line art={MAGNIFIER} follows term="To learn" value={h.toLearn} />
         <Line
+          art={FINISH}
+          follows
           term="Success looks like"
           value={h.successMetric}
           missing={missing.includes("successMetric")}
@@ -379,11 +414,16 @@ export function HypothesisCard({
 
       {h.target && (
         <div className="space-y-2 rounded-md border border-border bg-surface-deep p-2.5">
-          <p className="text-sm text-text">
-            <span className="text-sub">Target: </span>
-            {targetText(h.target)}
-          </p>
-          <ResultInput hypothesis={h} check={check} onSave={(v) => onSave(h, v, "result")} />
+          <div className="grid grid-cols-1 gap-x-6 gap-y-3 @lg:grid-cols-2 @2xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-2">
+              <p className="text-sm text-text">
+                <span className="text-sub">Target: </span>
+                {targetText(h.target)}
+              </p>
+              <ResultInput hypothesis={h} check={check} onSave={(v) => onSave(h, v, "result")} />
+            </div>
+            <TargetRuler target={h.target} actual={h.actual} met={shown?.met} />
+          </div>
           {shown && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <p className={cn("min-w-0", shown.met ? "text-success" : "text-danger")}>
@@ -524,7 +564,8 @@ export function HypothesisCard({
       )}
 
       <div className="flex flex-wrap items-start gap-3 border-t border-border pt-2">
-        <Field label={`Status of ${title}`} hideLabel className="w-full sm:w-40">
+        {/* Level with the date boxes, which have a word over them. */}
+        <Field label={`Status of ${title}`} hideLabel className="w-full sm:w-40 sm:pt-5">
           {(props) => (
             <select
               {...props}
@@ -616,12 +657,22 @@ export function HypothesisCard({
   );
 }
 
+/** The way from one step of the test to the next. */
+const { shaft, head } = draftArrow(2, 8, 26, 8, { seed: 5, head: 7 });
+const NEXT = [nib(shaft, 2.2, 5), nib(head, 2.2, 5)];
+
 function Line({
+  art,
+  follows = false,
   term,
   value,
   missing = false,
   small = false,
 }: {
+  /** A step of the test has a picture. */
+  art?: InkDrawing;
+  /** An arrow leads to it from the step before: beside it, or above it on a phone. */
+  follows?: boolean;
   term: string;
   value: string | undefined;
   missing?: boolean;
@@ -629,7 +680,20 @@ function Line({
 }) {
   const text = (value ?? "").trim();
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", art && "relative min-h-9 pl-12 print:pl-0")}>
+      {follows && (
+        <svg
+          viewBox="0 0 28 16"
+          className="absolute -top-4 left-2.5 h-3 w-5 rotate-90 @lg:-left-8 @lg:top-3 @lg:h-4 @lg:w-7 @lg:rotate-0"
+          aria-hidden="true"
+          focusable="false"
+        >
+          {NEXT.map((d) => (
+            <path key={d} className="ink-fill-ink" d={d} />
+          ))}
+        </svg>
+      )}
+      {art && <InkArt drawing={art} still className="absolute left-0 top-0.5 h-9 w-9" />}
       <dt className="text-xs text-sub">{term}</dt>
       <dd
         className={cn(

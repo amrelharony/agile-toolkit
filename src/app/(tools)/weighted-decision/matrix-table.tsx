@@ -6,6 +6,8 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
+import { Meter } from "@/components/ink/meter";
+import { PlaceMark } from "@/components/ink/place-mark";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { useStableOrder } from "@/hooks/use-stable-order";
@@ -25,6 +27,7 @@ import {
   type OptionResult,
 } from "@/lib/weighted/model";
 import { FieldInPlace } from "./field-in-place";
+import { ScoreBar, WeightMark } from "./weigh-art";
 
 export interface OptionDraft {
   name: string;
@@ -65,6 +68,7 @@ export function validateOption(
 function ScoreCell({
   option,
   criterion,
+  heaviest,
   errorId,
   rejected,
   onCommit,
@@ -72,6 +76,8 @@ function ScoreCell({
 }: {
   option: WeightedOption;
   criterion: WeightedCriterion;
+  /** The matrix's largest weight, which the bars' thickness is measured by. */
+  heaviest: number;
   errorId: string;
   rejected: boolean;
   onCommit: (score: number | null) => void;
@@ -96,10 +102,13 @@ function ScoreCell({
   };
 
   return (
-    <div className="flex flex-col items-center gap-0.5">
+    <div className="flex flex-col items-center gap-1">
       <Input
         inputMode="decimal"
-        className={cn("h-8 w-16 text-center text-xs", cell.kind === "off" && "border-warning")}
+        className={cn(
+          "h-8 w-14 px-2 text-center text-xs @[40rem]:w-16",
+          cell.kind === "off" && "border-warning"
+        )}
         value={draft}
         placeholder="—"
         aria-label={`${criterion.name} score for ${option.name}`}
@@ -118,24 +127,40 @@ function ScoreCell({
           }
         }}
       />
+      <ScoreBar cell={cell} weight={criterion.weight} maxWeight={heaviest} />
       {cell.kind === "off" && <span className="text-xs text-warning">off scale</span>}
     </div>
   );
 }
 
-/** "★" on the leader (every tied option in a tie), for sighted and screen-reader users alike. */
+/** The first medal for the leader (for every tied option in a tie), with its words for readers. */
 function Star({ tied }: { tied: boolean }) {
   return (
-    <span className="ml-1 text-xs text-success">
-      <span aria-hidden="true">★</span>
+    <span className="col-start-2 row-start-2 ml-0.5 mt-1 inline-flex shrink-0">
+      <PlaceMark place={1} className="h-7 w-6" />
       <span className="sr-only">{tied ? " (tied for the top)" : " (top option)"}</span>
     </span>
   );
 }
 
-/** An option's Total, or its partial sum and what is still missing. */
-function TotalCell({ o }: { o: OptionResult }) {
-  if (o.total !== null) return <span className="font-mono">{formatTotal(o.total)}</span>;
+/**
+ * An option's Total in a tube of all it could have scored, or its partial sum
+ * and what is still missing.
+ */
+function TotalCell({ o, most, leads }: { o: OptionResult; most: number; leads: boolean }) {
+  if (o.total !== null)
+    return (
+      <>
+        <span className="font-mono">{formatTotal(o.total)}</span>
+        <Meter
+          small
+          value={o.total}
+          max={most}
+          fill={leads ? "bg-success" : "bg-sub"}
+          className="ml-auto mt-1 w-20"
+        />
+      </>
+    );
   // Every cell is scored and still no Total: no criterion has a weight.
   if (o.unscored.length === 0) return <span className="text-xs text-sub">No weights yet</span>;
   return (
@@ -144,6 +169,7 @@ function TotalCell({ o }: { o: OptionResult }) {
       <span className="block">
         {o.unscored.length === 1 ? "1 not scored" : `${o.unscored.length} not scored`}
       </span>
+      <Meter small value={o.partialTotal} max={most} fill="bg-sub" className="ml-auto mt-1 w-20" />
     </span>
   );
 }
@@ -200,6 +226,10 @@ export function MatrixTable({
   );
   const rows = new Map(options.map((o) => [o.id, o]));
   const starred = new Set(result.tie ? result.tie.ids : result.leaderId ? [result.leaderId] : []);
+  const heaviest = Math.max(0, ...criteria.map((c) => c.weight));
+  // The first column holds the longest name (16 px letters on a phone), within reason.
+  const longest = Math.max(0, ...options.map((o) => o.name.length));
+  const optionWidth = `${Math.min(14, Math.max(9.5, longest * 0.56 + 2.6))}rem`;
   const boxRef = useRef<HTMLDivElement>(null);
   const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -249,22 +279,27 @@ export function MatrixTable({
             scored.
           </p>
           <ResortChip isStale={isStale} onResort={resort} />
-          <div className="table-wrap-responsive rounded-md border border-border">
+          <div className="table-wrap-responsive rounded-md border border-border @container">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-sub">
-                  <th scope="col" className="sticky left-0 z-10 bg-card p-2">
+                  <th scope="col" className="sticky left-0 z-10 bg-card p-2 align-bottom">
                     Option
                   </th>
-                  {criteria.map((c) => (
-                    <th key={c.id} scope="col" className="p-2 text-center font-medium">
+                  {criteria.map((c, i) => (
+                    <th
+                      key={c.id}
+                      scope="col"
+                      className="p-2 pt-1 text-center align-bottom font-medium"
+                    >
+                      <WeightMark weight={c.weight} max={heaviest} index={i} className="mx-auto" />
                       {/* At most this wide: one long word made the table several screens wide. */}
                       <span className="mx-auto block max-w-40 break-words">
                         <bdi>{c.name}</bdi> <span className="font-mono">×{c.weight}</span>
                       </span>
                     </th>
                   ))}
-                  <th scope="col" className="p-2 text-right">
+                  <th scope="col" className="p-2 text-right align-bottom">
                     Total
                   </th>
                   <th scope="col" className="w-10 p-2">
@@ -281,16 +316,18 @@ export function MatrixTable({
                     <tr key={r.id} className={cn("border-t border-border", star && "bg-success/5")}>
                       <th
                         scope="row"
-                        className="sticky left-0 z-10 min-w-36 bg-card p-2 text-left font-normal"
+                        className="sticky left-0 z-10 bg-card p-2 text-left font-normal"
+                        style={{ minWidth: optionWidth }}
                       >
-                        <div className="flex items-center">
+                        {/* The medal stands beside the note: the name has the width. */}
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center">
                           <FieldInPlace
                             label={`Name of the option ${o.name}`}
                             hideLabel
                             value={o.name}
                             maxLength={OPTION_NAME_MAX}
-                            className="min-w-0 flex-1 gap-1"
-                            inputClassName="h-8 min-w-0 text-sm"
+                            className="col-span-2 min-w-0 gap-1"
+                            inputClassName="h-8 min-w-0 text-ellipsis px-2.5 text-sm"
                             // The add form's rules: not blank, not a name the matrix has.
                             check={(name) => {
                               const why = optionNameError(
@@ -302,21 +339,25 @@ export function MatrixTable({
                             onSave={(name) => onRename(o, name)}
                           />
                           {star && <Star tied={Boolean(result.tie)} />}
+                          <BlurInput
+                            aria-label={`Note on ${o.name}`}
+                            value={o.note ?? ""}
+                            maxLength={NOTE_MAX}
+                            placeholder="Note"
+                            className={cn(
+                              "row-start-2 mt-1 h-7 min-w-0 text-ellipsis px-2.5 text-xs",
+                              !star && "col-span-2"
+                            )}
+                            onCommit={(next) => onNote(o, next.trim())}
+                          />
                         </div>
-                        <BlurInput
-                          aria-label={`Note on ${o.name}`}
-                          value={o.note ?? ""}
-                          maxLength={NOTE_MAX}
-                          placeholder="Note"
-                          className="mt-1 h-7 text-xs"
-                          onCommit={(next) => onNote(o, next.trim())}
-                        />
                       </th>
                       {criteria.map((c) => (
                         <td key={c.id} className="p-1 text-center">
                           <ScoreCell
                             option={o}
                             criterion={c}
+                            heaviest={heaviest}
                             errorId={errorId}
                             rejected={rejected?.optionId === o.id && rejected.criterionId === c.id}
                             onCommit={(score) => onScore(o, c, score)}
@@ -334,7 +375,7 @@ export function MatrixTable({
                         </td>
                       ))}
                       <td className="p-2 text-right">
-                        <TotalCell o={r} />
+                        <TotalCell o={r} most={result.weightSum * SCORE_MAX} leads={star} />
                       </td>
                       <td className="p-2">
                         <IconButton

@@ -11,12 +11,14 @@ import { useEffect } from "react";
 import { Plus, ShieldAlert } from "lucide-react";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
-import { ScalePicker } from "@/components/shared/scale-picker";
+import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { SectionCard } from "@/components/shared/section-card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ASSUMPTION_STATEMENT_MAX, ASSUMPTION_TEXT_MAX } from "@/lib/assumptions/model";
+import { EVIDENCE_ART, RISK_ART } from "@/lib/ink/drawings/options/riskiest-assumption";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { Assumption } from "@/lib/stores/workspace-types";
 import {
   EVIDENCE_STEPS,
@@ -30,6 +32,15 @@ import {
 } from "./form";
 
 type FormState = ItemFormState<AssumptionDraft, AssumptionField>;
+
+/** The scales with a picture of each step: once, where they are first met. */
+const pictured = (steps: readonly ScaleStep[], art: Record<number, InkDrawing>): ScaleStep[] =>
+  steps.map((s) => ({ ...s, art: art[s.value] }));
+const RISK_PICTURED = pictured(RISK_STEPS, RISK_ART);
+const EVIDENCE_PICTURED = pictured(EVIDENCE_STEPS, EVIDENCE_ART);
+/** Five across, also on a phone, where the pictures are 36 px. */
+const PICTURED =
+  "grid grid-cols-5 [&>button]:min-w-0 [&>button]:px-0 [&>button>span:first-child]:h-9 [&>button>span:first-child]:w-9 sm:[&>button>span:first-child]:h-12 sm:[&>button>span:first-child]:w-12";
 
 const capFor = (max: number, stored: string | undefined) => Math.max(max, (stored ?? "").length);
 
@@ -103,33 +114,37 @@ export function AddAssumptionForm({ onAdd }: { onAdd: (values: AssumptionValues)
           submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
         >
           <WordFields form={form} />
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <ScalePicker
-              label="Risk"
-              size="sm"
-              steps={RISK_STEPS}
-              value={draft.riskLevel}
-              onValueChange={(v) => update({ riskLevel: v })}
-              onClear={() => update({ riskLevel: null })}
-              hint={
-                draft.riskLevel === null
-                  ? "Optional. How badly the plan suffers if it's wrong: 1 little harm, 5 the plan fails."
-                  : RISK_STEPS.find((s) => s.value === draft.riskLevel)?.meaning
-              }
-            />
-            <ScalePicker
-              label="Evidence"
-              size="sm"
-              steps={EVIDENCE_STEPS}
-              value={draft.evidenceLevel}
-              onValueChange={(v) => update({ evidenceLevel: v })}
-              onClear={() => update({ evidenceLevel: null })}
-              hint={
-                draft.evidenceLevel === null
-                  ? "Optional. How much backs it today: 1 a guess, 5 strong data."
-                  : EVIDENCE_STEPS.find((s) => s.value === draft.evidenceLevel)?.meaning
-              }
-            />
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
+              <ScalePicker
+                label="Risk"
+                size="sm"
+                steps={RISK_PICTURED}
+                optionsClassName={PICTURED}
+                value={draft.riskLevel}
+                onValueChange={(v) => update({ riskLevel: v })}
+                onClear={() => update({ riskLevel: null })}
+                hint={
+                  draft.riskLevel === null
+                    ? "Optional. How badly the plan suffers if it's wrong: 1 little harm, 5 the plan fails."
+                    : RISK_STEPS.find((s) => s.value === draft.riskLevel)?.meaning
+                }
+              />
+              <ScalePicker
+                label="Evidence"
+                size="sm"
+                steps={EVIDENCE_PICTURED}
+                optionsClassName={PICTURED}
+                value={draft.evidenceLevel}
+                onValueChange={(v) => update({ evidenceLevel: v })}
+                onClear={() => update({ evidenceLevel: null })}
+                hint={
+                  draft.evidenceLevel === null
+                    ? "Optional. How much backs it today: 1 a guess, 5 strong data."
+                    : EVIDENCE_STEPS.find((s) => s.value === draft.evidenceLevel)?.meaning
+                }
+              />
+            </div>
           </div>
           <p className="text-xs text-sub">
             Leave the ratings blank if you haven&rsquo;t agreed them yet: it waits under &ldquo;Not

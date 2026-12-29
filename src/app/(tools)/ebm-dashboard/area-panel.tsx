@@ -11,6 +11,8 @@ import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -48,9 +50,10 @@ import {
 } from "@/lib/ai/tasks/ebm-dashboard.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import { MetricForm, SELECT_CLASS } from "@/app/(tools)/product-metrics/metric-form";
-import { MetricNumbers } from "@/app/(tools)/product-metrics/views";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { AREA_ART } from "./area-art";
+import { MeasureNumbers } from "./measure-numbers";
 
 type Suggested = EbmMeasuresOutput["measures"][number];
 
@@ -133,7 +136,8 @@ export function AreaPanel({
       aria-labelledby={headingId}
       className="min-w-0 space-y-3 rounded-lg border border-border p-3"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex items-center gap-3">
+        <InkArt drawing={AREA_ART[area]} still rich className="h-14 w-14 shrink-0" />
         <div className="min-w-0">
           <h3
             id={headingId}
@@ -145,12 +149,17 @@ export function AreaPanel({
           </h3>
           <p className="text-xs text-sub">{AREA_MEANING[area]}</p>
         </div>
-        <p className="text-sm text-text">
+      </div>
+      <div className="flex items-start gap-3">
+        <p className="shrink-0 text-sm text-text">
           Area progress: <span className="font-data font-semibold">{scoreText(progress)}</span>
           {progress !== null && (
             <span className="block text-xs text-sub">{AREA_PROGRESS_BASIS}</span>
           )}
         </p>
+        {progress !== null && (
+          <Meter value={progress} max={1} places={4} className="mt-1 min-w-0 flex-1" />
+        )}
       </div>
 
       {measures.length === 0 ? (
@@ -165,8 +174,8 @@ export function AreaPanel({
               !(latest && latest.date === reading.date && latest.value === reading.value);
             return (
               <li key={m.id} className="min-w-0 rounded-md bg-surface-deep p-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="min-w-0 break-words text-sm font-medium text-text">
+                <div className="flex flex-wrap items-start gap-2">
+                  <p className="min-w-0 flex-1 basis-40 break-words text-sm font-medium text-text">
                     {m.name}
                     {isMetricsExample(m.id) && (
                       <span className="ml-1 text-xs font-normal text-sub">
@@ -174,7 +183,7 @@ export function AreaPanel({
                       </span>
                     )}
                   </p>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="ml-auto flex shrink-0 gap-1">
                     <Button
                       id={readingButtonId(m.id)}
                       type="button"
@@ -200,7 +209,7 @@ export function AreaPanel({
                   </div>
                 </div>
                 <div className="mt-1">
-                  <MetricNumbers metric={m} />
+                  <MeasureNumbers metric={m} />
                 </div>
                 {m.source && (
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sub">
@@ -349,7 +358,7 @@ export function AreaPanel({
       )}
 
       {!adding && ideas.length > 0 && (
-        <div className="text-xs text-sub">
+        <div className="text-xs text-sub print:hidden">
           <p>Ideas:</p>
           <ul className="mt-1 flex flex-wrap gap-1">
             {ideas.map((i) => (

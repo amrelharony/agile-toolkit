@@ -29,6 +29,7 @@ import {
   type SkillTargetLevel,
   type TrainingSuggestion,
 } from "@/lib/skills/coverage";
+import { PairPicture } from "./marks";
 
 export interface PairDraft {
   skillId: string;
@@ -178,7 +179,8 @@ export function TrainingPlan({
   preview: boolean;
   handlers: TrainingHandlers;
 }) {
-  const nameOf = (id: string | undefined) => columns.find((c) => c.id === id)?.name ?? "Someone";
+  const columnOf = (id: string | undefined) => columns.find((c) => c.id === id);
+  const nameOf = (id: string | undefined) => columnOf(id)?.name ?? "Someone";
   const skillOf = (id: string) => doc.skills.find((s) => s.id === id)?.name ?? "a skill";
   const pairs = doc.training ?? [];
   const open = pairs.filter((p) => !p.doneAt);
@@ -199,8 +201,15 @@ export function TrainingPlan({
     const reached = !p.doneAt && trainingReached(doc, p, columns);
     const overdue = !p.doneAt && !!p.due && p.due < today;
     return (
-      <li key={p.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1 text-sm">
+      <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+        <PairPicture
+          mentor={columnOf(p.mentorId)}
+          learner={columnOf(p.learnerId)}
+          outside={!p.mentorId}
+          level={p.toLevel}
+          done={!!p.doneAt}
+        />
+        <div className="min-w-0 flex-1 basis-56 text-sm">
           <p className={p.doneAt ? "text-sub line-through" : "text-text"}>
             <span className="font-medium">{learner}</span> learns {skill} to{" "}
             {proficiencyName(p.toLevel)}
@@ -285,9 +294,15 @@ export function TrainingPlan({
             {suggestions.map((s) => (
               <li
                 key={`${s.skillId}:${s.learnerId}`}
-                className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5"
               >
-                <p className="min-w-0 flex-1 text-sm text-text">
+                <PairPicture
+                  mentor={columnOf(s.mentorId)}
+                  learner={columnOf(s.learnerId)}
+                  outside={!s.mentorId}
+                  level={s.toLevel}
+                />
+                <p className="min-w-0 flex-1 basis-56 text-sm text-text">
                   <span className="font-medium">{nameOf(s.learnerId)}</span> could learn{" "}
                   {skillOf(s.skillId)} to {proficiencyName(s.toLevel)}{" "}
                   {s.mentorId ? `with ${nameOf(s.mentorId)}` : "with outside help"}

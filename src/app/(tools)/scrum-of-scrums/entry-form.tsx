@@ -20,6 +20,7 @@ import {
   meetingDay,
   type EntryKind,
 } from "./agenda";
+import { KIND_ART } from "./kind-art";
 
 const TEAM_MAX = 120;
 const TEXT_MAX = 2000;
@@ -69,6 +70,7 @@ const KIND_OPTIONS = KIND_ORDER.map((k) => ({
   value: k,
   label: KIND_LABEL[k].one,
   description: KIND_MEANING[k],
+  art: KIND_ART[k],
 }));
 
 /**
@@ -151,6 +153,10 @@ function EntryFields({
         value={draft.kind}
         onChange={(kind) => update({ kind })}
         error={errors.kind}
+        showDescriptions
+        // Two and two where it is narrow, never three and one.
+        className="@container"
+        groupClassName="grid grid-cols-2 @2xl:grid-cols-4"
       />
       <Field label="Details" error={errors.text} required>
         {(props) => (

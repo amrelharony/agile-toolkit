@@ -19,17 +19,3 @@ export const STATUS_TEXT: Record<TrafficStatus, string> = {
   amber: "text-warning",
   red: "text-danger",
 };
-
-/** A card or badge tinted by its light. */
-export const STATUS_SURFACE: Record<TrafficStatus, string> = {
-  green: "border-success/25 bg-success/10",
-  amber: "border-warning/25 bg-warning/10",
-  red: "border-danger/25 bg-danger/10",
-};
-
-/** A solid dot or circle. */
-export const STATUS_FILL: Record<TrafficStatus, string> = {
-  green: "bg-success",
-  amber: "bg-warning",
-  red: "bg-danger",
-};

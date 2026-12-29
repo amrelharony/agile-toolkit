@@ -1,5 +1,7 @@
 // Agile at Work, Vol. 1. The cover trim is 612 pt square, with a 27 pt spine.
 // Only the poster on the page loads before the reader requests this view.
+// Its colours and type are the site's own (globals.css): custom properties reach
+// into the shadow root, so it follows the light, dark and high contrast themes.
 (() => {
   const front = "/media/agile-v1-front.548b9854.webp";
   const spine = "/media/agile-v1-spine.f604f881.webp";
@@ -10,46 +12,40 @@
     const root = shell.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
-        :host { all: initial; }
+        :host { all: initial; color-scheme: inherit; }
         * { box-sizing: border-box }
         dialog {
-          --ink:#102f35; --muted:#4c6566; --paper:#faf9f5; --line:#cfdbd7;
-          --wash:#e6eeea; --light:#fffdf6; --deep:#dce8e5; --accent:#006b61;
-          color-scheme: light; color:var(--ink); background:var(--paper);
-          padding:0; border:0; border-radius:24px; overflow:hidden; margin:auto;
-          font: 500 15px/1.4 Inter, system-ui, sans-serif; text-align:start;
+          color:var(--text); background:var(--card);
+          padding:0; border:1.5px solid var(--border); border-radius:12px; overflow:hidden; margin:auto;
+          font: 500 15px/1.4 var(--font-inter), Inter, system-ui, sans-serif; text-align:start;
           width:min(90vw,860px); height:min(92vh,900px); height:min(92dvh,900px);
-          max-width:100vw; max-height:100dvh; box-shadow:0 24px 90px #081a2490;
+          max-width:100vw; max-height:100dvh;
         }
-        dialog.dark {
-          color-scheme: dark; --ink:#f7f4eb; --paper:#102329; --muted:#bed1ce;
-          --line:#385258; --wash:#19353a; --light:#36585b; --deep:#183036; --accent:#80d7c6;
-        }
-        dialog::backdrop { background:#04171bd6 }
+        dialog::backdrop { background:rgb(0 0 0 / .8) }
         dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
         header, footer, .group, .zoom { display:flex; align-items:center }
         header, footer { justify-content:space-between; gap:10px; padding:15px 22px }
-        header { border-bottom:1px solid var(--line) }
-        header span { color:var(--accent); font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase }
-        h2 { margin:2px 0 0; font:normal 29px/1.1 Georgia,serif; letter-spacing:-.03em }
+        header { border-bottom:1px solid var(--border) }
+        header span { color:var(--sub); font-size:12px }
+        h2 { margin:2px 0 0; font:700 24px/1.15 var(--font-display-face), var(--font-inter), Inter, system-ui, sans-serif }
         button {
           font:inherit; font-weight:600; background:none; color:inherit; border:none;
           display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
-          height:44px; min-width:44px; border-radius:10px; cursor:pointer; touch-action:manipulation;
+          height:44px; min-width:44px; border-radius:6px; cursor:pointer; touch-action:manipulation;
         }
         svg { width:21px; height:21px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
-        .group { gap:2px; border-radius:14px; background:var(--wash); padding:4px }
-        .group button { padding-inline:16px }
-        #close,.zoom button { border:1px solid var(--line) }
+        .group { gap:2px; border:1px solid var(--border); border-radius:9px; background:var(--surface-deep); padding:3px }
+        .group button { padding-inline:16px; border:1px solid transparent }
+        #close,.zoom button { border:1px solid var(--border) }
         button:disabled { opacity:.42; cursor:default }
-        @media (hover:hover) { button:not(:disabled):hover { background:var(--line) } }
-        .group button[aria-pressed=true] { background:var(--accent); color:var(--paper) }
+        @media (hover:hover) { button:not(:disabled):hover { background:color-mix(in srgb, var(--accent) 14%, transparent) } }
+        .group button[aria-pressed=true] { background:var(--card); border-color:var(--accent) }
         :focus-visible { outline:3px solid var(--accent); outline-offset:1px }
         .zoom { gap:6px }
         #reset { font-size:14px; font-variant-numeric:tabular-nums; min-width:64px }
         .stage {
           container-type:size; display:grid; place-items:center; position:relative; overflow:hidden;
-          background:radial-gradient(ellipse at 54% 42%,var(--light),var(--deep) 85%);
+          background:var(--surface-deep);
           touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab;
         }
         .stage:focus-visible { outline-offset:-4px }
@@ -59,61 +55,67 @@
           position:relative; font-size:min(78cqw,73cqh); width:1em; height:1em;
           perspective:3.6em; pointer-events:none; margin-bottom: .06em;
         }
+        /* The book's shadow on the table, hatched with the pen. */
         .shadow {
-          position:absolute; inset:100% 1% -5%; background:#02171970; border-radius:50%;
-          filter:blur(.023em); transform-origin:center;
+          position:absolute; inset:99.5% 0 -6%; transform-origin:center; color:var(--text);
         }
+        .shadow svg { display:block; width:100%; height:100%; overflow:visible; stroke-width:1.5 }
+        .shadow ellipse { fill:currentColor; stroke:none; opacity:.14 }
+        .shadow path { opacity:.6; vector-effect:non-scaling-stroke }
         .model { position:absolute; inset:0; transform-style:preserve-3d }
         .model > * { position:absolute; display:block; backface-visibility:hidden }
         .cover {
-          inset:0; width:100%; height:100%; background:#fff9ed;
+          inset:0; width:100%; height:100%; background:var(--card);
           transform:translateZ(.02206em); border-radius:0 .004em .004em 0;
         }
         .back { transform:rotateY(180deg) translateZ(.02206em); border-radius:.004em 0 0 .004em }
         .spine,.pages { height:100%; width:.04412em; left:calc(50% - .02206em) }
-        .spine { transform:rotateY(-90deg) translateZ(.5em); background:#12171e }
+        .spine { transform:rotateY(-90deg) translateZ(.5em); background:var(--text) }
         .pages { transform:rotateY(90deg) translateZ(.5em) }
         .top,.bottom { width:100%; height:.04412em; top:calc(50% - .02206em) }
         .top { transform:rotateX(90deg) translateZ(.5em) }
-        .bottom { transform:rotateX(-90deg) translateZ(.5em); filter:brightness(.8) }
+        .bottom { transform:rotateX(-90deg) translateZ(.5em) }
+        /* The edges of the leaves, ruled with the pen inside their outline. */
         .pages,.top,.bottom {
-          background:repeating-linear-gradient(var(--dir,0deg), #fffdf6 0px, #e7dfcb .8px,#fffbef 1.4px,#d4cbb5 2.4px);
-          box-shadow:inset 0 0 .006em #28170866;
+          background:repeating-linear-gradient(var(--dir,0deg), var(--card) 0 .0095em, var(--sub) .0095em .011em);
+          box-shadow:inset 0 0 0 .004em var(--text);
         }
         .pages { --dir:90deg }
+        /* The cover's outline, and the crease beside its spine. */
         .finish {
-          inset:0; transform:translateZ(.0224em); box-shadow:inset 0 0 0 .001em #60452425;
-          background:linear-gradient(90deg,#090e1533, #fff9 .006em, #15191420 .019em,transparent .026em),
-            linear-gradient(118deg,transparent 11%,#fff2 34%,transparent 46%);
+          inset:0; transform:translateZ(.0224em); box-shadow:inset 0 0 0 .005em var(--text);
+        }
+        .finish::before {
+          content:""; position:absolute; inset-block:0; left:.024em; width:.002em; background:rgb(0 0 0 / .3);
         }
         .finish.reverse { transform:rotateY(180deg) translateZ(.0224em) scaleX(-1) }
         /* Show each sheet only after its entire image is ready. The two
            temporary panels rotate with the book on a slow connection. */
         .model img:not(.ready) { opacity:0 }
-        .stub { background:linear-gradient(140deg,#fffaf0,#f2e6c9); color:#102f35 }
+        .stub { background:var(--card); color:var(--text) }
         .stub::before {
           content:"Agile at Work"; position:absolute; inset:0; display:grid; place-items:center;
-          font:italic bold .095em Georgia,serif; letter-spacing:-.04em;
+          font:700 .11em var(--font-hand), var(--font-inter), Inter, sans-serif;
         }
-        .stub.back::before { content:"Amr Elharony"; font-size:.074em }
-        .stub::after { content:""; position:absolute; inset:58% 38% 40%; background:#eab334 }
-        .spine.stub { background:#13181f }
+        .stub.back::before { content:"Amr Elharony"; font-size:.085em }
+        .stub::after { content:""; position:absolute; inset:58% 38% 41%; border-radius:1em; background:var(--accent) }
+        .spine.stub { background:var(--text) }
         .spine.stub::before, .spine.stub::after { display:none }
         .model .stub[hidden] { display:none }
-        .hint { position:absolute; bottom:10px; inset-inline:6px; font-size:13px; color:var(--muted); text-align:center; pointer-events:none }
+        .hint { position:absolute; bottom:10px; inset-inline:6px; font-size:13px; color:var(--sub); text-align:center; pointer-events:none }
         .zoomed .hint { display:none }
-        footer { border-top:1px solid var(--line) }
+        footer { border-top:1px solid var(--border) }
         .notice {
           position:absolute; inset-inline:0; bottom:8%; margin:auto; width:fit-content;
-          background:var(--paper); padding:7px 14px; border:1px solid var(--line);
-          font-size:14px; border-radius:12px; text-align:center; box-shadow:0 2px 12px #07171b22;
+          background:var(--card); padding:7px 14px; border:1px solid var(--border);
+          font-size:14px; border-radius:9px; text-align:center;
         }
         #retry { color:var(--accent); text-decoration:underline }
         #retry[hidden] { display:none }
         @media (max-width:620px), (max-height:520px) {
-          dialog { width:100vw; height:100vh; height:100dvh; border-radius:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+          dialog { width:100vw; height:100vh; height:100dvh; border:0; border-radius:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
           header,footer { padding:12px 16px }
-          h2 { font-size:25px }
+          h2 { font-size:22px }
           .scene { font-size:min(81cqw,71cqh) }
         }
         @media (max-width:560px) {
@@ -127,8 +129,7 @@
           .scene { font-size:min(78cqw,72cqh) }
           header,footer { padding:9px; border:0 }
           header { grid-column:2 }
-          header span { font-size:10px }
-          h2 { font-size:21px }
+          h2 { font-size:18px }
           footer { flex-direction:column; justify-content:center; gap:10px }
           .group button { padding-inline:8px; font-size:14px }
           .hint { font-size:12px; bottom:3px }
@@ -147,7 +148,10 @@
         </header>
         <div class="stage" tabindex="0" role="group" aria-label="Rotate the book with arrow keys. Use plus and minus to zoom. Press 0 to reset.">
           <div class="scene">
-            <div class="shadow"></div>
+            <div class="shadow"><svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
+              <ellipse cx="101" cy="5.4" rx="97" ry="5"/>
+              <path d="M9 5.2 13 3.2M17 7.6 25 2.2M29 8.9 39 1.4M42 9.6 53 1M56 10 67 .7M70 10.2 82 .6M85 10.3 96 .5M100 10.3 111 .6M115 10.2 125 .7M130 10 139 1M145 9.5 153 1.4M160 8.8 167 2M175 7.6 180 3.2"/>
+            </svg></div>
             <div class="model">
               <div class="pages"></div><div class="top"></div><div class="bottom"></div>
               <div aria-hidden="true" class="cover stub"></div>
@@ -344,7 +348,6 @@
       updateLoading();
     };
     const html = document.documentElement;
-    dialog.classList.toggle("dark", html.dataset.amrTheme === "dark");
     const overflow = html.style.overflow;
     html.style.overflow = "hidden";
     const close = () => dialog.close();

@@ -2209,6 +2209,12 @@ describe("celebration grid tab", () => {
 });
 
 describe("merit money", () => {
+  /** What a row says, as it is read out: the initials drawn on a person's badge are hidden. */
+  const asRead = (el: Element) => {
+    const copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    return copy.textContent;
+  };
   const people = (names: string[]) => {
     const input = screen.getByLabelText("People sharing the points");
     for (const n of names) {
@@ -2324,11 +2330,7 @@ describe("merit money", () => {
     slip({ Zoë: "30", ada: "70", Bilal: "0" });
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
-    expect(rows.map((r) => r.textContent)).toEqual([
-      "ada130 pts43%",
-      "Bilal90 pts30%",
-      "Zoë80 pts27%",
-    ]);
+    expect(rows.map(asRead)).toEqual(["ada130 pts43%", "Bilal90 pts30%", "Zoë80 pts27%"]);
     expect(screen.queryByText(/top|most points/i)).toBeNull();
     await waitFor(() =>
       expect(logged(MANAGEMENT_KIT_ACTIONS.MERIT_COUNTED)).toEqual([
@@ -2390,11 +2392,7 @@ describe("merit money", () => {
     fireEvent.change(screen.getByLabelText("Split a pool (optional)"), {
       target: { value: "1000" },
     });
-    const rows = () =>
-      within(screen.getByRole("table"))
-        .getAllByRole("row")
-        .slice(1)
-        .map((r) => r.textContent);
+    const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1).map(asRead);
     expect(rows()).toEqual([
       "Ana75 pts19%",
       "Ben75 pts19%",
@@ -2470,11 +2468,7 @@ describe("merit money", () => {
     await openTab(PRACTICE_NAMES.merit, PRACTICE_NAMES.merit);
     fireEvent.click(screen.getByRole("button", { name: "Add everyone on the team (2)" }));
     const chips = screen.getByRole("list", { name: "People sharing the points" });
-    expect(
-      within(chips)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent)
-    ).toEqual(["Sam", "Kit"]);
+    expect(within(chips).getAllByRole("listitem").map(asRead)).toEqual(["Sam", "Kit"]);
   });
 
   it("keeps a round being counted when Load example runs on another tab, and through Clear example", async () => {

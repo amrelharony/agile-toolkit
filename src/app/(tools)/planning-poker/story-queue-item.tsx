@@ -11,6 +11,7 @@
  * get no Edit or Delete control.
  */
 
+import type { CSSProperties } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -18,6 +19,7 @@ import {
   useInlineEdit,
   type ItemText,
 } from "@/components/shared/inline-item-editor";
+import { MiniCard } from "@/components/ink/play-card";
 import { cn } from "@/lib/utils";
 import type { Story } from "./types";
 import { STORY_DESCRIPTION_MAX, STORY_TITLE_MAX } from "./stories";
@@ -31,6 +33,11 @@ import { STORY_DESCRIPTION_MAX, STORY_TITLE_MAX } from "./stories";
  */
 export const ICON_TOUCH_TARGET =
   "pointer-coarse:min-h-11 pointer-coarse:min-w-11 md:pointer-coarse:min-h-11 md:pointer-coarse:min-w-11";
+
+/** The slip pulled out of the stack: the story on the table. */
+const CURRENT_SLIP = {
+  "--note": "color-mix(in srgb, var(--pigment-accent) 70%, var(--card))",
+} as CSSProperties;
 
 export function StoryQueueItem({
   story,
@@ -74,11 +81,13 @@ export function StoryQueueItem({
   return (
     <div
       className={cn(
-        "flex items-start rounded-lg text-xs transition-colors",
+        "flex items-start text-xs transition-colors",
         current
-          ? "bg-accent/10 border border-accent/30 text-accent"
-          : "text-sub hover:bg-surface-hover hover:text-text"
+          ? // High contrast has no paint: a heavier edge in the accent marks it there.
+            "ink-note text-text [.hc_&]:border-[3px] [.hc_&]:border-accent"
+          : "rounded-[3px_5px_4px_6px/4px_3px_6px_3px] border-[1.5px] border-border bg-card text-sub hover:border-text/60 hover:text-text"
       )}
+      style={current ? CURRENT_SLIP : undefined}
     >
       <button
         type="button"
@@ -100,7 +109,12 @@ export function StoryQueueItem({
           )}
         </div>
         {story.finalEstimate !== null ? (
-          <span className="font-data shrink-0 text-accent-green">{story.finalEstimate}</span>
+          story.finalEstimate.trim().length <= 3 ? (
+            // The card the team agreed on.
+            <MiniCard value={story.finalEstimate} className="h-8 w-6" />
+          ) : (
+            <span className="font-data shrink-0 text-accent-green">{story.finalEstimate}</span>
+          )
         ) : current ? (
           <span className="shrink-0 text-sub">now</span>
         ) : null}

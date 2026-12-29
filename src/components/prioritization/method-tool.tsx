@@ -27,6 +27,8 @@
  *   LoadExampleButton and an ExampleNotice; export with Markdown, CSV and
  *   JSON, all three as the screen reads (exportRows); the verdict
  *   sentence; the AI prompts;
+ * - a ranked list's numbers stand in pen rings, each score over a tube as
+ *   full as it is beside the highest one;
  * - a tool's own parts: its inputs layout (told the row and its linked
  *   item), row values, groups, a section above the list (BeforeList) and
  *   under it (Panels), its own check (validate), and rowScore: false for a
@@ -52,6 +54,8 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScaleValue } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { InkArt } from "@/components/ink/ink-art";
+import { RankMark } from "@/components/ink/ink-circle";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/components/ui/icon-button";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
@@ -62,11 +66,13 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem, PrioritizationItem, Workspace } from "@/lib/stores/workspace-types";
 import type { PromptDefinition } from "@/lib/ai-prompts/types";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { AmrPicture } from "@/lib/mascot/pictures/picture";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { cutText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
 import { hasExampleItems, isExampleId } from "@/lib/utils/example-id";
+import { cn } from "@/lib/utils";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { linkNewRow, saveMethodRow } from "@/lib/prioritization/backlog-links";
 import { linkedItem, methodRow } from "@/lib/prioritization/binding";
@@ -200,10 +206,19 @@ export interface MethodToolConfig {
   prompts?: (rows: readonly RankedRow[], workspace: Workspace) => PromptDefinition[];
   /** The tool's own inputs layout. Default: MethodInputs. */
   Inputs?: ComponentType<MethodInputsSlotProps>;
-  /** A row's values in the list. Default: each input's value. */
-  RowValues?: ComponentType<{ ranked: RankedRow }>;
-  /** Lists by group (MoSCoW buckets, quadrants, lanes) instead of one ranked list. */
-  groups?: (rows: readonly RankedRow[]) => { id: string; label: string; rows: RankedRow[] }[];
+  /** A row's values in the list. Default: each input's value. `rows` is all of them, to draw one against. */
+  RowValues?: ComponentType<{ ranked: RankedRow; rows: readonly RankedRow[] }>;
+  /** The values take 15 rem or more: they stand beside the title only in a list 50 rem wide, not 36. */
+  wideValues?: true;
+  /**
+   * Lists by group (MoSCoW buckets, quadrants, lanes) instead of one ranked
+   * list. `art` is what the group is, before its heading.
+   */
+  groups?: (
+    rows: readonly RankedRow[]
+  ) => { id: string; label: string; rows: RankedRow[]; art?: InkDrawing }[];
+  /** Each group is a tray with its rows lying in it as slips: for groups people sort things into. */
+  trays?: true;
   /** A section between the add form and the list (WSJF's column scoring), once there are rows. */
   BeforeList?: ComponentType<{ rows: readonly RankedRow[] }>;
   /** Extra sections under the list (a budget bar, a chart, a matrix). */
@@ -633,7 +648,7 @@ export function LegacyChoice({
   return (
     <div
       role="note"
-      className="basis-full space-y-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-text"
+      className="col-span-full basis-full space-y-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-text"
     >
       <p>
         From before the backlog item became the one source, this row and “{shortName(item.name)}”
@@ -722,9 +737,42 @@ export function useLegacyChoice(
   };
 }
 
+/** How full a score's tube is beside the highest one's, 0 to 100; null with nothing to fill. */
+export function scoreShare(score: number | null, top: number): number | null {
+  if (score === null || !(top > 0)) return null;
+  return Math.max(0, Math.min(1, score / top)) * 100;
+}
+
+/**
+ * How a row is laid out, by the list's own width (beside the site's menu a
+ * tablet's list is a phone's). In between, the values and the score stand on a
+ * line of their own under the title, which keeps its buttons beside it; a phone
+ * wraps the parts as they come.
+ */
+const ROW_LAYOUT = {
+  scored: {
+    row: "@[22rem]:grid @[22rem]:grid-cols-[auto_minmax(0,1fr)_auto] @[36rem]:flex",
+    values: "contents @[22rem]:block @[36rem]:contents",
+    end: "@[22rem]:contents @[36rem]:flex",
+  },
+  wide: {
+    row: "@[22rem]:grid @[22rem]:grid-cols-[auto_minmax(0,1fr)_auto] @[50rem]:flex",
+    values: "contents @[22rem]:block @[50rem]:contents",
+    end: "@[22rem]:contents @[50rem]:flex",
+  },
+  // The values are the tool's own cells: what a row holds, and its Move button.
+  unscored: {
+    row: "@[20rem]:grid @[20rem]:grid-cols-[minmax(0,1fr)_auto_auto] @[20rem]:gap-y-1 @[28rem]:flex",
+    values: "contents",
+    end: "@[20rem]:col-start-3 @[20rem]:row-span-2 @[20rem]:row-start-1",
+  },
+} as const;
+
 function MethodRow({
   config,
   ranked,
+  rows,
+  topScore,
   onEdit,
   onRemove,
   onUseRow,
@@ -733,6 +781,9 @@ function MethodRow({
 }: {
   config: MethodToolConfig;
   ranked: RankedRow;
+  rows: readonly RankedRow[];
+  /** The highest score of one ranked list, which each score is drawn against. */
+  topScore?: number;
   onEdit: () => void;
   onRemove: () => void;
   /** A legacy row's choice (LegacyChoice): write its own values through to the item. */
@@ -746,50 +797,81 @@ function MethodRow({
   const { row, result } = ranked;
   const RowValues = config.RowValues;
   const scored = config.rowScore !== false;
+  const share = topScore === undefined ? null : scoreShare(result.score, topScore);
+  const layout = ROW_LAYOUT[!scored ? "unscored" : config.wideValues ? "wide" : "scored"];
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4", layout.row)}>
       {scored && (
         <span
-          className="w-6 shrink-0 font-mono text-xs text-sub"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-sm text-sub"
           aria-label={ranked.rank === null ? "Not ranked" : `Rank ${ranked.rank}`}
         >
-          {ranked.rank ?? "—"}
+          {ranked.rank === null ? (
+            // A place still to be given.
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-dashed border-sub">
+              —
+            </span>
+          ) : (
+            <RankMark
+              rank={ranked.rank}
+              className={cn("h-8 w-8", ranked.rank < 100 && "text-sm")}
+            />
+          )}
         </span>
       )}
       <span className="inline-flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2 text-sm text-text">
         <span className="min-w-0 break-words">{row.title}</span>
         <BacklogRowLink row={row} />
       </span>
-      {RowValues ? <RowValues ranked={ranked} /> : <DefaultRowValues method={m} ranked={ranked} />}
-      {scored && (
-        <span className="shrink-0 text-right font-mono text-sm text-text">
-          {result.score === null ? (
-            <span className="font-sans text-xs text-sub">Not scored</span>
-          ) : (
-            <>
-              <span className="sr-only">{m.label} </span>
-              {m.format(result.score, ranked.extraPlaces)}
-            </>
-          )}
+      <div className={cn("col-span-2 row-start-2 min-w-0 @[25rem]:pl-12", layout.values)}>
+        {RowValues ? (
+          <RowValues ranked={ranked} rows={rows} />
+        ) : (
+          <DefaultRowValues method={m} ranked={ranked} />
+        )}
+      </div>
+      {/* The score and the buttons keep together, and on the right, when a row wraps. */}
+      <span
+        className={cn(
+          "flex min-w-0 grow items-center gap-x-2 sm:ml-auto sm:grow-0 sm:gap-x-4",
+          layout.end
+        )}
+      >
+        {scored && (
+          <span className="col-start-3 row-start-2 min-w-16 font-mono text-base font-semibold text-text [overflow-wrap:anywhere] sm:min-w-20 sm:text-right">
+            {result.score === null ? (
+              <span className="font-sans text-xs font-normal text-sub">Not scored</span>
+            ) : (
+              <>
+                <span className="sr-only">{m.label} </span>
+                {m.format(result.score, ranked.extraPlaces)}
+              </>
+            )}
+            {share !== null && (
+              <span className="meter meter-sm mt-0.5" aria-hidden="true">
+                <span className="meter-fill" style={{ width: `${share}%` }} />
+              </span>
+            )}
+          </span>
+        )}
+        <span className="col-start-3 row-start-1 ml-auto flex shrink-0 items-center">
+          <IconButton
+            ref={editRef}
+            label={`Edit ${row.title}`}
+            icon={<Pencil className="h-4 w-4" />}
+            className="text-sub hover:text-text"
+            onClick={onEdit}
+          />
+          <IconButton
+            label={`Delete ${row.title}`}
+            icon={<Trash2 className="h-4 w-4" />}
+            className="text-sub hover:text-danger"
+            onClick={onRemove}
+          />
         </span>
-      )}
-      <span className="flex shrink-0 items-center">
-        <IconButton
-          ref={editRef}
-          label={`Edit ${row.title}`}
-          icon={<Pencil className="h-4 w-4" />}
-          className="text-sub hover:text-text"
-          onClick={onEdit}
-        />
-        <IconButton
-          label={`Delete ${row.title}`}
-          icon={<Trash2 className="h-4 w-4" />}
-          className="text-sub hover:text-danger"
-          onClick={onRemove}
-        />
       </span>
       {result.warnings.length > 0 && (
-        <p className="basis-full text-xs text-warning">{result.warnings.join(" ")}</p>
+        <p className="col-span-full basis-full text-xs text-warning">{result.warnings.join(" ")}</p>
       )}
       {ranked.live && (
         <LegacyChoice method={m} row={row} onUseRow={onUseRow} onKeepItem={onKeepItem} />
@@ -923,6 +1005,10 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
   const ordered = holdsOrder ? stable.ordered : ranked;
   const isStale = holdsOrder && stable.isStale;
   const grouped = config.groups?.(ordered);
+  // Lanes aren't one ranking: a score is drawn against the highest only in one list.
+  const topScore = grouped
+    ? undefined
+    : ranked.reduce((top, r) => Math.max(top, r.result.score ?? 0), 0);
   // The rows in the order on screen, group by group.
   const shown = grouped ? grouped.flatMap((g) => g.rows) : ordered;
 
@@ -988,7 +1074,11 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
   const legacy = useLegacyChoice(m, actions.save, returnTo);
 
   const renderRow = (r: RankedRow) => (
-    <li key={r.row.id} ref={editingId === r.row.id ? editorRef : undefined} className="py-3">
+    <li
+      key={r.row.id}
+      ref={editingId === r.row.id ? editorRef : undefined}
+      className={cn("@container", config.trays ? "ink-box px-2 py-2 sm:px-3" : "py-3")}
+    >
       {editingId === r.row.id ? (
         <MethodRowEditor
           config={config}
@@ -1001,6 +1091,8 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
         <MethodRow
           config={config}
           ranked={r}
+          rows={ranked}
+          topScore={topScore}
           onEdit={() => setEditingId(r.row.id)}
           onRemove={() => removeRow(r)}
           onUseRow={(values) => legacy.takeRow(r, values)}
@@ -1088,14 +1180,41 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
             <p className="mb-3 text-sm font-medium text-text">
               {(config.verdict ?? ((x) => defaultVerdict(m, x)))(ranked)}
             </p>
-            <ResortChip isStale={isStale} onResort={stable.resort} />
+            {holdsOrder && <ResortChip isStale={isStale} onResort={stable.resort} />}
             {grouped ? (
               grouped.map((g) => (
-                <section key={g.id} aria-label={g.label} className="mb-4">
-                  <h3 className="text-xs font-medium uppercase tracking-wider text-sub">
-                    {g.label} ({g.rows.length})
-                  </h3>
-                  <ol className="divide-y divide-border">{g.rows.map(renderRow)}</ol>
+                <section key={g.id} aria-label={g.label} className="mb-6">
+                  <div
+                    className={cn(
+                      "flex items-center gap-3",
+                      config.trays ? "px-3" : "border-b border-text pb-1"
+                    )}
+                  >
+                    {g.art && (
+                      <InkArt
+                        drawing={g.art}
+                        still
+                        rich={config.trays}
+                        className={cn("shrink-0", config.trays ? "h-12 w-12" : "h-10 w-10")}
+                      />
+                    )}
+                    <h3 className="min-w-0 text-sm font-semibold text-text">
+                      {g.label} ({g.rows.length})
+                    </h3>
+                  </div>
+                  {config.trays ? (
+                    <div className="rounded-b-xl border-x-2 border-b-[3px] border-text bg-surface p-1 pt-2 sm:p-3">
+                      <ol className="space-y-2">{g.rows.map(renderRow)}</ol>
+                      {g.rows.length === 0 && (
+                        <div
+                          className="h-12 rounded-md border-2 border-dashed border-border"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <ol className="divide-y divide-border">{g.rows.map(renderRow)}</ol>
+                  )}
                 </section>
               ))
             ) : (

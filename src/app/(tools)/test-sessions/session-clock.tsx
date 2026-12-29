@@ -12,6 +12,7 @@ import { sessionEndsAt } from "@/lib/test-sessions/model";
 import { formatClock, timerRemaining, useDockTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 import { focusSoon } from "@/lib/utils/focus-soon";
+import { NotedDial } from "./session-drawn";
 import { ownDock, secondsLeft } from "./timer";
 
 /**
@@ -49,6 +50,8 @@ export function SessionClock({
 
   const at = example ? stillNow : now;
   const remaining = owned ? timerRemaining(owned, at) : secondsLeft(session, at);
+  // Of the session's length, not the dock's: a restarted timer holds only what was left.
+  const left = remaining / (session.minutes * 60);
   const up = remaining === 0;
   const paused = !up && owned !== null && owned.endsAt === null;
   const end = sessionEndsAt(session);
@@ -57,6 +60,7 @@ export function SessionClock({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
+        <NotedDial session={session} left={left} over={up} paused={paused} />
         <span
           role="timer"
           aria-label={`${session.charter.target}: ${up ? "time's up" : `${formatClock(remaining)} left${paused ? ", paused" : ""}`}`}

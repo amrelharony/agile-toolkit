@@ -2,6 +2,8 @@
 
 import { forwardRef, useMemo, useState } from "react";
 import { MessagesSquare } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Button } from "@/components/ui/button";
@@ -23,8 +25,11 @@ import {
   type HiringCandidate,
 } from "@/lib/hiring/candidates/model";
 import { HIRING_DEBRIEF_REMINDERS } from "@/lib/hiring/model";
+import { TALK_FIRST } from "@/lib/ink/drawings/options/hiring-kit";
 import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import type { HiringPlan } from "@/lib/stores/workspace-types";
+import { Weights } from "../hiring-art";
+import { PanelScale, PivotMark } from "./panel-scale";
 
 const OUTCOME_OPTIONS = CANDIDATE_OUTCOMES.map((o) => ({
   value: o,
@@ -120,7 +125,7 @@ function DebriefBody({
           Still waiting for {waitingFor(missing)}: their scores aren&apos;t in yet.
         </p>
       )}
-      <ul className="list-disc space-y-1 pl-5 text-sm text-text">
+      <ul className="ink-points space-y-1 text-sm text-text">
         {HIRING_DEBRIEF_REMINDERS.map((r) => (
           <li key={r}>{r}</li>
         ))}
@@ -141,6 +146,9 @@ function DebriefBody({
           </>
         )}
       </p>
+      {weighted.value !== null && (
+        <Meter value={weighted.value} max={4} places={4} fill="bg-info" className="max-w-xs" />
+      )}
       {debrief.competencies.some((row) => row.spread > 0) && (
         <p className="text-sm text-sub">The ones you&apos;re furthest apart on come first.</p>
       )}
@@ -154,7 +162,11 @@ function DebriefBody({
               <h5 className="min-w-0 flex-1 basis-40 font-medium text-text">
                 {row.competency.name}
               </h5>
-              <span className="text-xs text-sub">weight {row.competency.weight} of 3</span>
+              <span className="flex items-center gap-1.5 text-xs text-sub">
+                <Weights count={row.competency.weight} />
+                weight {row.competency.weight} of 3
+              </span>
+              {row.talkFirst && <InkArt drawing={TALK_FIRST} still className="h-7 w-7 shrink-0" />}
               {row.talkFirst && (
                 <span className="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-text">
                   Talk about this first: {meanText(row.spread)} points apart
@@ -166,7 +178,9 @@ function DebriefBody({
               <p className="text-sm text-sub">Nobody scored this.</p>
             ) : (
               <div className="text-sm text-text">
-                <p>
+                <PanelScale scores={row.interviewers} panel={row.panel} />
+                <p className="mt-1">
+                  <PivotMark className="mr-1.5 inline-block align-[-0.05em]" />
                   <span className="text-sub">Panel: </span>
                   {meanText(row.panel)}
                 </p>
@@ -227,9 +241,10 @@ function Decision({
 
   if (decision && !changing) {
     return (
-      <div className="min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
-        <p className="text-sm text-text">
-          <span className="font-semibold">
+      <div className="ink-box min-w-0 space-y-2 p-3">
+        <p className="border-b border-border pb-2 text-sm text-text">
+          {/* The same ink whichever way it went. */}
+          <span className="ink-stamp mr-2 text-text">
             Decision: {CANDIDATE_OUTCOME_LABEL[decision.outcome]}
           </span>
           <span className="text-sub">, recorded {dayText(decision.at)}.</span>

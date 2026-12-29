@@ -19,8 +19,14 @@ import {
 import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { AMR_ROUND_AGAIN } from "@/lib/mascot/pictures/round-again";
+import { CardFace, deckArt } from "@/lib/realtime/show-room/renderers/card-decks-face";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { useFocusAfter } from "../use-focus-after";
+import { DeckPiles } from "./deck-piles";
+import { HandFan } from "./hand-fan";
+
+const handWords = (n: number) => (n === 1 ? "1 card" : `${n} cards`);
 
 const HAND_SIZES = Array.from({ length: CARD_DECK_LIMITS.hand }, (_, i) => i + 1);
 
@@ -32,6 +38,7 @@ const HAND_SIZES = Array.from({ length: CARD_DECK_LIMITS.hand }, (_, i) => i + 1
 export function DealtCard({
   card,
   deckId,
+  art,
   marks,
   big,
   onToggleStar,
@@ -39,6 +46,8 @@ export function DealtCard({
 }: {
   card: DeckCard;
   deckId: string;
+  /** The deck's own drawing, for the card's corners. */
+  art: InkDrawing;
   marks: Marks;
   big: boolean;
   onToggleStar: (card: DeckCard) => void;
@@ -50,19 +59,23 @@ export function DealtCard({
   const textId = useId();
   return (
     // min-w-0: a link on a card wraps instead of widening the page on a phone.
-    <li className={cn("panel min-w-0 space-y-3", big ? "p-5 sm:p-8" : "p-4")}>
-      {card.title && <p className="break-words text-sm font-semibold text-accent">{card.title}</p>}
-      <p
-        id={textId}
-        className={cn(
-          "break-words font-display font-bold text-text",
-          big ? "text-2xl sm:text-3xl" : "text-lg"
+    <li className="flex min-w-0 flex-col items-center gap-3">
+      <CardFace art={art} large={big} starred={starred} used={used}>
+        {card.title && (
+          <p className="max-w-full break-words text-sm font-semibold text-accent">{card.title}</p>
         )}
-      >
-        {card.text}
-      </p>
-      {card.hint && <p className="break-words text-sm text-sub">{card.hint}</p>}
-      <div className="flex flex-wrap items-center gap-2">
+        <p
+          id={textId}
+          className={cn(
+            "max-w-full break-words font-display font-bold text-text",
+            big ? "text-2xl sm:text-3xl" : "text-lg leading-snug"
+          )}
+        >
+          {card.text}
+        </p>
+        {card.hint && <p className="max-w-full break-words text-sm text-sub">{card.hint}</p>}
+      </CardFace>
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Button
           type="button"
           size="sm"
@@ -90,7 +103,10 @@ export function DealtCard({
           <CheckCheck className={cn("h-4 w-4", used && "text-accent")} aria-hidden="true" />
           Mark used
         </Button>
-        {used && <p className="text-sm text-sub">Used: skipped in later rounds.</p>}
+        {/* Its line is kept for it, so marking a card moves nothing under it. */}
+        <p className="min-h-5 w-full text-center text-sm text-sub">
+          {used && "Used: skipped in later rounds."}
+        </p>
       </div>
     </li>
   );
@@ -147,6 +163,7 @@ export function DeckTable({
   const rootRef = useRef<HTMLElement>(null);
   const focusAfter = useFocusAfter(rootRef);
   const { inPlay } = progress;
+  const art = deckArt(deck.name);
   const pool = starredOnly
     ? `${inPlay} starred ${inPlay === 1 ? "card" : "cards"}`
     : `${inPlay} ${inPlay === 1 ? "card" : "cards"}`;
@@ -174,8 +191,15 @@ export function DeckTable({
           options={HAND_SIZES.map((n) => ({
             value: n,
             // Words, not a bare digit: a one-digit chip is too narrow to tap.
-            label: n === 1 ? "1 card" : `${n} cards`,
+            label: (
+              <span className="flex flex-col items-center gap-0.5 py-1">
+                <HandFan cards={n} />
+                <span className="whitespace-nowrap">{handWords(n)}</span>
+              </span>
+            ),
+            ariaLabel: handWords(n),
           }))}
+          className="grid w-full max-w-xl grid-cols-4 gap-1 sm:grid-cols-7 [&>button]:min-w-0 [&>button]:px-0.5"
           value={handSize}
           onValueChange={onHandSize}
         />
@@ -227,59 +251,77 @@ export function DeckTable({
         </p>
       </div>
 
-      {hand.length > 0 ? (
-        <ul
-          aria-label={hand.length === 1 ? "The card dealt" : `The ${hand.length} cards dealt`}
-          className={cn("gap-3", hand.length === 1 ? "grid" : "grid sm:grid-cols-2")}
-        >
-          {hand.map((card) => (
-            <DealtCard
-              key={card.id}
-              card={card}
-              deckId={deck.id}
-              marks={marks}
-              big={hand.length === 1}
-              onToggleStar={onToggleStar}
-              onToggleUsed={onToggleUsed}
-            />
-          ))}
-        </ul>
-      ) : progress.total === 0 ? (
-        <EmptyState picture={AMR_NOTHING_YET} icon={WalletCards}>
-          This deck has no cards yet. Add one in the card list below.
-        </EmptyState>
-      ) : inPlay === 0 ? (
-        <EmptyState picture={AMR_ROUND_AGAIN} icon={WalletCards}>
-          {starredOnly
-            ? "Every starred card in this deck is used or hidden. Bring some back in the card list below, or deal from every card."
-            : "Every card in this deck is used or hidden. Bring some back in the card list below."}
-        </EmptyState>
-      ) : done ? (
-        <EmptyState
-          picture={AMR_ROUND_AGAIN}
-          icon={Shuffle}
-          action={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                // This button goes once the round is new: Deal is next.
-                focusAfter("deal");
-                onShuffle();
-              }}
-            >
-              Shuffle the deck
-            </Button>
-          }
-        >
-          Every card has been dealt this round. Shuffle to start again.
-        </EmptyState>
-      ) : (
-        <EmptyState picture={AMR_CARD_FAN} icon={WalletCards}>
-          {`Nothing dealt yet. Deal a card from ${deck.name}, or deal a hand for small groups.`}
-        </EmptyState>
-      )}
+      <div
+        className={cn(
+          "grid items-start gap-5",
+          // One card lies in the middle of the table, its piles beside it. The place
+          // before the first deal is as wide, so dealing moves nothing.
+          progress.total > 0 &&
+            (hand.length > 1
+              ? "sm:grid-cols-[auto_minmax(0,1fr)]"
+              : "sm:grid-cols-[auto_minmax(0,28rem)] sm:justify-center")
+        )}
+      >
+        {progress.total > 0 && <DeckPiles progress={progress} art={art} />}
+        {hand.length > 0 ? (
+          <ul
+            aria-label={hand.length === 1 ? "The card dealt" : `The ${hand.length} cards dealt`}
+            className={cn(
+              "grid gap-4",
+              hand.length > 1 &&
+                (hand.some((c) => c.hint) ? "sm:grid-cols-2" : "grid-cols-2 lg:grid-cols-3")
+            )}
+          >
+            {hand.map((card) => (
+              <DealtCard
+                key={card.id}
+                card={card}
+                deckId={deck.id}
+                art={art}
+                marks={marks}
+                big={hand.length === 1}
+                onToggleStar={onToggleStar}
+                onToggleUsed={onToggleUsed}
+              />
+            ))}
+          </ul>
+        ) : progress.total === 0 ? (
+          <EmptyState picture={AMR_NOTHING_YET} icon={WalletCards}>
+            This deck has no cards yet. Add one in the card list below.
+          </EmptyState>
+        ) : inPlay === 0 ? (
+          <EmptyState picture={AMR_ROUND_AGAIN} icon={WalletCards}>
+            {starredOnly
+              ? "Every starred card in this deck is used or hidden. Bring some back in the card list below, or deal from every card."
+              : "Every card in this deck is used or hidden. Bring some back in the card list below."}
+          </EmptyState>
+        ) : done ? (
+          <EmptyState
+            picture={AMR_ROUND_AGAIN}
+            icon={Shuffle}
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  // This button goes once the round is new: Deal is next.
+                  focusAfter("deal");
+                  onShuffle();
+                }}
+              >
+                Shuffle the deck
+              </Button>
+            }
+          >
+            Every card has been dealt this round. Shuffle to start again.
+          </EmptyState>
+        ) : (
+          <EmptyState picture={AMR_CARD_FAN} icon={WalletCards}>
+            {`Nothing dealt yet. Deal a card from ${deck.name}, or deal a hand for small groups.`}
+          </EmptyState>
+        )}
+      </div>
     </section>
   );
 }

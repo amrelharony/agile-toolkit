@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Eraser, UserPlus } from "lucide-react";
+import { ChosenTick } from "@/components/ink/choice-picture";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,6 +21,7 @@ import {
   type MoodScore,
 } from "@/lib/team/mood";
 import { DayField } from "../health-check/day-field";
+import { LineFace } from "./coat-face";
 import { FACES } from "./faces";
 import { shortDay } from "./verdict";
 
@@ -106,8 +109,9 @@ function MemberRow({
   return (
     <li className="space-y-2 rounded-lg border border-border bg-bg p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-full min-w-0 text-sm text-text [overflow-wrap:anywhere] sm:w-40">
-          {member.name}
+        <span className="flex w-full min-w-0 items-center gap-2 text-sm text-text sm:w-48">
+          <PersonBadge name={member.name} className="h-8 w-8 text-xs" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{member.name}</span>
         </span>
         <div
           ref={groupRef}
@@ -127,13 +131,17 @@ function MemberRow({
                 onClick={() => onLog(f.score, note)}
                 aria-pressed={on}
                 className={cn(
-                  "min-w-[60px] pointer-coarse:min-h-11 flex-1 rounded-md border py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60",
+                  "relative flex min-w-[60px] flex-1 flex-col items-center gap-0.5 rounded-md border py-1.5 text-xs pointer-coarse:min-h-11 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60",
                   on
                     ? cn("border-border", f.bg, f.text)
                     : "border-border text-sub hover:border-accent/40"
                 )}
               >
+                <LineFace score={f.score} className="h-9 w-9" />
                 {f.label}
+                {on && (
+                  <ChosenTick className="absolute right-0.5 top-0.5 h-[1.125rem] w-[1.125rem]" />
+                )}
               </button>
             );
           })}

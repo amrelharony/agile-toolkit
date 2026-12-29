@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { Award, ClipboardList, History, Trash2, TrendingUp } from "lucide-react";
+import { ClipboardList, History, Trash2, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import {
@@ -15,12 +15,14 @@ import { ActionRow } from "@/components/shared/action-row";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { BlurInput } from "@/components/shared/blur-fields";
-import { ChartCard, ChartFigure } from "@/components/shared/chart-card";
+import { ChartFigure } from "@/components/shared/chart-card";
 import { DayInput } from "@/components/shared/day-input";
 import { EmptyState } from "@/components/shared/empty-state";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
+import { InkArt } from "@/components/ink/ink-art";
+import { Ruler } from "@/components/ink/ruler";
 import { IconButton } from "@/components/ui/icon-button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
@@ -32,6 +34,7 @@ import { generateMaturityPrompts } from "@/lib/ai-prompts/maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MATURITY_ACTIONS } from "@/lib/history/event-actions";
 import { MATURITY_DIMENSIONS, type MaturityTone } from "@/lib/constants/maturity-model";
+import { DIMENSION_ART } from "@/lib/ink/drawings/options/maturity";
 import { AMR_BURNUP } from "@/lib/mascot/pictures/burnup";
 import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -72,6 +75,7 @@ import {
   withAssessment,
   withAssessmentPatch,
   withoutAssessment,
+  type RoadmapStep,
 } from "@/lib/maturity/assessment";
 import { AssessmentForm, type SaveValues } from "./assessment-form";
 import {
@@ -83,19 +87,17 @@ import {
   trendText,
 } from "./chart-text";
 import { buildExample, type MaturityExample } from "./example";
+import { LevelStairs } from "./level-stairs";
+import { LevelSteps } from "./level-steps";
+import { LevelWebCard } from "./level-web";
 import { maturityToMarkdown } from "./markdown";
+import { MaturityRadar } from "./radar";
 import { useMaturityLevelSync } from "./use-maturity-level";
 
 export const TOOL_ID = "maturity";
 
-// Recharts loads with the charts, not the page. The fixed-height boxes hold
-// the space while they load.
-const MaturityRadarChart = dynamic(
-  part(() => import("./charts").then((m) => m.MaturityRadarChart)),
-  {
-    ssr: false,
-  }
-);
+// Recharts loads with the trend, not the page. The fixed-height box holds
+// the space while it loads.
 const MaturityTrendChart = dynamic(
   part(() => import("./charts").then((m) => m.MaturityTrendChart)),
   {
@@ -112,6 +114,15 @@ const TONE_CLASS: Record<MaturityTone, string> = {
   info: "border-info/40 bg-info/10 text-info",
   success: "border-success/40 bg-success/10 text-success",
   accent: "border-accent/40 bg-accent/10 text-accent",
+};
+
+/** The same colours for a figure on plain paper. */
+const TONE_TEXT: Record<MaturityTone, string> = {
+  danger: "text-danger",
+  warning: "text-warning",
+  info: "text-info",
+  success: "text-success",
+  accent: "text-accent",
 };
 
 /** A change to the assessment doc. */
@@ -131,6 +142,43 @@ const linksFor = (boards: readonly RetroBoard[] | undefined, key: string): Hando
     targetId: c.id,
     at: "",
   }));
+
+/** From one level to another on a ruler of the five: up is a gain, down a loss. */
+function LevelMove({ from, to }: { from: number; to: number }) {
+  const color = to > from ? "var(--success)" : "var(--danger)";
+  return (
+    <Ruler
+      min={1}
+      max={5}
+      ticks={4}
+      marks={[
+        { kind: "move", from, to },
+        { kind: "before", at: from },
+        { kind: "now", at: to, color },
+      ]}
+      className="w-40 shrink-0"
+    />
+  );
+}
+
+/** What a step of the roadmap is about, and how far up it takes the team. */
+function StepPictures({ step }: { step: RoadmapStep }) {
+  return (
+    // In a narrow card the words run round the stairs, and the name does without its picture.
+    <span
+      className="float-right mb-1 ml-3 flex shrink-0 items-end gap-3 @xl:float-none @xl:m-0"
+      aria-hidden="true"
+    >
+      <InkArt
+        drawing={DIMENSION_ART[step.dimensionId]}
+        still
+        rich
+        className="hidden h-11 w-11 @xl:block"
+      />
+      <LevelSteps level={step.current} next target={step.target} className="h-14 w-[4.96rem]" />
+    </span>
+  );
+}
 
 export function MaturityClient() {
   // The tool holds its example; the next step says it reads your own data while it shows.
@@ -385,47 +433,43 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          {summary ? (
-            <div
-              className={cn(
-                "flex items-center gap-2 rounded-lg border px-4 py-2",
-                TONE_CLASS[summary.tone]
-              )}
-            >
-              <Award className="h-5 w-5" aria-hidden="true" />
-              <span className="font-data text-fluid-h3 font-bold">{summary.percentage}%</span>
-              <span className="text-sm text-text">{`Level ${summary.level} · ${summary.label}`}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm text-sub">
-              <Award className="h-5 w-5" aria-hidden="true" />
-              Not assessed
-            </div>
-          )}
-        </div>
-        <ActionRow>
-          {promptConfig && <AiPromptGenerator config={promptConfig} />}
-          <ExportButton
-            filename="agile-maturity-assessment"
-            markdown={markdown}
-            clipboardText={markdown}
-            csvData={csvData}
+      <ActionRow>
+        {promptConfig && <AiPromptGenerator config={promptConfig} />}
+        <ExportButton
+          filename="agile-maturity-assessment"
+          markdown={markdown}
+          clipboardText={markdown}
+          csvData={csvData}
+        />
+        {!preview && (
+          <ResetButton
+            title="Reset the maturity assessment?"
+            description="The draft and every saved assessment go, and the team becomes unassessed."
+            confirmLabel="Reset assessment"
+            doneLabel="Reset the maturity assessment"
+            disabled={!storedHasData}
+            onReset={reset}
+            onUndo={undoReset}
           />
-          {!preview && (
-            <ResetButton
-              title="Reset the maturity assessment?"
-              description="The draft and every saved assessment go, and the team becomes unassessed."
-              confirmLabel="Reset assessment"
-              doneLabel="Reset the maturity assessment"
-              disabled={!storedHasData}
-              onReset={reset}
-              onUndo={undoReset}
-            />
-          )}
-        </ActionRow>
-      </div>
+        )}
+      </ActionRow>
+
+      <LevelStairs
+        level={summary?.level ?? null}
+        average={summary?.averageLevel ?? null}
+        target={target}
+      >
+        {summary ? (
+          <>
+            <p className={cn("font-data text-3xl font-bold leading-none", TONE_TEXT[summary.tone])}>
+              {summary.percentage}%
+            </p>
+            <p className="mt-1 text-sm text-text">{`Level ${summary.level} · ${summary.label}`}</p>
+          </>
+        ) : (
+          <p className="text-sm text-sub">Not assessed</p>
+        )}
+      </LevelStairs>
 
       <p className="text-sm font-medium text-text">{verdict}</p>
       {summary && (
@@ -451,14 +495,13 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
 
       {latest && radar && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <ChartCard
+          <LevelWebCard
             title={`Latest assessment · ${formatDate(latest.assessedAt)}`}
-            height={360}
             summary={radar.summary}
             table={radar.table}
           >
-            <MaturityRadarChart data={radarPoints(latest, previous, target)} />
-          </ChartCard>
+            <MaturityRadar data={radarPoints(latest, previous, target)} />
+          </LevelWebCard>
 
           <SectionCard title="Trend" icon={TrendingUp} titleSize="lg">
             {saved.length >= TREND_MIN_ASSESSMENTS ? (
@@ -486,10 +529,16 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
                 <h3 className="text-sm font-semibold text-text">
                   Since {formatDate(previous.assessedAt)}
                 </h3>
-                <ul className="mt-1 space-y-0.5 text-sm text-sub">
+                <ul className="mt-1 max-w-xl divide-y divide-rule text-sm text-sub">
                   {deltas.map((d) => (
-                    <li key={d.dimensionId}>
-                      {d.name}: {d.from} → {d.to}
+                    <li
+                      key={d.dimensionId}
+                      className="flex flex-wrap items-end justify-between gap-x-4 py-1.5"
+                    >
+                      <span>
+                        {d.name}: {d.from} → {d.to}
+                      </span>
+                      <LevelMove from={d.from} to={d.to} />
                     </li>
                   ))}
                 </ul>
@@ -536,14 +585,15 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
               </p>
             </AmrBeside>
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-3 @container">
               {roadmap.map((step) => {
                 const links = preview ? [] : linksFor(boards, step.key);
                 return (
                   <li
                     key={step.key}
-                    className="flex flex-col gap-2 rounded-lg border border-border bg-card-hover p-4 sm:flex-row sm:items-start"
+                    className="rounded-lg border border-border bg-card-hover p-4 @xl:flex @xl:items-start @xl:gap-4"
                   >
+                    <StepPictures step={step} />
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="text-sm font-medium text-text">
                         {step.name}{" "}
@@ -554,20 +604,24 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
                       </p>
                       <p className="text-sm leading-relaxed text-sub">{step.description}</p>
                     </div>
-                    <SendToMenu
-                      routes={["retro-action"]}
-                      disabled={preview}
-                      item={{
-                        title: roadmapTitle(step),
-                        description: step.description,
-                        sourceRef: { tool: "maturity", id: step.key, doc: MATURITY_ID },
-                      }}
-                      sentTo={links}
-                      getLinks={() => linksFor(useWorkspaceStore.getState().retroBoards, step.key)}
-                      onLinksChange={() => {
-                        // The link is the retro card's sourceRef: nothing to store here.
-                      }}
-                    />
+                    <div className="clear-both mt-2 flex flex-col items-start @xl:mt-0">
+                      <SendToMenu
+                        routes={["retro-action"]}
+                        disabled={preview}
+                        item={{
+                          title: roadmapTitle(step),
+                          description: step.description,
+                          sourceRef: { tool: "maturity", id: step.key, doc: MATURITY_ID },
+                        }}
+                        sentTo={links}
+                        getLinks={() =>
+                          linksFor(useWorkspaceStore.getState().retroBoards, step.key)
+                        }
+                        onLinksChange={() => {
+                          // The link is the retro card's sourceRef: nothing to store here.
+                        }}
+                      />
+                    </div>
                   </li>
                 );
               })}
@@ -578,15 +632,12 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
 
       {saved.length > 0 && (
         <SectionCard title={`Assessments (${saved.length})`} icon={History} titleSize="lg">
-          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+          <ul className="ink-thread divide-y divide-border rounded-lg border border-border bg-card [--knot:1.2rem]">
             {[...saved].reverse().map((e) => {
               const s = summarizeEntry(e);
               const when = formatDate(s.assessedAt);
               return (
-                <li
-                  key={e.id}
-                  className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center"
-                >
+                <li key={e.id} className="flex flex-wrap items-center gap-2 py-2.5 pl-8 pr-3">
                   <DayInput
                     label={`Day of the assessment of ${when}`}
                     value={s.assessedAt}
@@ -595,22 +646,30 @@ export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
                     onCommit={(day) => redate(e, day)}
                     inputClassName="h-8 w-40"
                   />
-                  <span className={cn("rounded border px-2 py-0.5 text-sm", TONE_CLASS[s.tone])}>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded border px-2 py-0.5 text-sm",
+                      TONE_CLASS[s.tone]
+                    )}
+                  >
                     {s.percentage}% · Level {s.level} {s.label}
                   </span>
-                  <BlurInput
-                    value={e.note ?? ""}
-                    onCommit={(v) => renote(e, v)}
-                    placeholder="Note (optional)"
-                    aria-label={`Note on the assessment of ${when}`}
-                    className="h-8 min-w-0 flex-1"
-                  />
-                  <IconButton
-                    label={`Delete the assessment of ${when}`}
-                    icon={<Trash2 className="h-3.5 w-3.5" />}
-                    className="h-8 w-8 text-sub hover:text-danger"
-                    onClick={() => remove(e)}
-                  />
+                  {/* Together, so the bin is never alone on a line. */}
+                  <div className="flex min-w-0 flex-1 basis-52 items-center gap-2">
+                    <BlurInput
+                      value={e.note ?? ""}
+                      onCommit={(v) => renote(e, v)}
+                      placeholder="Note (optional)"
+                      aria-label={`Note on the assessment of ${when}`}
+                      className="h-8 min-w-0 flex-1"
+                    />
+                    <IconButton
+                      label={`Delete the assessment of ${when}`}
+                      icon={<Trash2 className="h-3.5 w-3.5" />}
+                      className="h-8 w-8 shrink-0 text-sub hover:text-danger"
+                      onClick={() => remove(e)}
+                    />
+                  </div>
                 </li>
               );
             })}

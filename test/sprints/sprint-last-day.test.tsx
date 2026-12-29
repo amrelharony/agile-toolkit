@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { lastDayProblem } from "@/lib/sprints/cadence";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { SprintHeader } from "@/components/sprints/sprint-header";
-import { dayAxisInterval } from "@/app/(tools)/burndown/charts";
+import { dayAxisInterval, dayAxisTicks } from "@/app/(tools)/burndown/charts";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
@@ -107,6 +107,22 @@ describe("the forms", () => {
 });
 
 describe("a sprint saved too long before", () => {
+  it("keeps the first and last day visible and distributes intermediate labels evenly", () => {
+    for (const days of [1, 2, 15, 31, 61, 366, 20000]) {
+      const rows = Array.from({ length: days }, (_, day) => ({ day }));
+      for (const width of [200, 280, 390, 512, 1280]) {
+        const ticks = dayAxisTicks(rows, width);
+        expect(ticks[0]).toBe(0);
+        expect(ticks.at(-1)).toBe(days - 1);
+        expect(new Set(ticks).size).toBe(ticks.length);
+        if (days > 120) expect(ticks.length).toBeLessThanOrEqual(8);
+        if (days > 1) {
+          const gaps = ticks.slice(1).map((d, i) => d - ticks[i]);
+          expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
   it("has a few of its days named, with no measuring of each", () => {
     expect(dayAxisInterval(15)).toBe("preserveEnd");
     expect(dayAxisInterval(61)).toBe("preserveEnd");

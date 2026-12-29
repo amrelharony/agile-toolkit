@@ -1,9 +1,16 @@
 "use client";
 
-import { Star } from "lucide-react";
+import { ArrowDown, ArrowUp, Star } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "@/components/charts/lazy-chart";
-import { chartTheme } from "@/components/charts/chart-theme";
+import {
+  asDrawn,
+  baseAxis,
+  chartLegend,
+  chartTheme,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
@@ -469,11 +476,11 @@ export function InsightsView({
                         // figures), so the SVG mustn't be a tab stop either.
                         accessibilityLayer={false}
                       >
-                        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
-                        <XAxis dataKey="week" stroke={chartTheme.axisColor} fontSize={11} />
-                        <YAxis allowDecimals={false} stroke={chartTheme.axisColor} fontSize={11} />
-                        <Tooltip contentStyle={chartTheme.tooltipStyle} />
-                        <Legend wrapperStyle={chartTheme.legendStyle} />
+                        <CartesianGrid {...ruledRows} />
+                        <XAxis {...baseAxis} dataKey="week" />
+                        <YAxis {...valueAxis} allowDecimals={false} />
+                        <Tooltip contentStyle={chartTheme.tooltipStyle} itemSorter={asDrawn} />
+                        <Legend {...chartLegend} />
                         {TREND_LINES.map((line) => (
                           <Line
                             {...chartMotion}
@@ -815,7 +822,12 @@ function SortHeader({
       >
         {column.label}
         <span aria-hidden="true" className="inline-block w-3">
-          {active ? (sort.dir === "asc" ? "↑" : "↓") : ""}
+          {active &&
+            (sort.dir === "asc" ? (
+              <ArrowUp className="h-3 w-3" />
+            ) : (
+              <ArrowDown className="h-3 w-3" />
+            ))}
         </span>
       </button>
     </th>

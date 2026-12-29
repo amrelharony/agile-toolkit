@@ -9,9 +9,12 @@
  * voted what (the thumb itself isn't sealed on the wire: see thumbs.ts).
  */
 
-import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { ChosenTick } from "@/components/ink/choice-picture";
+import { ThumbSign } from "@/components/ink/hand-sign";
 import { Button } from "@/components/ui/button";
 import { thumbsDecision } from "@/lib/retro/lean-coffee";
+import { cn } from "@/lib/utils";
+import { ThumbRows } from "../components/thumb-rows";
 import type { RoomPoll, ThumbChoice } from "./protocol";
 import { thumbsTotalsShown } from "./thumbs";
 
@@ -54,6 +57,11 @@ export function thumbsVerdict(tally: { keep: number; move: number }): string {
   }
 }
 
+const CHOICES = [
+  { choice: "keep", thumb: "up", label: "Keep going" },
+  { choice: "move", thumb: "down", label: "Move on" },
+] as const;
+
 export function ThumbsVoteCard({
   poll,
   myThumb,
@@ -76,29 +84,30 @@ export function ThumbsVoteCard({
       <p className="break-words text-sm text-sub">{poll.topic}</p>
       {poll.open ? (
         <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Your thumb">
-            <Button
-              type="button"
-              variant={myThumb === "keep" ? "default" : "outline"}
-              aria-pressed={myThumb === "keep"}
-              disabled={!canVote}
-              onClick={() => onThumb("keep")}
-              className="gap-1.5"
-            >
-              <ThumbsUp className="h-4 w-4" aria-hidden="true" />
-              Keep going
-            </Button>
-            <Button
-              type="button"
-              variant={myThumb === "move" ? "default" : "outline"}
-              aria-pressed={myThumb === "move"}
-              disabled={!canVote}
-              onClick={() => onThumb("move")}
-              className="gap-1.5"
-            >
-              <ThumbsDown className="h-4 w-4" aria-hidden="true" />
-              Move on
-            </Button>
+          <div className="flex max-w-md flex-wrap gap-2" role="group" aria-label="Your thumb">
+            {CHOICES.map(({ choice, thumb, label }) => {
+              const mine = myThumb === choice;
+              return (
+                <Button
+                  key={choice}
+                  type="button"
+                  variant="outline"
+                  aria-pressed={mine}
+                  disabled={!canVote}
+                  onClick={() => onThumb(choice)}
+                  className={cn(
+                    "relative h-auto min-w-32 flex-1 flex-col gap-1 px-4 py-3 md-fine:h-auto [&_[data-hand]]:size-14 [&_[data-chosen]]:size-6",
+                    mine
+                      ? "border-accent bg-accent/15 text-text ring-1 ring-inset ring-accent"
+                      : "text-text [&_.ink-fill-accent2]:hidden [&_.ink-tint]:hidden"
+                  )}
+                >
+                  <ThumbSign thumb={thumb} />
+                  {label}
+                  {mine && <ChosenTick className="absolute right-1.5 top-1.5" />}
+                </Button>
+              );
+            })}
           </div>
           <p role="status" className="text-xs text-sub">
             {myThumb
@@ -107,12 +116,15 @@ export function ThumbsVoteCard({
           </p>
         </>
       ) : totals ? (
-        <p role="status" className="text-sm text-text">
-          <span className="font-semibold">
-            Keep going {totals.keep} · Move on {totals.move}.
-          </span>{" "}
-          {thumbsVerdict(totals)}
-        </p>
+        <div className="space-y-1.5">
+          <ThumbRows keep={totals.keep} move={totals.move} />
+          <p role="status" className="text-sm text-text">
+            <span className="font-semibold">
+              Keep going {totals.keep} · Move on {totals.move}.
+            </span>{" "}
+            {thumbsVerdict(totals)}
+          </p>
+        </div>
       ) : (
         <p role="status" className="text-sm text-text">
           {thumbsHiddenLine(poll.voters, false)}

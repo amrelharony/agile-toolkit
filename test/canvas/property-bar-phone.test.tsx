@@ -135,7 +135,7 @@ describe("PropertyPanel touch sizes", () => {
       expect(b).toHaveClass("pointer-coarse:h-11", "pointer-coarse:w-11", "shrink-0");
       // The visible dot: 14 px with a mouse (unchanged), 20 px on touch.
       const dot = b.firstElementChild as HTMLElement;
-      expect(dot).toHaveClass("w-3.5", "h-3.5", "rounded-full", "pointer-coarse:w-5");
+      expect(dot).toHaveClass("w-3.5", "h-3.5", "pointer-coarse:w-5");
       expect(dot).toHaveAttribute("aria-hidden", "true");
     }
   };

@@ -11,11 +11,17 @@
 
 import { useId, useState } from "react";
 import { Check } from "lucide-react";
+import { choiceArt } from "@/components/collab/vote-room/answer-art";
+import { InkArt } from "@/components/ink/ink-art";
+import { TallyStrokes } from "@/components/ink/tally-strokes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ChoiceRoundResult, ChoiceSheet } from "@/lib/realtime/vote-room/choice";
 import { focusFirstInvalid } from "@/lib/utils/form";
 import { handCountResult, validateHandCounts, type HandCounts } from "./model";
+
+/** A typed count, drawn in strokes beside its box, so a 12 meant to be a 2 shows at once. */
+const typedCount = (typed = "") => (/^\d+$/.test(typed.trim()) ? Number(typed) : 0);
 
 export function CountHands({
   sheet,
@@ -42,6 +48,7 @@ export function CountHands({
   const check = validateHandCounts(sheet, typed, minN);
   const errors = tried && !check.ok ? check.errors : {};
   const several = sheet.mode !== "single";
+  const art = choiceArt(sheet);
   const what = sheet.mode === "dots" ? "Dots on it" : "People who picked it";
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -87,11 +94,20 @@ export function CountHands({
         Totals show from {minN} people.
       </p>
       <ul className="space-y-2">
-        {sheet.options.map((o) => (
+        {sheet.options.map((o, i) => (
           <li key={o.id} className="flex items-center justify-between gap-3">
-            <label htmlFor={`${formId}-${o.id}`} className="min-w-0 break-words text-sm text-text">
-              {o.text}
-            </label>
+            <div className="flex min-w-0 items-center gap-2.5">
+              {art && <InkArt drawing={art[i]} still className="h-9 w-9 shrink-0" />}
+              <div className="min-w-0">
+                <label
+                  htmlFor={`${formId}-${o.id}`}
+                  className="block break-words text-sm text-text"
+                >
+                  {o.text}
+                </label>
+                <TallyStrokes count={typedCount(typed.counts[o.id])} roomy />
+              </div>
+            </div>
             <Input
               id={`${formId}-${o.id}`}
               inputMode="numeric"
@@ -111,9 +127,12 @@ export function CountHands({
       </ul>
       {several && (
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor={`${formId}-people`} className="text-sm text-text">
-            People who answered
-          </label>
+          <div>
+            <label htmlFor={`${formId}-people`} className="block text-sm text-text">
+              People who answered
+            </label>
+            <TallyStrokes count={typedCount(typed.people)} roomy />
+          </div>
           <Input
             id={`${formId}-people`}
             inputMode="numeric"

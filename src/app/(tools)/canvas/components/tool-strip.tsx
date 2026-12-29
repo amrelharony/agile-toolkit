@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Eraser, Lock, LockOpen } from "lucide-react";
+import { Lock, LockOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   ROVING_TOOLBAR_ATTR,
@@ -16,16 +16,19 @@ import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { useStylePatch } from "../hooks/use-style-patch";
 import { isPenKitTool, toolDef } from "../lib/tool-catalog";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
+import { BOARD_PAPER, BarDivider, DAB, DOCK_CORNERS } from "./bar-parts";
+import { BandSample, InkBlot, NoteSwatch, StrokeSample } from "./ink-swatches";
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
   STICKY_COLORS,
   colorName,
+  inkShown,
   inksOn,
-  onColor,
   sharedValue,
 } from "./property-sections/shared";
+import { ToolIcon } from "./tool-icon";
 import { PEN_WIDTHS } from "./tools-sheet";
 
 /** The tools whose colours stand over the dock while they're armed. */
@@ -73,7 +76,9 @@ function Strip({
       data-board-chrome="bottom"
       data-canvas-export-ignore="true"
       className={cn(
-        "flex w-full max-w-[28rem] items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm transition-opacity",
+        "flex w-full max-w-[28rem] items-center gap-0.5 p-[3.5px] transition-opacity",
+        DOCK_CORNERS,
+        BOARD_PAPER,
         away ? "pointer-events-none opacity-0" : "pointer-events-auto"
       )}
     >
@@ -130,17 +135,20 @@ function Colours({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** A colour: a 44 px target round its dot, ringed and ticked when it's the one in use. */
+/** A colour: a 44 px target round a note of it, or a blot of its ink (`ink`), ringed and ticked when it's the one in use. */
 function Dot({
   color,
   label,
   on,
   onPick,
+  ink,
 }: {
   color: string;
   label: string;
   on: boolean;
   onPick: () => void;
+  /** A colour to draw with: its place in the row. Unset: a note's. */
+  ink?: number;
 }) {
   return (
     <button
@@ -151,16 +159,11 @@ function Dot({
       onClick={onPick}
       className="flex h-11 w-11 shrink-0 grow items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex h-7 w-7 items-center justify-center rounded-full border border-text/30",
-          on && "ring-2 ring-accent ring-offset-2 ring-offset-surface"
-        )}
-        style={{ background: color }}
-      >
-        {on && <Check className={cn("h-4 w-4", onColor(color))} strokeWidth={3} />}
-      </span>
+      {ink === undefined ? (
+        <NoteSwatch color={color} on={on} className="h-8 w-8" />
+      ) : (
+        <InkBlot color={color} on={on} i={ink} className="h-7 w-7" tick="h-4 w-4" />
+      )}
     </button>
   );
 }
@@ -170,18 +173,19 @@ export function nextWidth(widths: readonly number[], width: number): number {
   return widths[(widths.indexOf(width) + 1) % widths.length];
 }
 
-/** A pen's width: its line as drawn, and a tap for the next one. */
+/** A pen's width: a stroke of it, and a tap for the next one. */
 function WidthButton({
   label,
   widths,
   width,
-  line,
+  sample,
   onPick,
 }: {
   label: string;
   widths: readonly number[];
   width: number;
-  line: (w: number) => number;
+  /** The width's stroke, as the button shows it. */
+  sample: ReactNode;
   onPick: (w: number) => void;
 }) {
   const next = nextWidth(widths, width);
@@ -194,16 +198,10 @@ function WidthButton({
       onClick={() => onPick(next)}
       className={BUTTON}
     >
-      <span
-        aria-hidden="true"
-        className="block w-6 rounded-full bg-text"
-        style={{ height: line(width) }}
-      />
+      {sample}
     </button>
   );
 }
-
-const Divider = () => <span aria-hidden="true" className="mx-0.5 h-6 w-px shrink-0 bg-border" />;
 
 /**
  * Over the dock while a tool with a colour is armed: the Pen's or the
@@ -252,7 +250,7 @@ export function ToolStrip() {
             />
           ))}
         </Colours>
-        <Divider />
+        <BarDivider />
         <button
           type="button"
           aria-label="Keep Sticky on"
@@ -260,7 +258,7 @@ export function ToolStrip() {
           title={kept ? "Sticky stays on after each note" : "Keep Sticky on, for a run of notes"}
           onMouseDown={keepBoardFocus}
           onClick={() => setKept(!kept)}
-          className={cn(BUTTON, kept && "bg-accent/20 text-accent hover:text-accent")}
+          className={cn(BUTTON, kept && [DAB, "hover:text-accent"])}
         >
           <Keep className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -280,7 +278,7 @@ export function ToolStrip() {
           onClick={() => setTool(ink.current)}
           className={cn(BUTTON, "gap-2 px-3 text-sm text-text")}
         >
-          <back.icon className="h-5 w-5" aria-hidden="true" />
+          <ToolIcon tool={back} className="h-6 w-6" />
           {back.label}
         </button>
       </Strip>
@@ -292,18 +290,20 @@ export function ToolStrip() {
     <Strip label={pen ? "Pen options" : "Highlighter options"} away={away} testId="tool-strip">
       <Colours label={pen ? "Pen colour" : "Highlighter colour"}>
         {pen
-          ? inksOn(paper, PAINT_COLORS).map(({ color, shown, name }) => (
+          ? inksOn(paper, PAINT_COLORS).map(({ color, shown, name }, i) => (
               <Dot
                 key={color}
+                ink={i}
                 color={shown}
                 label={`Pen colour ${name}`}
                 on={penColor === color}
                 onPick={() => setPenColor(color)}
               />
             ))
-          : HIGHLIGHTER_COLORS.map((c) => (
+          : HIGHLIGHTER_COLORS.map((c, i) => (
               <Dot
                 key={c}
+                ink={i}
                 color={c}
                 label={`Highlighter colour ${colorName(c)}`}
                 on={highlighter.color === c}
@@ -311,13 +311,13 @@ export function ToolStrip() {
               />
             ))}
       </Colours>
-      <Divider />
+      <BarDivider />
       {pen ? (
         <WidthButton
           label="Pen width"
           widths={PEN_WIDTHS}
           width={penWidth}
-          line={(w) => Math.min(w, 12)}
+          sample={<StrokeSample color={inkShown(paper, penColor)} width={Math.min(penWidth, 12)} />}
           onPick={setPenWidth}
         />
       ) : (
@@ -325,7 +325,12 @@ export function ToolStrip() {
           label="Highlighter width"
           widths={HIGHLIGHTER_WIDTHS}
           width={highlighter.width}
-          line={(w) => Math.min(Math.round(w / 3), 12)}
+          sample={
+            <BandSample
+              color={highlighter.color}
+              band={Math.min(Math.round(highlighter.width / 3), 12)}
+            />
+          }
           onPick={(w) => rememberStyle("highlighter", { width: w })}
         />
       )}
@@ -337,7 +342,7 @@ export function ToolStrip() {
         onClick={() => setTool("eraser")}
         className={BUTTON}
       >
-        <Eraser className="h-5 w-5" aria-hidden="true" />
+        <ToolIcon tool={toolDef("eraser")} className="h-6 w-6" />
       </button>
     </Strip>
   );
@@ -383,9 +388,10 @@ export function SelectionStrip({ objects }: { objects: readonly WhiteboardObject
   return (
     <Strip label={`${label}s`} away={away} testId="selection-strip">
       <Colours label={label}>
-        {colours.map(({ color, shown, name }) => (
+        {colours.map(({ color, shown, name }, i) => (
           <Dot
             key={color}
+            ink={kind === "ink" ? i : undefined}
             color={shown}
             label={`${label} ${name}`}
             on={current === color}

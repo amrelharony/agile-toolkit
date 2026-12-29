@@ -54,6 +54,7 @@ import {
   type TeamCheckId,
 } from "@/lib/team-assessments/checks";
 import { TEAM_ASSESSMENTS_ACTIONS } from "@/lib/history/event-actions";
+import { CHECK_PICTURES } from "@/lib/ink/drawings/options/team-assessments";
 import { AMR_KEPT_PRIVATE } from "@/lib/mascot/pictures/kept-private";
 import { AMR_TRAFFIC_LIGHT } from "@/lib/mascot/pictures/traffic-light";
 import {
@@ -627,6 +628,7 @@ export function TeamAssessmentsClient() {
               value={checkId}
               onPick={pick}
               disabledReason={busy ? LIVE_PICKER_REASON : null}
+              art={(inst) => CHECK_PICTURES[inst.id]}
               details={(inst) => <p className="text-xs text-sub">{waysLine(inst)}</p>}
             />
           )}

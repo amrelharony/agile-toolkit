@@ -2,17 +2,17 @@
 
 // Recharts lives here so the SLO Builder route loads it only when the chart
 // mounts. slo-builder-client.tsx imports this via next/dynamic.
+import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import { Legend } from "@/components/charts/chart-legend";
 import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ReferenceLine,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { chartTheme, CHART_COLORS } from "@/components/charts/chart-theme";
+  asDrawn,
+  baseAxis,
+  CHART_COLORS,
+  chartLegend,
+  chartTheme,
+  valueAxis,
+} from "@/components/charts/chart-theme";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { BudgetDay } from "@/lib/slo/budget";
 
@@ -40,15 +40,19 @@ export function BudgetUsedChart({ data, series, width, height }: BudgetUsedChart
       margin={{ top: 8, right: 12, left: -8, bottom: 4 }}
       accessibilityLayer={false}
     >
-      <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
-      <XAxis dataKey="date" tick={{ fill: chartTheme.axisColor, fontSize: 11 }} minTickGap={24} />
+      <CartesianGrid {...ruledRows} />
+      <XAxis {...baseAxis} dataKey="date" minTickGap={24} />
       <YAxis
+        {...valueAxis}
         unit="%"
         domain={[0, (max: number) => Math.max(100, Math.ceil(max / 10) * 10)]}
-        tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
       />
-      <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => `${v}%`} />
-      <Legend wrapperStyle={chartTheme.legendStyle} />
+      <Tooltip
+        contentStyle={chartTheme.tooltipStyle}
+        formatter={(v) => `${v}%`}
+        itemSorter={asDrawn}
+      />
+      <Legend {...chartLegend} />
       <ReferenceLine y={100} stroke={chartTheme.axisColor} strokeDasharray="6 4" />
       {series.map((slo, i) => (
         <Line
@@ -59,6 +63,7 @@ export function BudgetUsedChart({ data, series, width, height }: BudgetUsedChart
           dataKey={(d: BudgetDay) => d.used[slo.id]}
           name={slo.name}
           stroke={CHART_COLORS[i % CHART_COLORS.length]}
+          legendType="plainline"
           strokeWidth={2}
           dot={false}
         />

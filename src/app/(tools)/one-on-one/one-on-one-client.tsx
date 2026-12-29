@@ -13,6 +13,11 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
+import { TallyStrokes } from "@/components/ink/tally-strokes";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -50,7 +55,7 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { keptNote } from "@/lib/utils/undo-note";
-import { AGENDA_MAX, AgendaItemRow, STATUS_TONE } from "./agenda-item";
+import { AGENDA_MAX, AgendaItemRow } from "./agenda-item";
 import { CadenceSection } from "./cadence-section";
 import { DetailsForm } from "./details-form";
 import { FromCoaching } from "./from-coaching";
@@ -65,6 +70,7 @@ import {
   cadenceVerdict,
   carriedAgenda,
   followUpText,
+  isIsoDay,
   meetingsThisMonth,
   memberFor,
   normalizeCadence,
@@ -77,6 +83,7 @@ import {
   type Meeting,
   type OneOnOneCadence,
 } from "./model";
+import { AtTheTable, Pair, STATUS_ART, STATUS_SLIP } from "./one-on-one-art";
 import { StartForm, type StartValues } from "./start-form";
 
 type ListUpdate<T> = (list: readonly T[]) => T[];
@@ -374,6 +381,7 @@ export function OneOnOneClient() {
   const pastCadence = reports.filter((r) => r.overdueBy !== null).length;
   const addressed = addressedShare(meetings);
   const overdue = overdueActions(meetings, today);
+  const thisMonth = meetingsThisMonth(meetings, today);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -490,14 +498,32 @@ export function OneOnOneClient() {
           variant="compact"
           icon={CalendarRange}
           label="Meetings this month"
-          value={meetingsThisMonth(meetings, today)}
+          value={
+            <>
+              {thisMonth}
+              <TallyStrokes count={thisMonth} className="mt-1.5" />
+            </>
+          }
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
           icon={AlertCircle}
           label="Action items overdue"
-          value={overdue}
+          value={
+            <>
+              {overdue}
+              {overdue > 0 && (
+                <Tally
+                  shape="sheet"
+                  count={overdue}
+                  tone="danger"
+                  limit={12}
+                  className="mt-1.5 flex"
+                />
+              )}
+            </>
+          }
           tone={overdue > 0 ? "danger" : "default"}
         />
         <StatCard
@@ -506,14 +532,35 @@ export function OneOnOneClient() {
           // "Addressed" covers every path off Open: discussed, given an
           // action, or done. A carried-over item counts once, in its copy.
           label="Addressed"
-          value={addressed === null ? "—" : `${Math.round(addressed * 100)}%`}
+          value={
+            <>
+              {addressed === null ? "—" : `${Math.round(addressed * 100)}%`}
+              {addressed !== null && (
+                <Meter value={addressed * 100} fill="bg-success" className="mb-1 mt-2" />
+              )}
+            </>
+          }
           hint="discussed, actioned or done"
         />
         <StatCard
           variant="compact"
           icon={CalendarClock}
           label="Past their cadence"
-          value={reports.some((r) => r.targetDays !== null) ? pastCadence : "—"}
+          value={
+            <>
+              {reports.some((r) => r.targetDays !== null) ? pastCadence : "—"}
+              {pastCadence > 0 && (
+                <Tally
+                  shape="head"
+                  count={pastCadence}
+                  of={reports.length}
+                  tone="warning"
+                  limit={12}
+                  className="mt-1.5 flex"
+                />
+              )}
+            </>
+          }
           hint={`of ${reports.length === 1 ? "1 report" : `${reports.length} reports`}`}
           tone={pastCadence > 0 ? "warning" : "default"}
         />
@@ -531,28 +578,32 @@ export function OneOnOneClient() {
       </SectionCard>
 
       {activeMeeting && (
-        <section
-          aria-label="Active 1:1"
-          className="rounded-lg border border-accent/40 bg-accent/5 p-4 mb-4"
-        >
+        <section aria-label="Active 1:1" className="ink-box p-4 mb-4">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
-            <div className="min-w-0">
-              <div className="text-xs uppercase tracking-wider text-accent">Active 1:1</div>
-              {/* Focus lands here when a past 1:1 is opened (tabIndex -1: not a tab stop). */}
-              <h3
-                ref={refFor("active")}
-                tabIndex={-1}
-                className="text-sm font-medium text-text break-words rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                {/* bdi: after an Arabic name the date would read 10-12-2026. */}
-                <bdi>{activeMeeting.manager}</bdi> ↔ <bdi>{activeMeeting.report}</bdi> ·{" "}
-                {activeMeeting.date || "No date"}
-              </h3>
-              {activeMeeting.description && !editingDetails && (
-                <p className="mt-1 text-xs text-sub whitespace-pre-wrap">
-                  {activeMeeting.description}
-                </p>
-              )}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+              <AtTheTable
+                manager={activeMeeting.manager}
+                report={activeMeeting.report}
+                date={activeMeeting.date}
+              />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-accent">Active 1:1</div>
+                {/* Focus lands here when a past 1:1 is opened (tabIndex -1: not a tab stop). */}
+                <h3
+                  ref={refFor("active")}
+                  tabIndex={-1}
+                  className="text-sm font-medium text-text break-words rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  {/* bdi: after an Arabic name the date would read 10-12-2026. */}
+                  <bdi>{activeMeeting.manager}</bdi> ↔ <bdi>{activeMeeting.report}</bdi> ·{" "}
+                  {activeMeeting.date || "No date"}
+                </h3>
+                {activeMeeting.description && !editingDetails && (
+                  <p className="mt-1 text-xs text-sub whitespace-pre-wrap">
+                    {activeMeeting.description}
+                  </p>
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-1">
               {!editingDetails && (
@@ -594,7 +645,7 @@ export function OneOnOneClient() {
             </div>
           )}
 
-          <div className="text-xs uppercase tracking-wider text-sub mb-2">Agenda</div>
+          <div className="text-xs font-semibold text-sub mb-2">Agenda</div>
           <div className="mb-3">
             <AgendaAddForm onAdd={(text) => addAgendaItem(activeMeeting, text)} />
             <FromCoaching meeting={activeMeeting} preview={preview} onAdd={addAgendaItem} />
@@ -606,7 +657,7 @@ export function OneOnOneClient() {
               when one exists.
             </p>
           ) : (
-            <ul className="mb-4 space-y-2" aria-label="Agenda">
+            <ul className="mb-4 space-y-2 @container" aria-label="Agenda">
               {activeMeeting.agenda.map((a) => (
                 <AgendaItemRow
                   key={a.id}
@@ -621,7 +672,7 @@ export function OneOnOneClient() {
             </ul>
           )}
 
-          <div className="text-xs uppercase tracking-wider text-sub mb-2">Notes</div>
+          <div className="text-xs font-semibold text-sub mb-2">Notes</div>
           <Textarea
             value={notesDraft}
             onChange={(e) => setNotesDraft(e.target.value)}
@@ -653,8 +704,8 @@ export function OneOnOneClient() {
         </EmptyState>
       ) : (
         pastMeetings.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-xs uppercase tracking-wider text-sub">Past meetings</div>
+          <div className="@container space-y-2">
+            <div className="text-xs font-semibold text-sub">Past meetings</div>
             <ResortChip isStale={isStale} onResort={resort} what="Dates" />
             {pastMeetings.map((m) => {
               const expanded = expandedPast.has(m.id);
@@ -666,7 +717,7 @@ export function OneOnOneClient() {
                     <button
                       type="button"
                       onClick={() => togglePastExpanded(m.id)}
-                      className="flex flex-1 items-center gap-2 min-w-0 py-3 pl-3 text-left"
+                      className="flex flex-1 items-center gap-2 min-w-0 py-2 pl-3 text-left"
                       aria-expanded={expanded}
                     >
                       {expanded ? (
@@ -677,17 +728,35 @@ export function OneOnOneClient() {
                           aria-hidden="true"
                         />
                       )}
-                      {/* Wraps on a phone rather than cut the report's name off; one
-                          line, cut short, from sm up where there's room: the whole
-                          line is its title. */}
-                      <span
-                        className="min-w-0 break-words text-sm text-text sm:truncate"
-                        title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
-                      >
-                        {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
-                      </span>
-                      <span className="text-xs text-sub shrink-0">
-                        {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}
+                      {isIsoDay(m.date) ? (
+                        <CalendarLeaf date={m.date} small />
+                      ) : (
+                        <span className="w-[2.15rem] shrink-0" aria-hidden="true" />
+                      )}
+                      <Pair manager={m.manager} report={m.report} />
+                      {/* The items go under the names where one line has no room for both. */}
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {/* Wraps in a narrow row rather than cut the report's name off; one
+                            line, cut short, where there's room: the whole line is its title. */}
+                        <span
+                          className="min-w-0 break-words text-sm text-text @2xl:truncate"
+                          title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
+                        >
+                          {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
+                        </span>
+                        <span className="flex min-w-0 max-w-full items-center gap-2">
+                          <span className="shrink-0 text-xs text-sub">
+                            {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}
+                          </span>
+                          <Tally
+                            shape="slip"
+                            count={m.agenda.filter((a) => a.status === "done").length}
+                            of={m.agenda.length}
+                            tone="success"
+                            limit={8}
+                            className="hidden @md:flex"
+                          />
+                        </span>
                       </span>
                     </button>
                     <div className="flex items-center gap-1 shrink-0 pr-3">
@@ -722,15 +791,23 @@ export function OneOnOneClient() {
                       {m.agenda.map((a) => (
                         <div
                           key={a.id}
-                          className={`rounded-md border p-2 text-xs ${STATUS_TONE[a.status]}`}
+                          className={`flex items-center gap-2 p-2 text-xs ${STATUS_SLIP[a.status]}`}
                         >
-                          <span className="text-xs uppercase tracking-wider mr-2 font-data text-sub">
-                            {STATUS_LABELS[a.status]}
-                          </span>
-                          <span className="text-text">{a.text}</span>
-                          {followUpText(a) && (
-                            <div className="text-xs mt-1 text-sub">→ {followUpText(a)}</div>
-                          )}
+                          <InkArt
+                            drawing={STATUS_ART[a.status]}
+                            still
+                            rich
+                            className="h-8 w-8 shrink-0"
+                          />
+                          <div className="min-w-0 break-words">
+                            <span className="mr-2 text-xs font-semibold text-sub">
+                              {STATUS_LABELS[a.status]}
+                            </span>
+                            <span className="text-text">{a.text}</span>
+                            {followUpText(a) && (
+                              <div className="text-xs mt-1 text-sub">→ {followUpText(a)}</div>
+                            )}
+                          </div>
                         </div>
                       ))}
                       {m.notes && (

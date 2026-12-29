@@ -20,6 +20,7 @@
 
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Hand } from "lucide-react";
+import { notePaper } from "@/components/boards/board-art";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AmrBeside } from "@/components/shared/amr-still";
@@ -38,6 +39,8 @@ import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
 import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
 import { AMR_RESULTS_ARE_IN } from "@/lib/mascot/pictures/results-are-in";
 import { AMR_WAITING_FOR_HOST } from "@/lib/mascot/pictures/waiting-for-host";
+import { cn } from "@/lib/utils";
+import { HiddenPile, RaisedHand } from "./wall-art";
 import { WallPostForm } from "./wall-post-form";
 import { WallPostList } from "./wall-post-list";
 import { WallScoreCard } from "./wall-score-card";
@@ -301,7 +304,13 @@ function ParticipantWallRoom({
                   </p>
                 </AmrBeside>
               ) : handsFirst ? (
-                handRow
+                <div className="flex items-center gap-4">
+                  <RaisedHand
+                    up={room.handUp}
+                    place={queuePlace >= 0 ? queuePlace + 1 : undefined}
+                  />
+                  <div className="min-w-0 flex-1">{handRow}</div>
+                </div>
               ) : round.open ? (
                 <WallPostForm
                   onPost={(text) => room.post(text, replyTo?.id)}
@@ -323,17 +332,25 @@ function ParticipantWallRoom({
                     picture={AMR_HIDDEN_UNTIL_REVEAL}
                     className="rounded-lg border border-dashed border-border px-3 py-2.5"
                   >
-                    <p className="text-sm text-sub">
-                      {round.count} {round.count === 1 ? "post" : "posts"} so far. The host shows
-                      them all at once.
-                    </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 text-sm text-sub">
+                        {round.count} {round.count === 1 ? "post" : "posts"} so far. The host shows
+                        them all at once.
+                      </p>
+                      <HiddenPile count={round.count} />
+                    </div>
                   </AmrBeside>
                   {room.mine.length > 0 && (
-                    <ol className="space-y-2">
+                    <ol className="space-y-3">
                       {room.mine.map((p) => (
                         <li
                           key={p.id}
-                          className="space-y-1 rounded-lg border border-accent bg-card p-3"
+                          // Dashed until the host has it.
+                          className={cn(
+                            "ink-note space-y-1 border-2 border-accent p-3",
+                            p.status !== "posted" && "border-dashed"
+                          )}
+                          style={notePaper("warning")}
                         >
                           <p className="break-words text-sm text-text">{p.text}</p>
                           <div className="flex flex-wrap items-center gap-2">

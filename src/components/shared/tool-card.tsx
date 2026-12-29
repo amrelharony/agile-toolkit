@@ -67,6 +67,7 @@ export function ToolCard({
         panel ink-host group relative flex flex-col gap-3
         p-4 sm:p-5
         overflow-hidden
+        print:break-inside-avoid
         transition-[transform,box-shadow,background-color] duration-fast
         hover:bg-[var(--cardH)]
         hover:shadow-xl

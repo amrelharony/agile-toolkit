@@ -12,12 +12,15 @@
 
 import { forwardRef } from "react";
 import { ArrowDown, ArrowUp, Check, PencilLine, Trash2 } from "lucide-react";
+import { InkTick } from "@/components/ink/ink-tick";
 import { Button } from "@/components/ui/button";
+import { nib } from "@/lib/ink/draft";
 import type { QuizItem } from "@/lib/stores/workspace-types";
 import { questionHasPlaceholder } from "@/lib/quiz/bank";
 import { optionLetter } from "@/lib/quiz/game";
 import { QUIZ_KIND_LABEL, rightOrder } from "@/lib/quiz-tool/form";
 import { cn } from "@/lib/utils";
+import { KindPicture } from "./pictures";
 
 /** Where the closeness check stands: the Guide's runs loaded, still loading, or failed. */
 export type GuideCheck =
@@ -74,6 +77,31 @@ const CHIP_CLASS: Record<QuestionStatus["chip"], string> = {
   "Too close to the Guide's wording": "border-danger/50 bg-danger/10",
 };
 
+/** On paper 16 wide: a box still to tick, brackets with nothing in them, two sheets that lie on each other. */
+const STATUS_MARKS: Record<Exclude<QuestionStatus["chip"], "Ready">, string> = {
+  "Check this": nib("M2.6 3L13.2 2.6L13.6 13.2L3 13.6Z", 1.7, 3),
+  "Has [brackets] to fill": nib(
+    "M5.6 2.4L2.6 2.6L2.8 13.6L5.8 13.4M10.4 2.4L13.4 2.6L13.2 13.6L10.2 13.4",
+    1.8,
+    5
+  ),
+  "Too close to the Guide's wording": nib(
+    "M1.8 1.8L10 1.6L10.2 10.8L2 11ZM5.8 5.2L14 5L14.2 14.2L6 14.4Z",
+    1.6,
+    7
+  ),
+};
+
+/** Where a question stands, as a mark beside its words. */
+function StatusMark({ chip }: { chip: QuestionStatus["chip"] }) {
+  if (chip === "Ready") return <InkTick still className="h-4 w-4" />;
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true" focusable="false">
+      <path className="ink-fill-ink" d={STATUS_MARKS[chip]} />
+    </svg>
+  );
+}
+
 const shortText = (s: string, max = 50) =>
   s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 
@@ -115,6 +143,7 @@ export const QuestionRow = forwardRef<HTMLParagraphElement, QuestionRowProps>(fu
     <li className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-3">
       <div className="flex min-w-0 flex-wrap items-start gap-2">
         <span className="shrink-0 font-data text-sm text-sub">{n}.</span>
+        <KindPicture kind={q.kind} />
         <div className="min-w-0 flex-1 basis-48 space-y-1">
           <p
             ref={promptRef}
@@ -128,10 +157,11 @@ export const QuestionRow = forwardRef<HTMLParagraphElement, QuestionRowProps>(fu
             {q.tags && q.tags.length > 0 && <span>· {q.tags.join(", ")}</span>}
             <span
               className={cn(
-                "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium text-text",
+                "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium text-text",
                 CHIP_CLASS[status.chip]
               )}
             >
+              <StatusMark chip={status.chip} />
               {status.chip}
             </span>
           </p>
@@ -176,7 +206,12 @@ export const QuestionRow = forwardRef<HTMLParagraphElement, QuestionRowProps>(fu
                     <span>
                       {optionLetter(i)}. {o}
                     </span>
-                    {right && <span className="text-xs">Right answer</span>}
+                    {right && (
+                      <span className="inline-flex items-baseline gap-1 text-xs">
+                        <InkTick still className="h-4 w-4 self-center" />
+                        Right answer
+                      </span>
+                    )}
                   </li>
                 );
               })}

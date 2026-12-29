@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Send, Users } from "lucide-react";
+import { GuestIdentity, RoleTag } from "@/app/(guest)/guest/guest-identity";
 import { Button } from "@/components/ui/button";
 import { InkArt } from "@/components/ink/ink-art";
 import { toolboxArt } from "@/lib/ink/drawings/pages/toolbox";
@@ -54,17 +55,7 @@ export function GuestToolPlaceholder({ toolId, entityId, role, profile }: Props)
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Back
           </Link>
-          <span
-            className={`text-xs uppercase font-bold ${
-              role === "editor"
-                ? "text-warning"
-                : role === "commenter"
-                  ? "text-success"
-                  : "text-accent"
-            }`}
-          >
-            {role}
-          </span>
+          <RoleTag role={role} />
         </header>
 
         <div className="ink-host bg-surface border border-border rounded-lg p-4 space-y-3">
@@ -78,14 +69,11 @@ export function GuestToolPlaceholder({ toolId, entityId, role, profile }: Props)
           </p>
           <p className="text-xs text-sub">
             You&apos;re here as{" "}
-            <span className="inline-flex max-w-full items-center gap-1.5 font-semibold text-text [overflow-wrap:anywhere]">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: profile.color }}
-                aria-hidden="true"
-              />
-              {profile.displayName}
-            </span>
+            <GuestIdentity
+              name={profile.displayName}
+              color={profile.color}
+              className="max-w-full align-middle font-semibold"
+            />
             .
           </p>
           <div className="text-xs text-sub flex items-center gap-1.5">

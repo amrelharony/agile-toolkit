@@ -14,7 +14,9 @@
 
 import { useId, useState } from "react";
 import { Calculator, ChevronDown } from "lucide-react";
+import { Ruler } from "@/components/ink/ruler";
 import { Button } from "@/components/ui/button";
+import { rulerFor } from "@/components/stories/points-ruler";
 import { cn } from "@/lib/utils";
 import {
   cardAtOrAbove,
@@ -25,8 +27,46 @@ import {
   validateThreePoint,
   type ThreePointDraft,
   type ThreePointField,
+  type ThreePointInput,
+  type ThreePointResult,
   type ThreePointStart,
 } from "@/lib/estimation/three-point";
+
+/**
+ * The three cases on one line of points: hollow at each case, a band for the
+ * likely range, a dot at the expected size and a flag at the card it rounds up to.
+ */
+function CasesOnRuler({
+  cases,
+  result,
+  card,
+}: {
+  cases: ThreePointInput;
+  result: ThreePointResult;
+  card: number;
+}) {
+  const { optimistic, likely, pessimistic } = cases;
+  const { from, to, step } = rulerFor(optimistic, Math.max(pessimistic, card, result.high));
+  return (
+    <div className="max-w-md">
+      <Ruler
+        min={from}
+        max={to}
+        ticks={(to - from) / step}
+        marks={[
+          { kind: "range", from: result.low, to: result.high },
+          ...[optimistic, likely, pessimistic].map((at) => ({ kind: "before" as const, at })),
+          { kind: "flag", at: card },
+          { kind: "now", at: result.expected },
+        ]}
+      />
+      <div className="flex justify-between px-2 font-data text-xs text-sub" aria-hidden="true">
+        <span>{formatPoints(from)}</span>
+        <span>{formatPoints(to)}</span>
+      </div>
+    </div>
+  );
+}
 
 /** A native select sized like <Input>: 44px on touch, 36px for a mouse at md+. */
 const SELECT_CLASS =
@@ -121,6 +161,9 @@ export function ThreePointCheck({
               when the cases don't add up, so a screen reader reads the new
               size once they do (a live region inserted with its text often
               goes unread). */}
+          {checked.ok && result && card !== null && (
+            <CasesOnRuler cases={checked.values} result={result} card={Number(card)} />
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-text">
               {result && card !== null && (

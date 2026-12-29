@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { motion } from "framer-motion";
-import { CalendarCheck, Clock, Gamepad2, History, Play, Star, Tag, Users, Zap } from "lucide-react";
+import { CalendarCheck, Gamepad2, History, Play, Tag } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { peopleLabel } from "../sizes";
 import { validateUseDay, type UseDraft } from "../uses";
 import { DockClock } from "./dock-clock";
 import { FavoriteToggle } from "./favorite-toggle";
+import { ActivityPicture, CardsUnder, EnergyMark, PeopleMark, TimeMark } from "./marks";
 
 /**
  * The activity on screen: how to run it, its time-box on the docked timer,
@@ -84,13 +85,15 @@ export const FeaturedCard = forwardRef<
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.25, ease: "easeOut" }}
+      className="relative print:break-inside-avoid"
     >
-      <Card className="bg-card border-accent-cyan/30 shadow-neon-cyan">
+      <CardsUnder />
+      <Card className="ink-box relative">
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 shrink-0 text-accent" aria-hidden="true" />
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+              <ActivityPicture category={icebreaker.category} className="sm:h-28 sm:w-28" />
+              <div className="min-w-0 space-y-1">
                 <CardTitle
                   as="h2"
                   ref={headingRef}
@@ -99,10 +102,10 @@ export const FeaturedCard = forwardRef<
                 >
                   {icebreaker.name}
                 </CardTitle>
+                <CardDescription className="text-sub text-sm">
+                  {icebreaker.description}
+                </CardDescription>
               </div>
-              <CardDescription className="text-sub text-sm">
-                {icebreaker.description}
-              </CardDescription>
             </div>
             <FavoriteToggle
               name={icebreaker.name}
@@ -127,15 +130,15 @@ export const FeaturedCard = forwardRef<
               {icebreaker.category}
             </Badge>
             <Badge variant="outline" className="bg-card-hover text-sub border-border">
-              <Clock className="w-3 h-3 mr-1" aria-hidden="true" />
+              <TimeMark minutes={icebreaker.timeMinutes} className="mr-1.5 h-5 w-5" />
               {icebreaker.timeMinutes} minutes
             </Badge>
             <Badge variant="outline" className="bg-card-hover text-sub border-border">
-              <Users className="w-3 h-3 mr-1" aria-hidden="true" />
+              <PeopleMark className="mr-1.5 h-5 w-5" />
               {peopleLabel(icebreaker)}
             </Badge>
             <Badge variant="outline" className={ENERGY_COLORS[icebreaker.energyLevel]}>
-              <Zap className="w-3 h-3 mr-1" aria-hidden="true" />
+              <EnergyMark level={icebreaker.energyLevel} className="mr-1.5 h-5 w-5" />
               {icebreaker.energyLevel} energy
             </Badge>
             {usedText && (

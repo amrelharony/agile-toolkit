@@ -8,10 +8,11 @@
  * credit line.
  */
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { CircleDot, Copy, MessagesSquare, Sparkles, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { AmrStill } from "@/components/shared/amr-still";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
@@ -244,6 +245,24 @@ function Details({ handle }: { handle: KickoffHandle }) {
   );
 }
 
+/**
+ * Which parts run across both columns of the sheet: the lead, one whose lines
+ * are rated (its scales and their grid need the width), and any part that would
+ * stand with nothing beside it.
+ */
+export function acrossTheSheet(sections: readonly { ratings?: boolean }[]): boolean[] {
+  const across = sections.map((def, i) => i === 0 || Boolean(def.ratings));
+  let left: number | null = null;
+  sections.forEach((_, i) => {
+    if (across[i]) {
+      if (left !== null) across[left] = true;
+      left = null;
+    } else left = left === null ? i : null;
+  });
+  if (left !== null) across[left] = true;
+  return across;
+}
+
 export function KickoffView({
   handle,
   context,
@@ -262,6 +281,7 @@ export function KickoffView({
   const { kickoff: k, example } = handle;
   const format = formatOf(k);
   const gaps = kickoffGaps(k);
+  const across = acrossTheSheet(format.sections);
   const [roomOpen, setRoomOpen] = useState(false);
   const roomRef = useRef<HTMLDivElement>(null);
 
@@ -269,7 +289,21 @@ export function KickoffView({
     <div className="space-y-4">
       <p className="text-sm text-sub">
         {[format.name, dayLabel(k.date)].filter(Boolean).join(" · ")}
-        {k.participants && k.participants.length > 0 && <> · With {k.participants.join(", ")}</>}
+        {k.participants && k.participants.length > 0 && (
+          <>
+            {" "}
+            · With{" "}
+            {k.participants.map((name, i) => (
+              <Fragment key={`${name}-${i}`}>
+                {i > 0 && ", "}
+                <span className="inline-flex items-center gap-1 align-middle">
+                  <PersonBadge name={name} className="h-7 w-7" />
+                  {name}
+                </span>
+              </Fragment>
+            ))}
+          </>
+        )}
       </p>
       {k.brief?.trim() && <p className="whitespace-pre-wrap text-sm text-text">{k.brief}</p>}
       <AgreeBar handle={handle} />
@@ -285,7 +319,7 @@ export function KickoffView({
         contentClassName="space-y-2"
       >
         {gaps.length > 0 ? (
-          <ul className="list-disc space-y-1 pl-5 text-sm text-text" aria-label="What's still open">
+          <ul className="ink-points space-y-1 text-sm text-text" aria-label="What's still open">
             {gaps.map((g) => (
               <li key={g.id} data-gap={g.id}>
                 {g.text}
@@ -303,10 +337,24 @@ export function KickoffView({
         )}
       </SectionCard>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {format.sections.map((def) => (
-          <KickoffSection key={`${k.id}:${def.id}`} handle={handle} def={def} />
-        ))}
+      {/* Where there's room, one sheet: the parts share their frames, and the lead part runs across the top. */}
+      <div className="@container">
+        <div className="taped grid grid-cols-1 gap-4 @xl:grid-cols-2 @xl:gap-0 @xl:pl-[1.75px] @xl:pt-[1.75px]">
+          {format.sections.map((def, i) => (
+            <KickoffSection
+              key={`${k.id}:${def.id}`}
+              handle={handle}
+              def={def}
+              className={cn(
+                "@xl:-ml-[1.75px] @xl:-mt-[1.75px] @xl:rounded-[3px] @xl:border-[1.75px] @xl:border-text @xl:shadow-none",
+                // On paper each part is whole, its top edge too: cut by a page's end, one
+                // grew past its row, and what follows printed over it.
+                "print:!mt-0 print:break-inside-avoid",
+                across[i] && "@xl:col-span-2"
+              )}
+            />
+          ))}
+        </div>
       </div>
 
       {format.hasSliders && <SlidersCard key={`${k.id}:sliders`} handle={handle} />}

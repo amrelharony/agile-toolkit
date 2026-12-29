@@ -15,7 +15,11 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import { Wand2 } from "lucide-react";
-import { CellBoard } from "@/components/boards/cell-board";
+import { CellBoard, type BoardArt } from "@/components/boards/cell-board";
+import { ClockFace } from "@/components/ink/day-clock";
+import { paintedIn } from "@/components/ink/heading-icon";
+import { Meter } from "@/components/ink/meter";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { AmrStill } from "@/components/shared/amr-still";
 import { Button } from "@/components/ui/button";
 import { TRAY_CELL, cardCell, cellKey, moveCard, type BoardCell } from "@/lib/boards/model";
@@ -27,6 +31,7 @@ import {
   applyLayout,
   goingOf,
   layoutOf,
+  minutesOf,
   oneLine,
   quoted,
   seatsText,
@@ -38,12 +43,26 @@ import {
 import type { OpenSpaceSession } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import type { OpenSpaceHandle } from "./event-handle";
+import { RoomDoor, roomPaints } from "./room-art";
 
 export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
   const e = handle.event;
   const uid = useId();
   const layout = useMemo(() => layoutOf(e), [e]);
   const problems = useMemo(() => agendaProblems(e), [e]);
+  const paints = useMemo(() => roomPaints(e.spaces), [e.spaces]);
+  const art = useMemo<BoardArt<OpenSpaceSession>>(() => {
+    const starts = new Map(e.slots.map((s) => [s.id, s.start]));
+    return {
+      lane: (lane) => <RoomDoor tone={paints.get(lane.id)} />,
+      laneTone: (lane) => paints.get(lane.id),
+      row: (row) => {
+        const start = starts.get(row.id);
+        return start ? <ClockFace minute={minutesOf(start)} /> : null;
+      },
+      cardTone: (s) => (s.col ? paints.get(s.col) : undefined),
+    };
+  }, [e.slots, paints]);
   const [preview, setPreview] = useState<LayoutSuggestion | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const suggestRef = useRef<HTMLButtonElement>(null);
@@ -152,7 +171,7 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
             </p>
           </div>
         ) : (
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-text">
+          <ul className="ink-points space-y-0.5 text-sm text-text" style={paintedIn("warning")}>
             {problems.map((p) => (
               <li key={`${p.kind}:${p.sessionIds.join(",")}`} className="break-words">
                 {p.text}
@@ -191,8 +210,11 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
             ) : (
               <ul className="space-y-1 text-sm text-text">
                 {preview.placements.map((p) => (
-                  <li key={p.sessionId} className="break-words">
-                    {quoted(titleOf(p.sessionId))}: {spaceName(p.space)}, {slotName(p.slot)}
+                  <li key={p.sessionId} className="flex min-w-0 items-start gap-2">
+                    <RoomDoor tone={paints.get(p.space)} className="h-5 w-[1.05rem]" />
+                    <span className="min-w-0 break-words">
+                      {quoted(titleOf(p.sessionId))}: {spaceName(p.space)}, {slotName(p.slot)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -238,21 +260,38 @@ export function AgendaPanel({ handle }: { handle: OpenSpaceHandle }) {
         cards={e.sessions}
         label="Agenda"
         onChange={onMove}
+        art={art}
         cardLabel={(s) => oneLine(s.text) || "Untitled session"}
         renderCard={(s) => {
           const space = spaceOf(e, s);
           const going = goingOf(s);
           const over = space?.seats !== undefined && going > space.seats;
           return (
-            <p className="mt-1 flex min-w-0 flex-wrap gap-x-2 gap-y-0.5 text-xs text-sub">
-              {s.owner && <span className="min-w-0 break-words">{s.owner}</span>}
-              <span>{going} going</span>
+            <>
+              <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sub">
+                {s.owner && (
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <PersonBadge name={s.owner} className="h-7 w-7" />
+                    <span className="min-w-0 break-words">{s.owner}</span>
+                  </span>
+                )}
+                <span>{going} going</span>
+                {space?.seats !== undefined && (
+                  <span className={over ? "font-medium text-danger" : undefined}>
+                    {`${seatsText(space.seats)}${over ? ", too few" : ""}`}
+                  </span>
+                )}
+              </p>
               {space?.seats !== undefined && (
-                <span className={over ? "font-medium text-danger" : undefined}>
-                  {`${seatsText(space.seats)}${over ? ", too few" : ""}`}
-                </span>
+                <Meter
+                  small
+                  value={going}
+                  max={space.seats}
+                  fill={over ? "bg-danger" : undefined}
+                  className="mt-1.5"
+                />
               )}
-            </p>
+            </>
           );
         }}
       />

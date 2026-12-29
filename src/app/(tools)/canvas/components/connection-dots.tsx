@@ -115,7 +115,7 @@ export function ConnectionDots({
               zIndex: BOARD_Z.handles,
             }}
           >
-            <span className="h-2 w-2 rounded-full border border-accent bg-surface transition-transform group-hover:scale-150 group-hover:bg-accent motion-reduce:transition-none" />
+            <span className="h-2 w-2 rounded-full border-[1.5px] border-accent bg-surface transition-transform group-hover:scale-150 group-hover:bg-accent motion-reduce:transition-none" />
           </div>
         );
       })}

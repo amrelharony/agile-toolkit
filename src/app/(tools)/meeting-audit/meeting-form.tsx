@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { RHYTHM_ART } from "@/lib/ink/drawings/options/meeting-audit";
 import { MEETING_CADENCES, TOOL_TEXT_MAX, type MeetingCadence } from "@/lib/stores/workspace-types";
 import {
   ATTENDEES_MAX,
@@ -20,6 +21,12 @@ import {
   type MeetingField,
   type MeetingValues,
 } from "@/lib/meeting-audit/model";
+
+const CADENCE_OPTIONS = MEETING_CADENCES.map((c) => ({
+  value: c,
+  label: CADENCE_LABEL[c],
+  art: RHYTHM_ART[c],
+}));
 
 /** How often it meets: one of the five cadences, required, with its error under it. */
 function CadencePicker({
@@ -47,7 +54,7 @@ function CadencePicker({
         value={value}
         onValueChange={onChange}
         aria-describedby={errorId}
-        options={MEETING_CADENCES.map((c) => ({ value: c, label: CADENCE_LABEL[c] }))}
+        options={CADENCE_OPTIONS}
       />
       {error && (
         <p id={errorId} className="text-xs text-danger" role="alert">

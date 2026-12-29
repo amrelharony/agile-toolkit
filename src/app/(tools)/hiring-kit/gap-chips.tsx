@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
+import { EMPTY_CHAIR, ONE_PERSON } from "@/lib/ink/drawings/options/hiring-kit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { isExampleId } from "@/lib/utils/example-id";
 
@@ -88,10 +90,15 @@ export function GapChips({
               type="button"
               variant="outline"
               size="sm"
-              className="h-auto md-fine:h-auto max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
+              className="h-auto md-fine:h-auto max-w-full whitespace-normal py-1.5 text-left [overflow-wrap:anywhere]"
               onClick={() => onAdd(chip.name, chip.kind === "gap" ? GAP_WHY : ONE_PERSON_WHY)}
             >
               <Plus aria-hidden="true" />
+              <InkArt
+                drawing={chip.kind === "gap" ? EMPTY_CHAIR : ONE_PERSON}
+                still
+                className="!h-7 !w-7 shrink-0"
+              />
               {gapChipText(chip)}
             </Button>
           </li>

@@ -10,12 +10,13 @@ import {
   DECISION_TITLE_MAX,
   canReplace,
   decisionLabel,
+  isDecided,
   optionsOf,
   roleHolders,
   templateOf,
 } from "@/lib/decisions/model";
 import { TEMPLATES } from "@/lib/decisions/templates";
-import { isIsoDate } from "@/lib/sprints/calendar";
+import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
 import { isExampleId } from "@/lib/utils/example-id";
 import { DACI_ACTIONS, DECISION_ACTIONS, RAPID_ACTIONS } from "@/lib/history/event-actions";
 
@@ -106,6 +107,14 @@ export function byNumberDesc(a: Decision, b: Decision): number {
 /** The records `d` replaced (their supersededBy is d). */
 export function supersededRecords(list: readonly Decision[], id: string): Decision[] {
   return list.filter((x) => x.supersededBy === id && x.id !== id);
+}
+
+/** The days each decided record took, counted as `timeToDecide` counts them for its median. */
+export function daysToDecide(list: readonly Decision[]): number[] {
+  return list.flatMap((d) => {
+    const [from, to] = [isoDayNumber(d.date), isoDayNumber(d.decidedAt)];
+    return isDecided(d.status) && from !== null && to !== null && to >= from ? [to - from] : [];
+  });
 }
 
 /** Why one record can't replace another (replacementError). */

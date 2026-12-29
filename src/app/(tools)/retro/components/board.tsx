@@ -58,6 +58,7 @@ import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { RotateCcw, Eraser } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { VoteStrip } from "@/components/retro/vote-dots";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { InkMoment } from "@/components/ink/ink-moment";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,7 @@ import { retroVerdict } from "../verdict";
 import { loadedOverallPanel } from "./overall-chunks";
 import { PhaseIndicator } from "./phase-indicator";
 import { TimerWidget } from "./timer-widget";
+import { ActionFlag, columnPictures } from "./retro-art";
 import { RetroColumnPanel } from "./retro-column-panel";
 import { LastRetroActions } from "./last-retro-actions";
 import { SINGLE_VOTER, VoterPicker } from "./voter-picker";
@@ -1108,6 +1110,7 @@ export function Board({
   const drawn = drawnCards(state);
   const actionCount = drawn.filter((c) => c.isActionItem).length;
   const gridClass = columnGridClass(state.format.columns.length);
+  const pictures = columnPictures(state.format.columns);
   const verdict = retroVerdict({ ...state, cards: drawn }, facts);
   const unowned =
     state.phase === "actions" && drawn.some((c) => c.isActionItem && !(c.assignee ?? "").trim());
@@ -1123,8 +1126,8 @@ export function Board({
       {onClearExample && hasExampleItems(state.cards) && <ExampleNotice onClear={clearExample} />}
       <div className="space-y-5">
         {/* ── Board Header ─────────────────────────────────── */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 space-y-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 grow basis-80 space-y-2">
             <PhaseIndicator
               current={state.phase}
               onAdvance={handleAdvancePhase}
@@ -1135,20 +1138,28 @@ export function Board({
                 {topLevelCards} card{topLevelCards !== 1 ? "s" : ""}
               </span>
               {state.phase === "vote" && (
-                <span className="min-w-0 text-accent font-semibold">
-                  {`${votesLeft} ${votesLeft === 1 ? "vote" : "votes"} remaining${activeVoter ? ` for ${activeVoter}` : ""}`}
+                <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <VoteStrip left={votesLeft} of={budget} />
+                  <span className="min-w-0 text-accent font-semibold">
+                    {`${votesLeft} ${votesLeft === 1 ? "vote" : "votes"} remaining${activeVoter ? ` for ${activeVoter}` : ""}`}
+                  </span>
                 </span>
               )}
               {(state.phase === "write" || state.phase === "vote") && (
                 <VotesEach value={budget} onChange={handleVotesChange} />
               )}
               {state.phase === "actions" && actionCount > 0 && (
-                <span className="inline-flex flex-col items-start">
-                  <span className="text-accent-green font-semibold">
-                    {actionCount} action item{actionCount !== 1 ? "s" : ""}
+                <span className="relative inline-flex flex-col items-start">
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-text">
+                    <ActionFlag on />
+                    <span>
+                      {actionCount} action item{actionCount !== 1 ? "s" : ""}
+                    </span>
                   </span>
                   {/* An ink moment: the retro reached its actions. */}
-                  <InkMoment mark="flourish" />
+                  <span className="absolute inset-x-0 top-full">
+                    <InkMoment mark="flourish" />
+                  </span>
                 </span>
               )}
             </div>
@@ -1234,6 +1245,7 @@ export function Board({
             shownCards={shownCards}
             onUpdate={onUpdate}
             timeUp={overSince !== null}
+            timeLeft={timerLeft}
             thumbs={roomThumbs}
             log={log}
           />
@@ -1339,6 +1351,7 @@ export function Board({
               <RetroColumnPanel
                 key={col.key}
                 column={col}
+                picture={pictures?.[col.key]}
                 cards={colCards}
                 allCards={shownCards}
                 phase={state.phase}

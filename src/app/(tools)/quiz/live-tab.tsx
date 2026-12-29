@@ -33,6 +33,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Play, Plus, Target, X } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
+import { InkArt } from "@/components/ink/ink-art";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -40,6 +41,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { WAY_PHONES, WAY_SCREEN } from "@/lib/ink/drawings/options/quiz";
 import { playableQuestions } from "@/lib/quiz/bank";
 import {
   BUILT_IN_SETS,
@@ -76,6 +78,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import type { PracticeMeta } from "./practice-run";
 import { EXAMPLE_NOT_SAVED, NOTHING_SAVED, SAVED_TO_RESULTS } from "./practise-tab";
 import type { ScreenEnd } from "./screen-run";
+import { PickedPicture, sourcePicture } from "./pictures";
 import { SELECT_CLASS } from "./select-class";
 
 const loadingLine = (what: string) =>
@@ -551,49 +554,51 @@ export function LiveTab({
   return (
     <div className="min-w-0 space-y-5">
       <div className="min-w-0 space-y-1.5 sm:max-w-md">
-        <Field label="Questions from" className="min-w-0" hint={hint || undefined}>
-          {(control) => (
-            <select
-              {...control}
-              ref={pickerRef}
-              aria-describedby={
-                [control["aria-describedby"], held ? `${id}-held` : null]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-              className={SELECT_CLASS}
-              value={held ? held.subject.sourceId : sourceId}
-              disabled={Boolean(held)}
-              onChange={(e) => {
-                setSourceId(e.target.value);
-                setNote(null);
-                setTeamError(null);
-              }}
-            >
-              <optgroup label="Built-in sets">
-                {BUILT_IN_SETS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title} ({s.count})
-                  </option>
-                ))}
-              </optgroup>
-              {(quizzes.length > 0 || (held && !held.subject.builtIn)) && (
-                <optgroup label="My quizzes">
-                  {quizzes.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.title}
+        <PickedPicture drawing={sourcePicture(held ? held.subject.sourceId : sourceId)}>
+          <Field label="Questions from" className="min-w-0" hint={hint || undefined}>
+            {(control) => (
+              <select
+                {...control}
+                ref={pickerRef}
+                aria-describedby={
+                  [control["aria-describedby"], held ? `${id}-held` : null]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                className={SELECT_CLASS}
+                value={held ? held.subject.sourceId : sourceId}
+                disabled={Boolean(held)}
+                onChange={(e) => {
+                  setSourceId(e.target.value);
+                  setNote(null);
+                  setTeamError(null);
+                }}
+              >
+                <optgroup label="Built-in sets">
+                  {BUILT_IN_SETS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title} ({s.count})
                     </option>
                   ))}
-                  {held &&
-                    !held.subject.builtIn &&
-                    !quizzes.some((b) => b.id === held.subject.sourceId) && (
-                      <option value={held.subject.sourceId}>{held.subject.title}</option>
-                    )}
                 </optgroup>
-              )}
-            </select>
-          )}
-        </Field>
+                {(quizzes.length > 0 || (held && !held.subject.builtIn)) && (
+                  <optgroup label="My quizzes">
+                    {quizzes.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title}
+                      </option>
+                    ))}
+                    {held &&
+                      !held.subject.builtIn &&
+                      !quizzes.some((b) => b.id === held.subject.sourceId) && (
+                        <option value={held.subject.sourceId}>{held.subject.title}</option>
+                      )}
+                  </optgroup>
+                )}
+              </select>
+            )}
+          </Field>
+        </PickedPicture>
         {held && (
           <p id={`${id}-held`} className="text-sm text-sub">
             {ended ? LIVE_PICKER_CLOSE_REASON : LIVE_PICKER_REASON}
@@ -621,9 +626,12 @@ export function LiveTab({
       </div>
 
       <section aria-labelledby={`${id}-own`} className="min-w-0 space-y-3">
-        <h2 id={`${id}-own`} className="text-base font-semibold text-text">
-          {LIVE_WAY_NAMES.ownDevice}
-        </h2>
+        <div className="flex min-w-0 items-center gap-3">
+          <InkArt drawing={WAY_PHONES} still rich className="h-[4.5rem] w-[4.5rem] shrink-0" />
+          <h2 id={`${id}-own`} className="min-w-0 text-base font-semibold text-text">
+            {LIVE_WAY_NAMES.ownDevice}
+          </h2>
+        </div>
         <QuizRoomHost
           tool="quiz"
           toolName="Quiz"
@@ -664,12 +672,17 @@ export function LiveTab({
         aria-labelledby={`${id}-screen`}
         className="min-w-0 space-y-3 border-t border-border pt-4"
       >
-        <h2 id={`${id}-screen`} className="text-base font-semibold text-text">
-          {LIVE_WAY_NAMES.oneScreen}
-        </h2>
-        <p className="text-sm text-sub">
-          The group answers together on this screen. Present, at the top of the page, fills it.
-        </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <InkArt drawing={WAY_SCREEN} still rich className="h-[4.5rem] w-[4.5rem] shrink-0" />
+          <div className="min-w-0 space-y-1">
+            <h2 id={`${id}-screen`} className="text-base font-semibold text-text">
+              {LIVE_WAY_NAMES.oneScreen}
+            </h2>
+            <p className="text-sm text-sub">
+              The group answers together on this screen. Present, at the top of the page, fills it.
+            </p>
+          </div>
+        </div>
         <div className="flex min-w-0 items-center gap-3">
           <Switch
             id={`${id}-teams`}

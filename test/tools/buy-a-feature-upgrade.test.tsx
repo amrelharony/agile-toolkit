@@ -165,9 +165,9 @@ function renderPage() {
   );
 }
 
-/** A KPI tile's value, by its label (the tiles' labels are the uppercase ones). */
+/** A KPI tile's value, by its label (the tiles are the kit's, held by a strip of tape). */
 const kpi = (label: string) =>
-  screen.getAllByText(label).find((el) => el.className.includes("uppercase"))?.nextSibling
+  screen.getAllByText(label).find((el) => el.closest(".taped"))?.parentElement?.nextSibling
     ?.textContent;
 
 /** Click Undo on the toast labelled `label` (the latest one). */

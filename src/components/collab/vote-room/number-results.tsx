@@ -4,7 +4,8 @@
  * A revealed number round: how many answered and the median, always; the
  * lowest, the middle half (quartiles), the highest and a 10-bucket
  * histogram only from 5 answers (before that it says why they are
- * missing). Plain bars, no chart library.
+ * missing). All of it on one ruled line (`number-line.tsx`), no chart
+ * library.
  */
 
 import { useEffect, useId, useRef } from "react";
@@ -16,12 +17,15 @@ import {
   type NumberSheet,
   type RevealedNumber,
 } from "@/lib/realtime/vote-room/number";
+import { LineKey, NumberLine } from "./number-line";
 import { ResultsIntro } from "./results-intro";
 
 export interface NumberResultsProps {
   sheet: NumberSheet;
   revealed: RevealedNumber;
   minN: number;
+  /** The real answer, once the host has added it: a flag on the line. The caller says it in words. */
+  realAnswer?: number | null;
   /** Move focus to the "Results" heading on mount: Reveal just replaced the control that had it. */
   focusHeading?: boolean;
   /** Amr beside the heading: a round just revealed. */
@@ -40,6 +44,7 @@ export function NumberResults({
   sheet,
   revealed,
   minN,
+  realAnswer,
   focusHeading = false,
   amr = false,
 }: NumberResultsProps) {
@@ -58,7 +63,6 @@ export function NumberResults({
         .map((count, k) => ({ count, range: numberBucketRange(k, sheet) }))
         .filter((b): b is { count: number; range: [number, number] } => b.range !== null)
     : [];
-  const top = Math.max(1, ...buckets.map((b) => b.count));
   const label = (range: [number, number]) =>
     range[0] === range[1] ? amount(range[0]) : `${amount(range[0])}–${amount(range[1])}`;
 
@@ -84,13 +88,19 @@ export function NumberResults({
         </h3>
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs text-sub">Median</dt>
+            <dt className="flex items-center gap-1 text-xs text-sub">
+              <LineKey mark="median" />
+              Median
+            </dt>
             <dd className="font-data text-lg text-text">{amount(revealed.median)}</dd>
           </div>
           {spread && (
             <>
               <div>
-                <dt className="text-xs text-sub">Middle half</dt>
+                <dt className="flex items-center gap-1 text-xs text-sub">
+                  <LineKey mark="middle" />
+                  Middle half
+                </dt>
                 <dd className="font-data text-text">
                   {amount(spread.q1)} to {amount(spread.q3)}
                 </dd>
@@ -116,30 +126,17 @@ export function NumberResults({
               caption: sheet.title,
             }}
           >
-            <ul className="space-y-1.5">
-              {buckets.map((b) => (
-                <li
-                  key={`${b.range[0]}`}
-                  className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 text-xs"
-                >
-                  <span className="truncate text-sub">{label(b.range)}</span>
-                  <span className="h-3 rounded bg-card-hover">
-                    <span
-                      className="block h-3 rounded bg-accent/70"
-                      style={{ width: `${Math.round((b.count / top) * 100)}%` }}
-                    />
-                  </span>
-                  <span className="font-data text-text">{b.count}</span>
-                </li>
-              ))}
-            </ul>
+            <NumberLine sheet={sheet} revealed={revealed} realAnswer={realAnswer} />
           </ChartFigure>
         ) : (
-          <p className="text-xs text-sub">
-            The lowest, the highest, the middle half and the spread show from{" "}
-            {Math.max(minN, VOTE_LIMITS.minNSpread)} answers: with fewer, they would be close to
-            someone&apos;s exact answer.
-          </p>
+          <>
+            <NumberLine sheet={sheet} revealed={revealed} />
+            <p className="text-xs text-sub">
+              The lowest, the highest, the middle half and the spread show from{" "}
+              {Math.max(minN, VOTE_LIMITS.minNSpread)} answers: with fewer, they would be close to
+              someone&apos;s exact answer.
+            </p>
+          </>
         )}
       </div>
     </section>

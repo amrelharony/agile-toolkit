@@ -4,6 +4,9 @@ import { Fragment, useEffect, useMemo } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, CalendarClock, PlaneTakeoff, ScrollText } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { MiniCard } from "@/components/ink/play-card";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExportButton } from "@/components/shared/export-button";
 import { CadenceForm } from "@/components/sprints/cadence-form";
@@ -143,8 +146,8 @@ export function TeamCharter() {
         </p>
         <ProductGoalLine goal={productGoal} className="mb-3" />
         {purpose && (
-          <p className="mb-3 flex items-start gap-1.5 text-sm" data-field="team-purpose">
-            <PlaneTakeoff className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          <p className="mb-3 flex items-start gap-2.5 text-sm" data-field="team-purpose">
+            <HeadingIcon icon={PlaneTakeoff} seed="team-purpose" className="mt-0.5" />
             <span className="min-w-0 break-words">
               <span className="font-medium text-text">Team purpose: </span>
               <span className="text-text">{purpose.text}</span>{" "}
@@ -158,60 +161,63 @@ export function TeamCharter() {
             </span>
           </p>
         )}
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Charter documents">
+        <ul
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3"
+          aria-label="Charter documents"
+        >
           {cards.map((card) => {
             const tool = getToolById(card.toolId);
-            const Icon = tool?.icon;
             return (
               <li
                 key={card.id}
                 data-charter={card.id}
+                // A sheet of paper once it is written, the outline of one until then.
                 className={cn(
-                  "flex flex-col gap-1 rounded-lg border bg-card p-3",
-                  card.empty ? "border-dashed border-border" : "border-border"
+                  "flex gap-3 p-3",
+                  card.empty
+                    ? "rounded-lg border-[1.5px] border-dashed border-border bg-card"
+                    : "ink-box"
                 )}
               >
-                <div className="flex items-center gap-2">
-                  {Icon && <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />}
+                {tool && <ToolPicture tool={tool} className="h-14 w-14" />}
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <h3 className="text-sm font-semibold text-text">{card.title}</h3>
-                </div>
-                <p className={cn("text-sm", card.empty ? "text-sub" : "text-text")}>
-                  {card.status}
-                </p>
-                {card.detail && <p className="text-xs text-sub">{card.detail}</p>}
-                {card.references && (
-                  <ul aria-label="Reference stories by card" className="space-y-0.5 pt-0.5">
-                    {card.references.map((ref) => (
-                      <li key={ref.value} className="flex items-baseline gap-2 text-xs">
-                        <span className="w-6 shrink-0 text-right font-semibold tabular-nums text-text">
+                  <p className={cn("text-sm", card.empty ? "text-sub" : "text-text")}>
+                    {card.status}
+                  </p>
+                  {card.detail && <p className="text-xs text-sub">{card.detail}</p>}
+                  {card.references && (
+                    <ul aria-label="Reference stories by card" className="space-y-1.5 py-1">
+                      {card.references.map((ref) => (
+                        <li key={ref.value} className="flex items-center gap-2.5 text-xs">
                           <span className="sr-only">Card </span>
-                          {ref.value}
-                        </span>
-                        <span className="min-w-0 break-words text-sub">
-                          {ref.stories.map((s, i) => (
-                            <Fragment key={s.id}>
-                              {i > 0 && "; "}
-                              <Link
-                                href={card.href}
-                                className="text-accent underline-offset-2 hover:underline"
-                              >
-                                {s.title}
-                              </Link>
-                              {s.drift && <span className="text-warning"> ({s.drift})</span>}
-                            </Fragment>
-                          ))}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <Link
-                  href={card.href}
-                  className="mt-auto inline-flex items-center gap-1 pt-1 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11"
-                >
-                  {card.empty ? "Write it" : "Open"}
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                          <MiniCard value={ref.value} />
+                          <span className="min-w-0 break-words text-sub">
+                            {ref.stories.map((s, i) => (
+                              <Fragment key={s.id}>
+                                {i > 0 && "; "}
+                                <Link
+                                  href={card.href}
+                                  className="text-accent underline-offset-2 hover:underline"
+                                >
+                                  {s.title}
+                                </Link>
+                                {s.drift && <span className="text-warning"> ({s.drift})</span>}
+                              </Fragment>
+                            ))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Link
+                    href={card.href}
+                    className="mt-auto inline-flex items-center gap-1 pt-1 text-sm font-medium text-accent hover:underline pointer-coarse:min-h-11"
+                  >
+                    {card.empty ? "Write it" : "Open"}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
               </li>
             );
           })}

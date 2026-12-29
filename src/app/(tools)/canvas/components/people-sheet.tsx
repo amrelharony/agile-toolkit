@@ -1,7 +1,6 @@
 "use client";
 
 import { Eye, EyeOff, Focus, Star, StarOff, Users } from "lucide-react";
-import { firstChars } from "@/lib/utils/first-chars";
 import { useOpenBoardPresence } from "../hooks/use-board-presence";
 import {
   setCoFacilitator,
@@ -11,6 +10,7 @@ import {
 } from "../hooks/use-board-session";
 import { facilitatorRole } from "./canvas-overlays";
 import { CanvasSheet } from "./canvas-sheet";
+import { FacilitatorStar, PresenceBadge } from "./presence-badge";
 
 /**
  * A compact board's People sheet, from the top bar's presence stack: who
@@ -86,13 +86,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
             const coFacilitator = role === "co-facilitator";
             return (
               <li key={p.id} className="flex min-h-11 flex-wrap items-center gap-x-3 px-2">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-bg"
-                  style={{ background: p.color }}
-                >
-                  {firstChars(p.name).toUpperCase()}
-                </span>
+                <PresenceBadge name={p.name} color={p.color} followed={on} />
                 <span className="flex min-w-[5rem] flex-1 items-center gap-1.5 text-sm text-text">
                   <span className="truncate">{p.name}</span>
                   {role && (
@@ -100,9 +94,9 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                       role="img"
                       aria-label={role}
                       title={role}
-                      className="shrink-0 text-accent"
+                      className="inline-flex shrink-0"
                     >
-                      ★
+                      <FacilitatorStar />
                     </span>
                   )}
                 </span>

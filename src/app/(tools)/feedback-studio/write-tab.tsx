@@ -18,6 +18,9 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { Check, Pencil, Save, Trash2, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Balloon } from "@/components/ink/balloon";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
 import { EmptyState } from "@/components/shared/empty-state";
 import { part } from "@/components/shared/page-part";
 import { LoadExampleButton, isExampleId } from "@/components/tool-frame/example-data";
@@ -58,6 +61,7 @@ import { focusSoon } from "@/lib/utils/focus-soon";
 import { savedDay, todayLocalISO } from "@/lib/utils/formatters";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { KIND_ART, MODEL_ART } from "./feedback-art";
 import { Chip, Panel } from "./fields";
 import { dayLabel } from "./markdown";
 import type { RewriteSuggestion } from "@/lib/feedback-studio/rewrite";
@@ -465,9 +469,9 @@ export function WriteTab({
   return (
     <div className="space-y-4">
       <Panel id={`${uid}-compose`} title={editing ? "Edit the note" : "Write feedback"}>
-        <fieldset className="min-w-0 space-y-2">
+        <fieldset className="min-w-0 space-y-2 @container">
           <legend className="mb-1 text-sm text-text">Model</legend>
-          <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-2 @xl:grid-cols-3">
             {FEEDBACK_MODELS.map((m) => {
               const d = FEEDBACK_MODEL_DEFS[m];
               // https only, as every credit line (the sectioned kit stays off this chunk).
@@ -476,7 +480,7 @@ export function WriteTab({
                 <label
                   key={m}
                   className={cn(
-                    "flex min-w-0 cursor-pointer gap-2 rounded-lg border p-3 text-sm transition-colors",
+                    "grid min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] content-start items-start gap-x-2 gap-y-1.5 rounded-lg border p-3 text-sm transition-colors @xl:grid-cols-[auto_minmax(0,1fr)]",
                     "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
                     c.model === m
                       ? "border-2 border-accent bg-accent/10"
@@ -491,7 +495,13 @@ export function WriteTab({
                     onChange={() => setModel(m)}
                     className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
                   />
-                  <span className="min-w-0 space-y-1">
+                  {/* At the end of the line where it is narrow, over the words in a row of three. */}
+                  <ChoicePicture
+                    drawing={MODEL_ART[m]}
+                    chosen={c.model === m}
+                    className="col-start-3 row-start-1 h-14 w-14 @xl:col-start-2"
+                  />
+                  <span className="col-start-2 row-start-1 min-w-0 space-y-1 @xl:row-start-2">
                     <span className="block font-semibold text-text">{d.name}</span>
                     <span className="block text-sub">{d.useWhen}</span>
                     {d.credit && (
@@ -521,7 +531,7 @@ export function WriteTab({
         </fieldset>
 
         <div className="flex min-w-0 flex-wrap items-start gap-3">
-          <div className="min-w-0 space-y-1.5">
+          <div className="w-full min-w-0 space-y-1.5 sm:w-auto">
             <p className="text-sm text-text" aria-hidden="true">
               What it&apos;s about
             </p>
@@ -529,7 +539,12 @@ export function WriteTab({
               label="What it's about"
               value={c.kind}
               onValueChange={(kind) => setC((prev) => ({ ...prev, kind }))}
-              options={FEEDBACK_KINDS.map((k) => ({ value: k, label: FEEDBACK_KIND_LABELS[k] }))}
+              className="flex flex-nowrap sm:inline-flex [&>button]:flex-1 sm:[&>button]:flex-none"
+              options={FEEDBACK_KINDS.map((k) => ({
+                value: k,
+                label: FEEDBACK_KIND_LABELS[k],
+                art: KIND_ART[k],
+              }))}
             />
           </div>
           <PersonPicker
@@ -583,7 +598,7 @@ export function WriteTab({
             {checks.length === 0 ? (
               <p className="text-sub">Nothing to check: it reads clearly.</p>
             ) : (
-              <ul className="list-disc space-y-0.5 pl-5 text-sub">
+              <ul className="ink-points space-y-0.5 text-sub">
                 {checks.map((x) => {
                   const label = x.partId
                     ? def.parts.find((p) => p.id === x.partId)?.label
@@ -602,17 +617,21 @@ export function WriteTab({
         )}
 
         {composed && (
-          <div className="space-y-2">
+          <div className="space-y-3">
             <p className="text-sm font-medium text-text">
               Preview{" "}
               <span className="font-normal text-sub">
                 · {words} {words === 1 ? "word" : "words"}
               </span>
             </p>
-            <blockquote className="break-words rounded-md border-l-4 border-accent/40 bg-surface-deep px-3 py-2 text-sm text-text">
-              {composed}
-            </blockquote>
-            <CopyButton text={composed} label="Copy" aria-label="Copy the note" />
+            {/* A Wrap is written and handed over; the other two are said. */}
+            <Balloon tone="accent" tail={c.model === "wrap" ? "none" : "left"}>
+              <blockquote className="break-words text-sm text-text">{composed}</blockquote>
+            </Balloon>
+            {/* Clear of the balloon's tail. */}
+            <div className="pt-1.5">
+              <CopyButton text={composed} label="Copy" aria-label="Copy the note" />
+            </div>
           </div>
         )}
 
@@ -699,19 +718,34 @@ export function WriteTab({
                     if (el) rowRefs.current.set(n.id, el);
                     else rowRefs.current.delete(n.id);
                   }}
-                  className="min-w-0 space-y-2 rounded-md border border-border bg-surface-deep p-3"
+                  className="ink-box min-w-0 space-y-2 p-3"
                 >
-                  <div className="flex min-w-0 flex-wrap gap-1.5">
-                    <Chip>{FEEDBACK_MODEL_DEFS[n.model].short}</Chip>
-                    <Chip>{FEEDBACK_KIND_LABELS[n.kind]}</Chip>
-                    {n.for && <Chip>For {n.for}</Chip>}
-                    <Chip>
-                      {n.status === "given"
-                        ? n.givenOn
-                          ? `Given ${dayLabel(n.givenOn)}`
-                          : "Given"
-                        : "Draft"}
-                    </Chip>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <InkArt
+                      drawing={MODEL_ART[n.model]}
+                      still
+                      rich
+                      className="h-11 w-11 shrink-0"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 self-center">
+                      <Chip>{FEEDBACK_MODEL_DEFS[n.model].short}</Chip>
+                      <Chip>
+                        <InkArt
+                          drawing={KIND_ART[n.kind]}
+                          still
+                          className="mr-1 inline-block h-5 w-5 align-middle"
+                        />
+                        {FEEDBACK_KIND_LABELS[n.kind]}
+                      </Chip>
+                      {n.for && <Chip>For {n.for}</Chip>}
+                      {n.status === "given" ? (
+                        <span className="ink-stamp text-success">
+                          {n.givenOn ? `Given ${dayLabel(n.givenOn)}` : "Given"}
+                        </span>
+                      ) : (
+                        <Chip className="border-dashed border-text/60">Draft</Chip>
+                      )}
+                    </div>
                   </div>
                   <p className="line-clamp-3 break-words text-sm text-text">{text}</p>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -726,25 +760,28 @@ export function WriteTab({
                       Edit
                     </Button>
                     <CopyButton text={text} label="Copy" aria-label={`Copy ${name}`} />
-                    {n.status !== "given" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        aria-label={`Mark ${name} as given`}
-                        onClick={() => markGiven(n)}
-                      >
-                        <Check aria-hidden="true" />
-                        Mark as given
-                      </Button>
-                    )}
-                    <IconButton
-                      label={`Delete ${name}`}
-                      icon={<Trash2 aria-hidden="true" />}
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => remove(n)}
-                    />
+                    {/* Together, so the bin is never alone on a line. */}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {n.status !== "given" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Mark ${name} as given`}
+                          onClick={() => markGiven(n)}
+                        >
+                          <Check aria-hidden="true" />
+                          Mark as given
+                        </Button>
+                      )}
+                      <IconButton
+                        label={`Delete ${name}`}
+                        icon={<Trash2 aria-hidden="true" />}
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => remove(n)}
+                      />
+                    </span>
                   </div>
                 </li>
               );

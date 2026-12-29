@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Calendar,
@@ -13,6 +13,8 @@ import {
   RotateCcw,
   User,
 } from "lucide-react";
+import { Barrier } from "@/components/ink/barrier";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { useFlash } from "@/hooks/use-flash";
 import { useDayPick } from "@/hooks/use-today";
@@ -24,6 +26,7 @@ import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { standupDigest, type StandupPlaces } from "@/lib/standup/entries";
 import type { StandupEntry, StandupMode } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { BARRIER_FOLDED } from "@/lib/ink/drawings/options/standup";
 import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { AMR_STANDUP } from "@/lib/mascot/pictures/standup";
@@ -38,6 +41,7 @@ import {
 } from "./entry-card";
 import { byFocusKey, focusSoon } from "./focus";
 import { weeklyMarkdown } from "./markdown";
+import { AGE_LEVEL, Letters, MemberBadge } from "./marks";
 import {
   ageTone,
   blockerAgeDays,
@@ -57,11 +61,26 @@ const DigestSummary = dynamic(
   }
 );
 
-function Stat({ value, label, tone }: { value: number | string; label: string; tone: string }) {
+function Stat({
+  value,
+  label,
+  tone,
+  picture,
+}: {
+  value: number | string;
+  label: string;
+  tone: string;
+  /** What the number counts, drawn. Decorative. */
+  picture?: ReactNode;
+}) {
   return (
-    <div className="rounded-lg border border-border bg-surface p-3 text-center">
+    <div className="flex flex-col rounded-lg border border-border bg-surface p-3 text-center">
       <p className={cn("text-fluid-h3 font-data font-bold", tone)}>{value}</p>
       <p className="mt-0.5 text-xs text-sub">{label}</p>
+      {/* The same room with and without a picture: a post moves nothing. */}
+      <div className="mt-auto flex h-10 items-center justify-center pt-1" aria-hidden="true">
+        {picture}
+      </div>
     </div>
   );
 }
@@ -78,7 +97,7 @@ function EntryGrid({
   actions: EntryCardActions;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-3">
       {entries.map((e) => (
         <EntryCard
           key={e.id}
@@ -137,7 +156,7 @@ export function TodayView({
   // so one person can still have two for a day.
   const postedCount = new Set(todays.map((e) => personKey(e.member))).size;
   // Every open blocker, as the verdict and the Blockers tab count them.
-  const openCount = useMemo(() => openBlockers(entries).length, [entries]);
+  const open = useMemo(() => openBlockers(entries), [entries]);
   const digest = useMemo(() => standupDigest(entries, today, { places }), [entries, today, places]);
   const isAsync = mode === "async";
   const digestHeadingId = useId();
@@ -145,14 +164,34 @@ export function TodayView({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        <Stat value={postedCount} label="Posted" tone="text-accent" />
+        <Stat
+          value={postedCount}
+          label="Posted"
+          tone="text-accent"
+          picture={<Letters count={postedCount} posted />}
+        />
         {hasRoster ? (
-          <Stat value={notYet.length} label="Not yet" tone="text-warning" />
+          <Stat
+            value={notYet.length}
+            label="Not yet"
+            tone="text-warning"
+            picture={<Letters count={notYet.length} posted={false} />}
+          />
         ) : (
           // A 0 here read as everyone in; with no team, nobody is counted.
           <Stat value="—" label="Not yet: add your team" tone="text-sub" />
         )}
-        <Stat value={openCount} label="Open blockers" tone="text-danger" />
+        <Stat
+          value={open.length}
+          label="Open blockers"
+          tone="text-danger"
+          picture={
+            // Painted by the oldest one's age, which stands first.
+            open.length > 0 && (
+              <Barrier level={AGE_LEVEL[ageTone(blockerAgeDays(open[0], today))]} />
+            )
+          }
+        />
       </div>
 
       {isAsync && todays.length > 0 && (
@@ -226,9 +265,9 @@ export function TodayView({
             {notYet.map((m) => (
               <li
                 key={m}
-                className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-sub [overflow-wrap:anywhere]"
+                className="flex items-center gap-2 rounded-md border border-border bg-card py-1 pl-1.5 pr-3 text-sm text-sub [overflow-wrap:anywhere]"
               >
-                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <MemberBadge name={m} />
                 {m}
               </li>
             ))}
@@ -404,34 +443,43 @@ export function BlockersView({
             {open.map((e) => (
               <li
                 key={e.id}
-                className={cn("rounded-lg border p-4", AGE_BOX[ageTone(blockerAgeDays(e, today))])}
+                className={cn(
+                  "flex items-start gap-3 rounded-lg border p-4",
+                  AGE_BOX[ageTone(blockerAgeDays(e, today))]
+                )}
               >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <User className="h-3.5 w-3.5 shrink-0 text-sub" aria-hidden="true" />
-                  <span className="min-w-0 text-sm font-medium text-text">{e.member}</span>
-                  <span className="text-xs text-sub font-data">{shortDay(e.date)}</span>
-                  <span className="ml-auto">
-                    <BlockerAge entry={e} today={today} />
-                  </span>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm text-text">
-                  {e.blockers}
-                </p>
-                <BlockerDri entry={e} />
-                <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-                  <BlockerSendTo entry={e} onLinksChange={actions.onLinksChange} />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Resolve ${e.member}'s blocker`}
-                    data-focus-key={`blocker-resolve:${e.id}`}
-                    onClick={() => resolve(e)}
-                    className="gap-1.5 text-xs text-success hover:bg-success/10 hover:text-success"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Resolve
-                  </Button>
+                <Barrier
+                  level={AGE_LEVEL[ageTone(blockerAgeDays(e, today))]}
+                  className="h-10 w-10 sm:h-14 sm:w-14"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <MemberBadge name={e.member} />
+                    <span className="min-w-0 text-sm font-medium text-text">{e.member}</span>
+                    <span className="text-xs text-sub font-data">{shortDay(e.date)}</span>
+                    <span className="ml-auto">
+                      <BlockerAge entry={e} today={today} />
+                    </span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm text-text">
+                    {e.blockers}
+                  </p>
+                  <BlockerDri entry={e} />
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                    <BlockerSendTo entry={e} onLinksChange={actions.onLinksChange} />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Resolve ${e.member}'s blocker`}
+                      data-focus-key={`blocker-resolve:${e.id}`}
+                      onClick={() => resolve(e)}
+                      className="gap-1.5 text-xs text-success hover:bg-success/10 hover:text-success"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Resolve
+                    </Button>
+                  </div>
                 </div>
               </li>
             ))}
@@ -456,6 +504,7 @@ export function BlockersView({
                 key={e.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3"
               >
+                <InkArt drawing={BARRIER_FOLDED} still className="h-9 w-9 shrink-0" />
                 <span className="min-w-0 text-sm font-medium text-sub">{e.member}</span>
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm text-sub line-through">{e.blockers}</p>

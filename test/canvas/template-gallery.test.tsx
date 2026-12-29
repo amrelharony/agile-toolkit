@@ -531,8 +531,13 @@ describe("the gallery's cards", () => {
     // even where the dialog opens on the comic's paper, outside the board.
     expect(thumb.className).toContain("board-stage");
     expect(thumb.className).toContain("bg-bg");
-    // Four tinted frames (each with its name tab), their stickies, the header and the timer.
-    expect(thumb.querySelectorAll("rect").length).toBeGreaterThanOrEqual(4 * 2 + 4);
+    // Four tinted frames, each with its name tab, their stickies, the header and the timer.
+    const drawn = (kind: string) => thumb.querySelectorAll(`[data-small="${kind}"]`).length;
+    expect(drawn("frame")).toBe(4);
+    expect(drawn("tab")).toBe(4);
+    expect(drawn("sticky")).toBeGreaterThanOrEqual(4);
+    expect(drawn("text")).toBeGreaterThanOrEqual(1);
+    expect(drawn("timer")).toBe(1);
     expect(document.querySelectorAll("[data-template-thumbnail] svg")).toHaveLength(
       ALL_TEMPLATES.length
     );

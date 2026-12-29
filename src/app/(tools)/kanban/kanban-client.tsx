@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { CalendarRange } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -33,6 +34,8 @@ import { cycleWindow } from "@/lib/flow/cycle";
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { describedBoard } from "@/lib/kanban/workflow-view";
+import { FLOW_BOARD, SPRINT_BOARD } from "@/lib/ink/drawings/options/kanban";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import {
   BOARD_PARAM,
@@ -89,13 +92,20 @@ const EXAMPLE_DOD: readonly DodCriterion[] = [
   { id: exampleId("dod-docs"), label: "Docs updated", category: "docs", required: false },
 ];
 
-const BOARD_OPTIONS: { value: BoardView; label: string; description: string }[] = [
-  {
-    value: "sprint",
-    label: "Sprint board",
-    description: "The selected sprint's stories by status",
-  },
-  { value: "flow", label: "Flow board", description: "Free cards with classes of service" },
+const boardOption = (value: BoardView, name: string, description: string, art: InkDrawing) => ({
+  value,
+  ariaLabel: name,
+  description,
+  label: (
+    <span className="inline-flex items-center gap-1.5">
+      <InkArt drawing={art} still className="h-[1.625rem] w-[1.625rem]" />
+      {name}
+    </span>
+  ),
+});
+const BOARD_OPTIONS = [
+  boardOption("sprint", "Sprint board", "The selected sprint's stories by status", SPRINT_BOARD),
+  boardOption("flow", "Flow board", "Free cards with classes of service", FLOW_BOARD),
 ];
 
 /**

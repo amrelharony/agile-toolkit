@@ -8,10 +8,12 @@
  */
 
 import { useRef } from "react";
-import { Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import type { BoardPhase } from "../types";
 import { clearPlan, useShownPlan } from "../plan-store";
+import { ACTIVITY_ART } from "./retro-art";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -41,10 +43,15 @@ export function RetroPlanNote({ formatId, phase }: { formatId: string; phase: Bo
     <aside
       ref={ref}
       aria-label={phase === "write" ? "Opening activity" : "Closing activity"}
-      className="flex items-start gap-2 rounded-lg border border-accent/40 bg-card px-3 py-2"
+      className="ink-note flex items-start gap-3 px-3 py-2"
     >
-      <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-      <div className="min-w-0 flex-1 text-sm">
+      <InkArt
+        drawing={ACTIVITY_ART[phase === "write" ? "opening" : "closing"]}
+        still
+        rich
+        className="h-12 w-12 shrink-0"
+      />
+      <div className="min-w-0 flex-1 self-center text-sm">
         <p className="text-text">
           <span className="font-semibold">{phase === "write" ? "Open with" : "Close with"}:</span>{" "}
           {activity.name} <span className="text-xs text-sub">· {activity.minutes} min</span>

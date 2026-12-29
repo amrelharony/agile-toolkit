@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { Trash2, User } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Field } from "@/components/ui/field";
@@ -15,6 +15,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { RETRO_CARD_MAX, localDay } from "@/lib/retro/board";
 import { RETRO_ACTION_ROUTES, type RetroAction } from "@/lib/retro/actions";
 import { cn } from "@/lib/utils";
+import { CarriedArrow, DrawnBox, DueLeaf, OwnerMark } from "./action-marks";
 import { ISO_DAY, OWNER_MAX } from "./quick-add";
 
 /** Keep focus in an editor when one of its buttons is pressed, so its blur-save doesn't run first. */
@@ -139,11 +140,11 @@ function OwnerInPlace({
       title="Change the owner"
       aria-label={`${label}: ${name || "No owner"}`}
       className={cn(
-        "min-touch-coarse inline-flex h-9 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:max-w-44",
+        "min-touch-coarse inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-sm px-1 text-left text-xs transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:max-w-48",
         name ? "text-text" : "text-sub"
       )}
     >
-      <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <OwnerMark name={name} />
       <span dir="auto" className="truncate">
         {name || "No owner"}
       </span>
@@ -307,16 +308,18 @@ export function ActionRow({
           the box is the tap target: 44 px, pulled back by its -m-3 so the
           row keeps its spacing (it reaches the li's edge and the text's
           start, no further), with a 20 px box centred on the first line.
-          With a mouse it is just the 16 px box, as before. */}
-      <label className="mt-1 flex shrink-0 items-center justify-center pointer-coarse:-m-3 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:cursor-pointer">
+          With a mouse it is the 16 px box, as before, and the edge of the
+          drawing round it. */}
+      <label className="relative mt-1 flex shrink-0 items-center justify-center before:absolute before:-inset-1.5 before:content-[''] pointer-coarse:-m-3 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:cursor-pointer pointer-coarse:before:inset-0">
         <input
           type="checkbox"
-          className="h-4 w-4 shrink-0 accent-[var(--accent)] pointer-coarse:h-5 pointer-coarse:w-5"
+          className="peer h-4 w-4 shrink-0 opacity-0 pointer-coarse:h-5 pointer-coarse:w-5 forced-colors:opacity-100"
           checked={a.done}
           disabled={a.closedByTarget}
           aria-label={`Done: ${a.text}`}
           onChange={(e) => onDone(a, e.target.checked)}
         />
+        <DrawnBox checked={a.done} />
       </label>
       <div className="min-w-0 flex-1 basis-56">
         {edit.editing ? (
@@ -348,7 +351,12 @@ export function ActionRow({
         <div className="text-xs text-sub">
           {a.overdue && <span className="font-medium text-warning">Overdue · </span>}
           {a.closedByTarget && <span className="text-success">Done in the linked tool · </span>}
-          {a.carriedFrom && "Carried over · "}
+          {a.carriedFrom && (
+            <>
+              <CarriedArrow />
+              {"Carried over · "}
+            </>
+          )}
           {doneDay ? (
             <DoneDay action={a} day={doneDay} today={today} onSave={(day) => onDoneDay(a, day)} />
           ) : a.current ? (
@@ -370,13 +378,17 @@ export function ActionRow({
         {/* Saved when the field is left or on Enter: typing a year passes
             through 0002, 0020 and 0202, which would each be a saved edit
             (and briefly an overdue action). */}
-        <BlurInput
-          type="date"
-          aria-label={`Due date of ${a.text}`}
-          className="h-9 w-40"
-          value={a.dueDate ?? ""}
-          onCommit={(next) => onDueDate(a, next ? next : undefined)}
-        />
+        <span className="inline-flex items-start gap-1.5">
+          {/* Done without a day: there is nothing left to set one for. */}
+          {(a.dueDate || !a.done) && <DueLeaf date={a.dueDate} overdue={a.overdue} />}
+          <BlurInput
+            type="date"
+            aria-label={`Due date of ${a.text}`}
+            className="h-9 w-40"
+            value={a.dueDate ?? ""}
+            onCommit={(next) => onDueDate(a, next ? next : undefined)}
+          />
+        </span>
         {!a.current && !a.done && (
           <Button
             type="button"

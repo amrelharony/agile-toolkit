@@ -5,13 +5,14 @@
  * 60 characters each). The list's branches show as empty cards until their
  * first item, when the branch is written to the person's row; a person can
  * add a branch of their own, rename one and remove one with Undo (up to 8).
- * From `md` the map is drawn in ink beside the cards (decoration: the cards
- * are the accessible view). Things in common shows what people's maps
- * share, worked out here with no AI.
+ * Over the cards the map is drawn in ink, a branch in the paint of its card's
+ * notes (decoration: the cards are the accessible view). Things in common
+ * shows what people's maps share, worked out here with no AI.
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { paintedIn } from "@/components/ink/heading-icon";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { SectionCard } from "@/components/shared/section-card";
@@ -44,7 +45,9 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
 import { SELECT_CLASS } from "./fields";
 import type { KnowPageHandle } from "./know-handle";
+import { branchTone } from "./map-layout";
 import { MapView } from "./map-view";
+import { SharedBy } from "./pictures";
 import { PromptsPanel } from "./prompts-panel";
 
 const OWN_BRANCH = "A branch of their own.";
@@ -93,9 +96,21 @@ export function MapsTab({
   const [problem, setProblem] = useState<string | null>(null);
   const addRef = useRef<HTMLInputElement>(null);
   const things = useMemo(() => thingsInCommon(profiles), [profiles]);
+  const sharing = Math.max(0, ...things.map((t) => t.people.length));
 
   const branches = person ? shownBranches(person, settings.mapBranches) : [];
   const heads = person?.map?.heads ?? [];
+  const drawn = useMemo(
+    () =>
+      person
+        ? shownBranches(person, settings.mapBranches).map(({ head }) => ({
+            id: head.id,
+            label: head.label,
+            items: headItems(person, "map", head.id).map((i) => i.text),
+          }))
+        : [],
+    [person, settings.mapBranches]
+  );
 
   const addBranch = () => {
     if (!person) return;
@@ -193,76 +208,73 @@ export function MapsTab({
               <h3 id={`${whoId}-heading`} className="break-words text-base font-semibold text-text">
                 {person.name}&apos;s {partInSentence(KNOW_PART_HEADINGS.map)}
               </h3>
-              <MapView
-                name={person.name}
-                branches={heads.map((h) => ({
-                  head: h,
-                  items: headItems(person, "map", h.id).length,
-                }))}
-              />
+              <MapView name={person.name} branches={drawn} />
               {branches.map(({ head, prompt, written }) => (
-                <SectionItemsCard<SectionItem>
-                  key={`${person.id}:${head.id}`}
-                  def={{
-                    id: head.id,
-                    label: head.label,
-                    prompt,
-                    kind: "list",
-                    max: KNOW_MAX.branchItems,
-                    required: false,
-                  }}
-                  items={headItems(person, "map", head.id)}
-                  itemMax={KNOW_MAX.mapItem}
-                  onChange={(next) => {
-                    const refused = handle.write(person.id, (cur, now) =>
-                      withHeadItems(cur, "map", head, next, now)
-                    );
-                    if (refused) return refused;
-                    handle.saved(person.id, "map");
-                  }}
-                  update={(fn) =>
-                    handle.write(person.id, (cur, now) =>
-                      withHeadItems(cur, "map", head, fn(headItems(cur, "map", head.id)), now)
-                    ) ?? undefined
-                  }
-                  actions={
-                    <span className="flex flex-wrap gap-1">
-                      <IconButton
-                        label={`Rename branch ${head.label}`}
-                        icon={<Pencil className="h-4 w-4" />}
-                        onClick={() => setRenaming(head.id)}
-                      />
-                      {written && (
+                <div key={`${person.id}:${head.id}`} style={paintedIn(branchTone(head.id))}>
+                  <SectionItemsCard<SectionItem>
+                    def={{
+                      id: head.id,
+                      label: head.label,
+                      prompt,
+                      kind: "list",
+                      max: KNOW_MAX.branchItems,
+                      required: false,
+                    }}
+                    items={headItems(person, "map", head.id)}
+                    itemMax={KNOW_MAX.mapItem}
+                    onChange={(next) => {
+                      const refused = handle.write(person.id, (cur, now) =>
+                        withHeadItems(cur, "map", head, next, now)
+                      );
+                      if (refused) return refused;
+                      handle.saved(person.id, "map");
+                    }}
+                    update={(fn) =>
+                      handle.write(person.id, (cur, now) =>
+                        withHeadItems(cur, "map", head, fn(headItems(cur, "map", head.id)), now)
+                      ) ?? undefined
+                    }
+                    actions={
+                      <span className="flex flex-wrap gap-1">
                         <IconButton
-                          label={`Remove branch ${head.label}`}
-                          icon={<Trash2 className="h-4 w-4" />}
-                          variant="danger-ghost"
-                          onClick={() => removeBranch(person, head)}
+                          label={`Rename branch ${head.label}`}
+                          icon={<Pencil className="h-4 w-4" />}
+                          onClick={() => setRenaming(head.id)}
                         />
-                      )}
-                    </span>
-                  }
-                >
-                  {renaming === head.id && (
-                    <RenameBranch
-                      head={head}
-                      taken={branches.filter((b) => b.head.id !== head.id).map((b) => b.head.label)}
-                      onDone={(label) => {
-                        if (label === null) {
+                        {written && (
+                          <IconButton
+                            label={`Remove branch ${head.label}`}
+                            icon={<Trash2 className="h-4 w-4" />}
+                            variant="danger-ghost"
+                            onClick={() => removeBranch(person, head)}
+                          />
+                        )}
+                      </span>
+                    }
+                  >
+                    {renaming === head.id && (
+                      <RenameBranch
+                        head={head}
+                        taken={branches
+                          .filter((b) => b.head.id !== head.id)
+                          .map((b) => b.head.label)}
+                        onDone={(label) => {
+                          if (label === null) {
+                            setRenaming(null);
+                            return null;
+                          }
+                          const refused = handle.write(person.id, (cur, now) =>
+                            withBranchLabel(cur, head, label, now)
+                          );
+                          if (refused) return refused;
+                          handle.saved(person.id, "map");
                           setRenaming(null);
                           return null;
-                        }
-                        const refused = handle.write(person.id, (cur, now) =>
-                          withBranchLabel(cur, head, label, now)
-                        );
-                        if (refused) return refused;
-                        handle.saved(person.id, "map");
-                        setRenaming(null);
-                        return null;
-                      }}
-                    />
-                  )}
-                </SectionItemsCard>
+                        }}
+                      />
+                    )}
+                  </SectionItemsCard>
+                </div>
               ))}
               <div className="space-y-1.5">
                 <label htmlFor={addId} className="block text-sm text-text">
@@ -305,10 +317,14 @@ export function MapsTab({
           {things.length === 0 ? (
             <p className="text-sm text-sub">Nothing in common on the maps yet.</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="space-y-3 sm:space-y-2">
               {things.map((t) => (
-                <li key={t.word} className="break-words text-sm text-text">
-                  {thingLine(t)}
+                <li
+                  key={t.word}
+                  className="flex min-w-0 flex-col gap-1 text-sm text-text sm:flex-row sm:items-center sm:gap-3"
+                >
+                  <SharedBy names={t.people.map((p) => p.name)} places={sharing} />
+                  <span className="min-w-0 break-words">{thingLine(t)}</span>
                 </li>
               ))}
             </ul>

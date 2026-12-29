@@ -26,6 +26,8 @@ import Link from "@/components/motion/transition-link";
 import { ChevronLeft, ChevronRight, Save, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton } from "@/components/ai";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Meter } from "@/components/ink/meter";
 import { usePresentation } from "@/components/presentation/presentation-mode";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -55,6 +57,7 @@ import {
 import { resolveSuggestedTools, type SuggestedTool } from "@/lib/notebook/tools";
 import type { NotebookEntry } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
+import { EventPicture, THREAD, THREAD_ITEM, WeekShelf, daysOfWeek, hasPicture } from "./marks";
 import { NoteCard, READ_HIDDEN_WHILE_PRESENTING, type NoteCardProps } from "./note-card";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -96,31 +99,50 @@ export interface OpenRead {
 }
 export type OpenReadRef = MutableRefObject<OpenRead | null>;
 
-function Counts({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { key: string; label: string; count: number }[];
-}) {
+interface CountRow {
+  key: string;
+  label: string;
+  count: number;
+  /** The event's id, for its picture. */
+  event?: string;
+}
+
+/** How many notes there are of each, as bars on one scale with the list beside it (`most`). */
+function Counts({ title, rows, most }: { title: string; rows: CountRow[]; most: number }) {
   const headingId = useId();
   if (rows.length === 0) return null;
-  const top = Math.max(...rows.map((r) => r.count));
+  // Ringed only when one leads: a ring round every row would point at nothing.
+  const leads = rows.length > 1 && rows[0].count > rows[1].count;
   return (
     <section aria-labelledby={headingId} className="min-w-0">
       <h3 id={headingId} className="mb-1.5 text-xs font-medium text-sub">
         {title}
       </h3>
-      <ul className="space-y-1">
-        {rows.map((r) => (
+      <ul className="space-y-1.5">
+        {rows.map((r, i) => (
           <li key={r.key} className="flex items-center gap-2 text-sm text-text">
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{r.label}</span>
-            <span
-              aria-hidden="true"
-              className="h-2 rounded-full bg-accent/20"
-              style={{ width: `${Math.max(8, Math.round((r.count / top) * 64))}px` }}
-            />
-            <span className="w-6 shrink-0 text-right tabular-nums">{r.count}</span>
+            {r.event && hasPicture(r.event) && <EventPicture event={r.event} className="h-7 w-7" />}
+            {r.event && !hasPicture(r.event) && (
+              // Its bar starts where the others do: a longer one would say more notes.
+              <span
+                className="h-7 w-7 shrink-0 print:hidden"
+                aria-hidden="true"
+                data-no-picture=""
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{r.label}</span>
+                {i === 0 && leads ? (
+                  <InkCircle className="font-data text-sm font-bold">{r.count}</InkCircle>
+                ) : (
+                  <span className="min-w-7 shrink-0 text-center font-data font-bold leading-7">
+                    {r.count}
+                  </span>
+                )}
+              </div>
+              <Meter value={r.count} max={most} small />
+            </div>
           </li>
         ))}
       </ul>
@@ -277,7 +299,10 @@ export function WeekView({
     key: e.event,
     label: e.label,
     count: e.count,
+    event: e.event,
   }));
+  const most = Math.max(0, ...tags.map((r) => r.count), ...events.map((r) => r.count));
+  const days = useMemo(() => daysOfWeek(week.notes, weekStart), [week.notes, weekStart]);
   const shown = review && review.weekStart === weekStart ? review : null;
   const rangeOf = (start: string) => `${formatDay(start)} to ${formatDay(weekEndOf(start))}`;
   const range = rangeOf(weekStart);
@@ -401,10 +426,12 @@ export function WeekView({
         </div>
       </div>
 
+      <WeekShelf days={days} today={today} />
+
       {week.notes.length > 0 && (tags.length > 0 || events.length > 0) && (
-        <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-3 sm:grid-cols-2">
-          <Counts title="By tag" rows={tags} />
-          <Counts title="By event" rows={events} />
+        <div className="grid grid-cols-1 gap-x-6 gap-y-4 rounded-lg border border-border bg-surface p-3 sm:grid-cols-2">
+          <Counts title="By tag" rows={tags} most={most} />
+          <Counts title="By event" rows={events} most={most} />
         </div>
       )}
 
@@ -481,9 +508,9 @@ export function WeekView({
       ) : (
         <>
           <h3 className="sr-only">Notes in this week</h3>
-          <ul className="space-y-2" aria-label={`Notes in the week of ${formatDay(weekStart)}`}>
+          <ul className={THREAD} aria-label={`Notes in the week of ${formatDay(weekStart)}`}>
             {week.notes.map((n) => (
-              <li key={n.id}>
+              <li key={n.id} className={THREAD_ITEM}>
                 <NoteCard note={n} {...cards(n)} />
               </li>
             ))}

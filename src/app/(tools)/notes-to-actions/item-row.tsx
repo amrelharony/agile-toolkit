@@ -10,9 +10,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -24,6 +25,7 @@ import {
   TOOL_TEXT_MAX,
   type MeetingNoteItem,
 } from "@/lib/stores/workspace-types";
+import { cn } from "@/lib/utils";
 import { KIND_ONE, ROUTE_PLACE, routeOf } from "@/lib/notes-to-actions/model";
 import {
   itemDraftFrom,
@@ -32,16 +34,18 @@ import {
   type ItemField,
   type ItemValues,
 } from "./form";
+import { TornEdge, slipStyle } from "./pad-slip";
 
 /** Matches <Input>: 44 px / 16 px on touch, 36 px / 14 px for a mouse at md+. */
 export const SELECT_CLASS =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base pointer-fine:md:text-sm text-text shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
-const STATUS_BADGE: Record<MeetingNoteItem["status"], string> = {
-  open: "border-warning/30 bg-warning/10 text-text",
-  sent: "border-success/30 bg-success/10 text-success",
-  dropped: "border-border bg-bg text-sub",
-  answered: "border-info/30 bg-info/10 text-text",
+/** An open item waits in a dashed box; whatever ended is stamped. */
+const STATUS_LOOK: Record<MeetingNoteItem["status"], string> = {
+  open: "my-1 rounded border-[1.5px] border-dashed border-text bg-card px-2 py-0.5 font-semibold text-text",
+  sent: "ink-stamp text-success",
+  dropped: "ink-stamp text-sub",
+  answered: "ink-stamp text-info",
 };
 const STATUS_TEXT: Record<MeetingNoteItem["status"], string> = {
   open: "Open",
@@ -85,22 +89,38 @@ function ItemView({
   const route = routeOf(item.kind);
   const open = item.status === "open";
   return (
-    <li className="space-y-2 rounded-lg border border-border bg-card p-3" data-note-item={item.id}>
+    <li
+      className="ink-note relative space-y-2 rounded-t-none border-t-0 p-3 pt-2 print:border-t"
+      style={slipStyle(item)}
+      data-note-item={item.id}
+    >
+      <TornEdge />
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p
-            className="break-words rounded-sm text-sm font-medium text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              "break-words rounded-sm text-base font-medium text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              item.status === "dropped" && "line-through decoration-2"
+            )}
             data-item-text={item.id}
             tabIndex={-1}
           >
             {item.text}
           </p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-sub">
-            <Badge variant="outline" className={STATUS_BADGE[item.status]}>
-              {STATUS_TEXT[item.status]}
-            </Badge>
-            {item.owner && <span className="min-w-0">Owner: {item.owner}</span>}
-            {item.due && <span>Due {item.due}</span>}
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-text">
+            <span className={STATUS_LOOK[item.status]}>{STATUS_TEXT[item.status]}</span>
+            {item.owner && (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <PersonBadge name={item.owner} className="h-7 w-7" />
+                <span className="min-w-0 break-words">Owner: {item.owner}</span>
+              </span>
+            )}
+            {item.due && (
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarLeaf date={item.due} small />
+                <span>Due {item.due}</span>
+              </span>
+            )}
           </div>
         </div>
         <IconButton
@@ -114,8 +134,11 @@ function ItemView({
         <p className="whitespace-pre-wrap break-words text-xs text-text">{item.detail}</p>
       )}
       {item.quote && (
-        <p className="break-words text-xs text-sub">
-          From the notes: <q>{item.quote}</q>
+        <p className="break-words text-xs leading-5 text-text">
+          From the notes: {/* Marked the way the line was in the notes. */}
+          <q className="underline decoration-warning decoration-2 underline-offset-4">
+            {item.quote}
+          </q>
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +179,7 @@ function ItemView({
           </Button>
         )}
       </div>
-      {route && sendBlocked && <p className="text-xs text-sub">{sendBlocked}</p>}
+      {route && sendBlocked && <p className="text-xs text-text">{sendBlocked}</p>}
     </li>
   );
 }

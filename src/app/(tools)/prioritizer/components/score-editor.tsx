@@ -25,7 +25,8 @@ import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
-import { MethodInputs } from "@/components/prioritization/method-inputs";
+import { MethodInputs, type MethodInputArt } from "@/components/prioritization/method-inputs";
+import { BUCKET_ART } from "@/components/prioritization/moscow-art";
 import type { BacklogItem, PrioritizationItem, ReachPeriod } from "@/lib/stores/workspace-types";
 import { editedInputs } from "@/lib/prioritization/edited-inputs";
 import { method, type MethodScore, type Values } from "@/lib/prioritization/methods";
@@ -40,6 +41,11 @@ import {
 } from "../hub-form";
 import { itemName, methodText } from "../method-text";
 
+/** The buckets as the MoSCoW tool draws them. */
+const BUCKET_TILES: Readonly<Record<string, MethodInputArt>> = {
+  bucket: { options: BUCKET_ART, optionsClassName: "grid grid-cols-2 gap-2 [&>*]:min-w-0" },
+};
+
 /** What each editor adds under the inputs. */
 const NOTE: Partial<Record<HubMethodId, string>> = {
   wsjf: "Business value is the item's one value field: Value/Effort's value too.",
@@ -53,6 +59,7 @@ export function MethodCell({
   methodId,
   result,
   period,
+  atEnd = false,
   onSave,
   triggerRef,
 }: {
@@ -63,6 +70,8 @@ export function MethodCell({
   result: MethodScore;
   /** The reach period a new RICE score starts at (the last one picked). */
   period?: ReachPeriod;
+  /** On a phone's card the values end on one line, beside their pencils. */
+  atEnd?: boolean;
   onSave: (values: Values) => void;
   /** The edit button, for focus after "Add item". */
   triggerRef?: (el: HTMLButtonElement | null) => void;
@@ -72,9 +81,11 @@ export function MethodCell({
   const text = methodText(methodId, result);
   const name = itemName(item.name);
   const unscored = result.sortKey === null;
+  // "Big Bets (value 8, effort 9)": the word on one line, its numbers under it.
+  const [word, numbers] = text.split(/ \((.*)\)$/);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <span className="inline-flex flex-col items-start gap-0.5">
+      <span className={cn("inline-flex flex-col gap-0.5", atEnd ? "items-end" : "items-start")}>
         <PopoverTrigger asChild>
           <Button
             ref={triggerRef}
@@ -83,12 +94,20 @@ export function MethodCell({
             size="sm"
             aria-label={`Edit ${m.label} for ${name} (${text})`}
             className={cn(
-              "h-auto md-fine:h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-2 py-1 text-left",
+              "h-auto md-fine:h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-2 py-1",
+              atEnd ? "text-right" : "text-left",
               unscored ? "text-xs text-sub" : "font-data text-sm text-text"
             )}
           >
-            <span>{text}</span>
-            <Pencil className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
+            {!unscored && numbers && methodId === "value-effort" ? (
+              <span className="whitespace-nowrap">
+                {word}
+                <span className="block font-sans text-xs text-sub">{numbers}</span>
+              </span>
+            ) : (
+              <span>{text}</span>
+            )}
+            <Pencil className="h-3 w-3 shrink-0 opacity-60 print:hidden" aria-hidden="true" />
           </Button>
         </PopoverTrigger>
         {result.warnings.length > 0 && (
@@ -179,6 +198,7 @@ function ScoreForm({
         // Blank everywhere is a valid save (Not scored), so no input is
         // marked required; a partial score still shows its errors.
         requiredCue={false}
+        art={methodId === "moscow" ? BUCKET_TILES : undefined}
       />
       {note && <p className="text-xs text-sub">{note}</p>}
     </ItemForm>

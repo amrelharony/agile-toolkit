@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Pencil, Plus, Trash2, User } from "lucide-react";
+import { Pencil, Plus, Trash2, User } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { TickBox } from "@/components/ink/tick-box";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -80,9 +82,9 @@ export function TaskList({
 
   return (
     <section aria-label={`Tasks, ${dayLabel}`} className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-sub">
+      <h3 className="text-sm font-semibold text-text">
         Tasks{" "}
-        <span className="font-data font-normal normal-case tracking-normal">
+        <span className="font-data text-xs font-normal text-sub">
           ({done} of {tasks.length} done)
         </span>
       </h3>
@@ -110,16 +112,13 @@ export function TaskList({
                     aria-checked={task.done}
                     aria-label={task.text}
                     onClick={() => onToggle(task)}
-                    className={cn(
-                      "min-touch-coarse flex h-5 w-5 shrink-0 items-center justify-center rounded border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                      task.done ? "border-accent bg-accent" : "border-border hover:border-accent/40"
-                    )}
+                    className="min-touch-coarse flex h-6 w-6 shrink-0 items-center justify-center rounded transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    {task.done && <CheckCircle2 className="h-3 w-3 text-bg" aria-hidden="true" />}
+                    <TickBox state={task.done ? "done" : "open"} />
                   </button>
                   <span
                     className={cn(
-                      "min-w-0 flex-1 basis-40 break-words text-sm",
+                      "min-w-0 flex-1 basis-36 break-words text-sm",
                       task.done ? "text-sub line-through" : "text-text"
                     )}
                   >
@@ -127,11 +126,15 @@ export function TaskList({
                   </span>
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1 text-xs [overflow-wrap:anywhere]",
+                      "inline-flex items-center gap-1.5 text-xs [overflow-wrap:anywhere]",
                       task.owner ? "text-text" : "text-sub"
                     )}
                   >
-                    <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {task.owner ? (
+                      <PersonBadge name={task.owner} className="-my-1 h-7 w-7" />
+                    ) : (
+                      <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
                     <span className="sr-only">Owner: </span>
                     {task.owner || "No owner"}
                   </span>

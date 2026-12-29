@@ -140,7 +140,7 @@ function StickyQuickAddImpl({
             if (!taken.current) onAdd(b.dir);
             taken.current = false;
           }}
-          className="absolute flex items-center justify-center rounded-full border border-accent bg-surface text-accent shadow-sm hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="absolute flex items-center justify-center rounded-full border-[1.5px] border-accent bg-surface text-accent shadow-sm hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           style={{
             left: b.x,
             top: b.y,

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
+import { StepMark } from "@/components/ink/ink-circle";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -105,6 +107,11 @@ export function StepTimerPanel({
             {step.hint && <p className="text-sm text-sub">{step.hint}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <MiniDial
+              left={timer ? remaining / timer.totalSeconds : 0}
+              over={done}
+              className="h-12 w-12"
+            />
             <span
               role="timer"
               aria-label={`${step.label}: ${done ? "time's up" : `${formatClock(remaining)} left`}`}
@@ -164,13 +171,16 @@ export function StepTimerPanel({
               key={s.id}
               aria-current={state === "now" ? "step" : undefined}
               className={cn(
-                "flex items-baseline justify-between gap-3 rounded px-2 py-1 text-sm",
+                "flex items-center gap-2.5 rounded px-2 py-1 text-sm",
                 state === "now" && "bg-accent/10 text-text font-medium",
                 state === "done" && "text-sub line-through",
                 state === "next" && "text-sub"
               )}
             >
-              <span className="min-w-0">
+              <StepMark state={state} seed={i + 1} className="h-6 w-6" decorative>
+                {i + 1}
+              </StepMark>
+              <span className="min-w-0 flex-1">
                 {state === "done" && <span className="sr-only">Done: </span>}
                 {s.label}
               </span>

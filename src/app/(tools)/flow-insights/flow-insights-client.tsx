@@ -17,6 +17,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ChartColumnStacked } from "lucide-react";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import {
   useNextStepPreview,
@@ -55,6 +57,9 @@ import {
 } from "@/lib/flow/work-types";
 import { FLOW_INSIGHTS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { AGAIN, CYCLE_CLOCK, DONE_PILE, TOGETHER } from "@/lib/ink/drawings/options/flow-insights";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -447,7 +452,7 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
       <div className="space-y-3">
         <p className="text-base font-medium text-text">{x.verdict}</p>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
               <span className="text-sm text-text" aria-hidden="true">
                 Board
@@ -498,14 +503,19 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
       </div>
 
       <div className="@container">
-        <dl className="grid grid-cols-2 gap-3 @[40rem]:grid-cols-5" aria-label="At a glance">
+        <dl
+          className="grid grid-cols-2 gap-3 @[31rem]:grid-cols-3 @[54rem]:grid-cols-5"
+          aria-label="At a glance"
+        >
           <Tile
             term={`Finished per ${board === "sprint" ? "sprint" : "week"}`}
+            art={DONE_PILE}
             value={perPeriod === null ? "—" : String(Math.round(perPeriod * 10) / 10)}
             note={perNote}
           />
           <Tile
             term="Cycle time P85"
+            art={CYCLE_CLOCK}
             value={x.cycleP85 === null ? "—" : `${x.cycleP85} ${x.cycleP85 === 1 ? "day" : "days"}`}
             note={
               x.cycleP85 === null
@@ -517,11 +527,13 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
           />
           <Tile
             term="Repeat work"
+            art={AGAIN}
             value={x.totals.failurePct === null ? "—" : `${x.totals.failurePct}%`}
             note={`${x.totals.failure} of ${x.totals.finished} finished`}
           />
           <Tile
             term="Team stability"
+            art={TOGETHER}
             value={
               !latestStability || latestStability.pct === null ? "—" : `${latestStability.pct}%`
             }
@@ -531,6 +543,7 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
           />
           <Tile
             term="Blocked share of cycle time"
+            art={BARRIER}
             value={x.blocked.pct === null ? "—" : `${x.blocked.pct}%`}
             note={`Counts from ${dateLabel(BLOCK_TRACKING_SINCE)}`}
             href="/impediments"
@@ -557,21 +570,29 @@ function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
 
 function Tile({
   term,
+  art,
   value,
   note,
   href,
   linkLabel,
 }: {
   term: string;
+  art: InkDrawing;
   value: string;
   note?: string;
   href?: string;
   linkLabel?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-card p-3">
-      <dt className="text-xs text-sub">{term}</dt>
-      <dd className="mt-1 font-data text-fluid-h2 font-bold text-text">{value}</dd>
+    <div
+      className="taped min-w-0 rounded-lg border border-border bg-card p-3"
+      style={turnOf(term, 7)}
+    >
+      <dt className="text-xs text-sub">
+        <InkArt drawing={art} still rich className="float-right -mr-0.5 ml-1.5 h-9 w-9" />
+        {term}
+      </dt>
+      <dd className="clear-right pt-1 font-data text-fluid-h2 font-bold text-text">{value}</dd>
       {note && <dd className="mt-0.5 text-xs text-sub">{note}</dd>}
       {href && linkLabel && (
         <dd className="mt-1 text-xs">

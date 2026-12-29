@@ -4,14 +4,17 @@
  * A Johari window's results for one person and one word set: by default
  * the words the team picked for them, with "3 of 5 people" on each; then
  * "Show {name}'s window" (a toggle, not saved, with W7 beside it) opens the
- * four panes, computed from the picks, never arranged by hand. Each pane
- * has a heading, so colour is never the only cue; they sit 2 × 2 from `sm`
- * and stack on a phone. Focus moves to the window's heading when it opens.
- * The person's own words show only in the window.
+ * four panes, computed from the picks, never arranged by hand, in a drawn
+ * window (`window-frame.tsx`). Each pane has a heading, so the picture is
+ * never the only cue; they sit 2 × 2 from `sm` and stack on a phone. Focus
+ * moves to the window's heading when it opens. The person's own words show
+ * only in the window.
  */
 
 import { forwardRef, useEffect, useId, useRef, useState } from "react";
 import { Eye } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import {
   JOHARI_PANES,
@@ -24,6 +27,7 @@ import { KNOW_JOHARI_WINDOW_NOTE } from "@/lib/site/know-disclosure";
 import type { KnowWindow } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { shortDay } from "./fields";
+import { Pane, WindowFrame } from "./window-frame";
 
 /** What each pane holds, in plain words. */
 function paneHint(pane: JohariPane, name: string): string {
@@ -43,6 +47,9 @@ const HOW: Record<"pass" | "paper", string> = {
   pass: "passed phone",
   paper: "paper",
 };
+
+/** As many people as are drawn one by one; more than this and it's a share. */
+const HEADS = 8;
 
 /** "3 of 5 people". */
 const ofPeople = (count: number, of: number) => `${count} of ${of} people`;
@@ -90,10 +97,19 @@ export const JohariWindowView = forwardRef<
         {words.map((w) => (
           <li
             key={w.id}
-            className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-1 text-sm"
+            className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 border-b border-border py-1 text-sm"
           >
             <span className="min-w-0 break-words text-text">{w.label}</span>
-            <span className="shrink-0 font-data text-sub">{ofPeople(w.count, w.of)}</span>
+            <span className="ml-auto flex shrink-0 items-center gap-2.5">
+              {w.of <= HEADS ? (
+                <Tally shape="head" count={w.count} of={w.of} />
+              ) : (
+                <Meter small value={w.count} max={w.of} className="w-28" />
+              )}
+              <span className="text-right font-data text-sub sm:min-w-32">
+                {ofPeople(w.count, w.of)}
+              </span>
+            </span>
           </li>
         ))}
       </ul>
@@ -137,12 +153,9 @@ export const JohariWindowView = forwardRef<
           >
             {name}&apos;s window
           </h3>
-          <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          <WindowFrame name={name}>
             {JOHARI_PANES.map((pane) => (
-              <div
-                key={pane}
-                className="min-w-0 space-y-1 rounded-md border border-border bg-surface p-3"
-              >
+              <Pane key={pane} pane={pane}>
                 <h4 className="text-sm font-semibold text-text">{JOHARI_PANE_NAMES[pane]}</h4>
                 <p className="text-xs text-sub">{paneHint(pane, name)}</p>
                 {panes[pane].length === 0 ? (
@@ -159,9 +172,9 @@ export const JohariWindowView = forwardRef<
                     ))}
                   </ul>
                 )}
-              </div>
+              </Pane>
             ))}
-          </div>
+          </WindowFrame>
         </section>
       )}
     </section>

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Dices, ListChecks, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -27,7 +28,9 @@ import {
 import { debtChart, runTakeaway } from "@/lib/flow-games/model";
 import type { DebtSprint, DebtTeam, RunOf } from "@/lib/flow-games/state";
 import { ChoiceLabel } from "./choice-label";
+import { LastRoll, Rolled, SprintDice, facesOf } from "./dice";
 import { DebtChartView } from "./game-charts";
+import { CHOICE_ART } from "./pictures";
 
 export type DebtRollInput = { kind: "seeded" } | { kind: "typed"; total: number };
 
@@ -218,10 +221,10 @@ function NextSprint({
           const reasonId = `${baseId}-${c.id}`;
           return (
             <div key={c.id} className="min-w-0">
-              <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-2 py-1">
+              <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 py-1">
                 <input
                   type="checkbox"
-                  className="mt-1 h-5 w-5 shrink-0 accent-accent"
+                  className="h-5 w-5 shrink-0 accent-accent"
                   checked={choice[c.id]}
                   disabled={off !== null}
                   aria-describedby={off ? reasonId : undefined}
@@ -231,13 +234,14 @@ function NextSprint({
                     setChoice({ ...choice, [c.id]: e.target.checked });
                   }}
                 />
+                <ChoicePicture drawing={CHOICE_ART[c.id][off ? "off" : "on"]} />
                 <span className="min-w-0 text-sm text-text">
                   {c.label}
                   <span className="block text-xs text-sub">{c.detail}</span>
                 </span>
               </label>
               {off && (
-                <p id={reasonId} className="pl-7 text-xs text-sub">
+                <p id={reasonId} className="pl-[5.75rem] text-xs text-sub print:pl-8">
                   {off}
                 </p>
               )}
@@ -245,7 +249,10 @@ function NextSprint({
           );
         })}
       </fieldset>
-      <p className="font-data text-base text-text">{diceLine(at.debt, choice)}</p>
+      <div className="space-y-2">
+        <SprintDice debt={at.debt} choice={choice} />
+        <p className="font-data text-base text-text">{diceLine(at.debt, choice)}</p>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" data-debt-roll="" onClick={roll}>
           <Dices aria-hidden="true" />
@@ -290,48 +297,52 @@ function NextSprint({
 function SprintTable({ name, team }: { name: string; team: DebtTeam }) {
   if (team.played.length === 0) return <p className="text-sm text-sub">No sprints played yet.</p>;
   return (
-    <div className="overflow-x-auto" data-debt-sprints="" tabIndex={-1}>
-      <table className="w-full text-sm">
-        <caption className="pb-2 text-left text-xs text-sub">{name}: sprints played</caption>
-        <thead>
-          <tr className="text-xs text-sub">
-            <th scope="col" className="px-2 py-1 text-left font-medium">
-              Sprint
-            </th>
-            <th scope="col" className="px-2 py-1 text-left font-medium">
-              Choices
-            </th>
-            <th scope="col" className="px-2 py-1 text-right font-medium">
-              Dice
-            </th>
-            <th scope="col" className="px-2 py-1 text-left font-medium">
-              Roll
-            </th>
-            <th scope="col" className="px-2 py-1 text-right font-medium">
-              Value
-            </th>
-            <th scope="col" className="px-2 py-1 text-right font-medium">
-              Debt after
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {team.played.map((s) => (
-            <tr key={s.n} className="border-t border-border">
-              <th scope="row" className="px-2 py-1 text-left font-normal text-text">
-                {s.n}
+    <div className="space-y-3">
+      <LastRoll sprint={team.played[team.played.length - 1]} />
+      <div className="overflow-x-auto" data-debt-sprints="" tabIndex={-1}>
+        <table className="w-full text-sm">
+          <caption className="pb-2 text-left text-xs text-sub">{name}: sprints played</caption>
+          <thead>
+            <tr className="text-xs text-sub">
+              <th scope="col" className="px-2 py-1 text-left font-medium">
+                Sprint
               </th>
-              <td className="px-2 py-1 text-text">{choiceWords(s)}</td>
-              <td className="px-2 py-1 text-right font-data">{s.rolled}</td>
-              <td className="min-w-24 px-2 py-1 font-data text-sub">
-                {s.faces ? s.faces.slice(0, s.rolled).join(" + ") : "Typed"}
-              </td>
-              <td className="px-2 py-1 text-right font-data">{fmt(s.value)}</td>
-              <td className="px-2 py-1 text-right font-data">{fmt(s.debtAfter)}</td>
+              <th scope="col" className="px-2 py-1 text-left font-medium">
+                Choices
+              </th>
+              <th scope="col" className="px-2 py-1 text-right font-medium">
+                Dice
+              </th>
+              <th scope="col" className="px-2 py-1 text-left font-medium">
+                Roll
+              </th>
+              <th scope="col" className="px-2 py-1 text-right font-medium">
+                Value
+              </th>
+              <th scope="col" className="px-2 py-1 text-right font-medium">
+                Debt after
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {team.played.map((s) => (
+              <tr key={s.n} className="border-t border-border">
+                <th scope="row" className="px-2 py-1 text-left font-normal text-text">
+                  {s.n}
+                </th>
+                <td className="px-2 py-1 text-text">{choiceWords(s)}</td>
+                <td className="px-2 py-1 text-right font-data">{s.rolled}</td>
+                <td className="min-w-24 px-2 py-1 font-data text-sub">
+                  <Rolled sprint={s} />
+                  {s.faces ? facesOf(s).join(" + ") : "Typed"}
+                </td>
+                <td className="px-2 py-1 text-right font-data">{fmt(s.value)}</td>
+                <td className="px-2 py-1 text-right font-data">{fmt(s.debtAfter)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

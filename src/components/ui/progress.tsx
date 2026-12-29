@@ -14,12 +14,12 @@ const Progress = React.forwardRef<
     // Pass the value through: without it Radix reports every bar as
     // indeterminate (no aria-valuenow) to screen readers.
     value={value}
-    className={cn("relative h-2 w-full overflow-hidden rounded-full bg-primary/20", className)}
+    className={cn("meter", className)}
     {...props}
   >
     <ProgressPrimitive.Indicator
-      className="h-full w-full flex-1 bg-primary transition-all"
-      style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
+      className="meter-fill bg-primary transition-[width]"
+      style={{ width: `${Math.max(0, Math.min(100, value || 0))}%` }}
     />
   </ProgressPrimitive.Root>
 ));

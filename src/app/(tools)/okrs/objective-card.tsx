@@ -3,12 +3,15 @@
 import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Crosshair, Pencil, Plus, Target, Trash2, User } from "lucide-react";
+import { Crosshair, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { Progress } from "@/components/ui/progress";
+import { ChartSketch } from "@/components/charts/chart-sketch";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { InkMoment } from "@/components/ink/ink-moment";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
@@ -29,6 +32,7 @@ import {
   progressTrend,
   sprintGoalsFor,
 } from "@/lib/okrs/progress";
+import { GOAL_FLAGS } from "@/lib/ink/drawings/options/signs";
 import { enoughData, MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
@@ -44,6 +48,7 @@ import {
 import { KeyResultForm } from "./key-result-form";
 import { ConfidenceBadge, KR_DELETE_SELECTOR, KeyResultRow } from "./key-result-row";
 import { ObjectiveForm } from "./objective-form";
+import { QuarterMeter } from "./okr-art";
 import { quarterKey } from "./view";
 import { pText } from "@/lib/analytics/p-text";
 
@@ -53,14 +58,14 @@ const ConfidenceTrendChart = dynamic(
   part(() => import("./charts").then((m) => m.ConfidenceTrendChart)),
   {
     ssr: false,
-    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+    loading: () => <ChartSketch className="h-[200px]" />,
   }
 );
 const ProgressTrendChart = dynamic(
   part(() => import("./charts").then((m) => m.ProgressTrendChart)),
   {
     ssr: false,
-    loading: () => <div className="h-[200px]" aria-hidden="true" />,
+    loading: () => <ChartSketch className="h-[200px]" />,
   }
 );
 
@@ -187,7 +192,9 @@ export function ObjectiveCard({
     >
       <header className="space-y-2">
         <div className="flex items-start gap-3">
-          <Target className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+          <span className="mt-0.5 inline-flex shrink-0">
+            <HeadingIcon icon={Target} seed={name} className="h-5 w-5" />
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-1.5">
               <h2 id={headingId} className="min-w-0 break-words text-base font-semibold text-text">
@@ -199,7 +206,15 @@ export function ObjectiveCard({
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
               <span className="min-w-0 font-data">{quarterKey(okr.quarter)}</span>
               <span className="inline-flex max-w-full items-center gap-1 [overflow-wrap:anywhere]">
-                <User className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {okr.owner?.trim() ? (
+                  <PersonBadge name={okr.owner} className="h-7 w-7" />
+                ) : (
+                  // Nobody's place yet: a ring with no one in it.
+                  <span
+                    aria-hidden="true"
+                    className="h-6 w-6 shrink-0 rounded-full border-[1.5px] border-dashed border-sub"
+                  />
+                )}
                 {okr.owner?.trim() || "No owner"}
               </span>
             </p>
@@ -227,10 +242,11 @@ export function ObjectiveCard({
         <div className="flex flex-wrap items-center gap-2">
           {measured ? (
             <>
-              <Progress
-                value={pct}
-                className="h-2 min-w-[120px] flex-1"
-                aria-label={`${name}: ${pct}% of the way`}
+              <QuarterMeter
+                label={`${name}: ${pct}% of the way`}
+                pct={pct}
+                quarter={okr.quarter}
+                today={today}
               />
               <Badge variant="outline" className="font-data">
                 {pct}%
@@ -386,9 +402,12 @@ export function ObjectiveCard({
                   <span className="min-w-0 font-medium">{g.sprintName}</span>
                   {g.goal && <span className="min-w-0 truncate text-sub">{g.goal}</span>}
                   {g.met && (
-                    <Badge variant="outline" className={OUTCOME_TONE[g.met]}>
-                      {GOAL_OUTCOME_LABEL[g.met]}
-                    </Badge>
+                    <span className="inline-flex items-center gap-1">
+                      <InkArt drawing={GOAL_FLAGS[g.met]} still rich className="h-8 w-8 shrink-0" />
+                      <Badge variant="outline" className={OUTCOME_TONE[g.met]}>
+                        {GOAL_OUTCOME_LABEL[g.met]}
+                      </Badge>
+                    </span>
                   )}
                 </Link>
               </li>

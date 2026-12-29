@@ -29,7 +29,10 @@ import {
   type ReactNode,
 } from "react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { MapAxes } from "@/components/ink/diagram";
+import { InkArt } from "@/components/ink/ink-art";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import {
   atFromPointer,
@@ -63,6 +66,10 @@ export interface DragMatrixPane {
   /** Its tint and text colour, as theme tokens. */
   className: string;
   align?: "left" | "right";
+  /** What an item in this corner is like, drawn small in the pane's outer corner. */
+  art?: InkDrawing;
+  /** What to do with it, in a few words under the name where there is room. */
+  hint?: string;
 }
 
 /** One "Place in…" option: an explicit spot, never a default. */
@@ -98,8 +105,14 @@ export interface DragMatrixProps<T extends DragMatrixItem> {
   chipLabel?: (item: T) => string;
   /** The "Place in…" picker's accessible name. */
   placeLabel?: (item: T) => string;
-  /** A dot's fill (theme tokens). */
+  /** A dot's fill (theme tokens), and its mark's colour where that isn't the page's. */
   dotClass: (item: T) => string;
+  /**
+   * What is written in a dot, so the map reads without picking one: the number
+   * its row has in the list, or a person's initials. Two characters at most;
+   * the dot's name says who or what it is. Repeat it there with a <MapDot>.
+   */
+  dotMark?: (item: T) => string | undefined;
   /** Under the map: what the dot colours mean. */
   legend?: ReactNode;
   selectedId?: string | null;
@@ -123,6 +136,26 @@ interface DragState {
 
 const isPlaced = (i: DragMatrixItem) => i.x !== null && i.y !== null;
 
+/** Dots with a mark that share a spot stand this far apart (px): both marks read. */
+const MARK_STEP = 23;
+
+/** On a narrow map, a row's two names over or under it, where no dot can cover them. */
+function PaneNames({ panes }: { panes: readonly [DragMatrixPane, DragMatrixPane] }) {
+  return (
+    <div className="flex justify-between gap-4 text-sm font-semibold @md:hidden" aria-hidden="true">
+      {panes.map((pane) => (
+        <span
+          key={pane.id}
+          // The pane's own colour, without its tint and the room it keeps for dots.
+          className={cn(pane.className, "bg-transparent p-0 last:text-right")}
+        >
+          {pane.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function DragMatrix<T extends DragMatrixItem>({
   items,
   xAxis,
@@ -140,6 +173,7 @@ export function DragMatrix<T extends DragMatrixItem>({
   chipLabel = (item) => `${itemName(item)}: not placed yet. Drag onto the map, or pick a spot.`,
   placeLabel = (item) => `Place ${itemName(item)} in`,
   dotClass,
+  dotMark,
   legend,
   selectedId = null,
   onSelect,
@@ -273,18 +307,34 @@ export function DragMatrix<T extends DragMatrixItem>({
       ? [{ ...(byId.get(pending.id) as T), ...pending }]
       : []),
   ] as (T & { x: number; y: number })[];
-  // Items on the same spot fan out a little, with a count on the first.
-  const fan = fanOut(shown);
   // Pane sizes as grid fractions, to 4 places (sub-pixel on any screen).
   const fr = (n: number) => `minmax(0, ${Math.round(n * 1e4) / 1e4}fr)`;
   const xSplit = axisSplit(xAxis);
   const ySplit = axisSplit(yAxis);
+  // Items on the same spot fan out a little, with a count on the first; ones
+  // with a mark stand side by side, towards the middle of their pane.
+  const inward = (percent: number, split: number) => {
+    const s = split * 100;
+    return percent < (percent < s ? s / 2 : (s + 100) / 2) ? 1 : -1;
+  };
+  const fan = fanOut(
+    shown,
+    dotMark && {
+      step: MARK_STEP,
+      lean: (s) => [
+        inward(percentAlong(xAxis, s.x), xSplit),
+        // Rows go up the screen as the value does: a higher value is a smaller top.
+        -inward(percentAlong(yAxis, s.y), ySplit),
+      ],
+    }
+  );
 
   return (
-    <div className="space-y-3">
+    // The map goes by its own width, not the screen's: it stands in columns too.
+    <div className="space-y-3 @container">
       {unplaced.length > 0 && (
         <section aria-label={trayTitle} className="space-y-2">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-sub">
+          <h3 className="text-sm font-medium text-text">
             {trayTitle} ({unplaced.length})
           </h3>
           <ul className="flex flex-wrap gap-2">
@@ -305,7 +355,7 @@ export function DragMatrix<T extends DragMatrixItem>({
                   {...pointer(s.id)}
                 >
                   <span
-                    className={cn("h-3 w-3 shrink-0 rounded-full", dotClass(s))}
+                    className={cn("h-3 w-3 shrink-0 rounded-full border-dashed", dotClass(s))}
                     aria-hidden="true"
                   />
                   <span className="min-w-0">{itemName(s)}</span>
@@ -338,9 +388,10 @@ export function DragMatrix<T extends DragMatrixItem>({
       <p id={helpId} className="text-xs text-sub">
         {help}
       </p>
-      <div className="text-xs uppercase tracking-wider text-sub" aria-hidden="true">
+      <div className="mx-auto w-full max-w-xl text-xs font-medium text-sub" aria-hidden="true">
         {yLabel}
       </div>
+      <PaneNames panes={[panes[0], panes[1]]} />
       <div
         ref={gridRef}
         role="group"
@@ -351,7 +402,7 @@ export function DragMatrix<T extends DragMatrixItem>({
         className="relative mx-auto aspect-square w-full max-w-xl"
       >
         <div
-          className="absolute inset-0 grid gap-px overflow-hidden rounded-lg bg-border"
+          className="absolute inset-0 grid overflow-hidden rounded-lg border border-border"
           // The panes divide where each axis turns high (axisSplit): 50/50
           // unless the axis says otherwise, ~58% up on a Fibonacci value axis.
           style={{
@@ -359,43 +410,84 @@ export function DragMatrix<T extends DragMatrixItem>({
             gridTemplateRows: `${fr(1 - ySplit)} ${fr(ySplit)}`,
           }}
         >
-          {/* Each pane's tint sits on an opaque bg-bg: the grid behind is
-              bg-border (its 1 px gaps are the lines), and a bare 5% tint let
-              it through, white in high contrast, under yellow and green labels. */}
+          {/* Each pane's tint sits on an opaque bg-bg, so its label reads the
+              same whatever the map is laid on. The axes are drawn over the panes. */}
           {panes.map((pane) => (
-            <div key={pane.id} className="bg-bg">
+            <div key={pane.id} className="relative bg-bg">
+              {pane.art && (
+                <InkArt
+                  drawing={pane.art}
+                  still
+                  rich
+                  className={cn(
+                    // A narrow map has no room for it beside the dots.
+                    "absolute bottom-4 hidden h-[4.5rem] w-[4.5rem] opacity-70 @md:block",
+                    pane.align === "right" ? "right-4" : "left-4"
+                  )}
+                />
+              )}
               <div
                 // Room beside the name: a dot at an axis end stands in the corner.
-                // On a phone a long name needs that room to stay on one line, so
+                // On a narrow map a long name needs that room to stay on one line, so
                 // a map whose names are short asks for it (className pl-7, pr-7).
                 className={cn(
                   "h-full p-2",
-                  pane.align === "right" ? "text-right sm:pr-10" : "sm:pl-10",
+                  pane.align === "right" ? "text-right @md:pr-10" : "@md:pl-10",
                   pane.className
                 )}
               >
-                <div className="text-xs uppercase tracking-wider opacity-80">{pane.label}</div>
+                {/* On a narrow map a dot would cover it: it stands outside (PaneNames). */}
+                <div className="sr-only text-sm font-semibold leading-tight @md:not-sr-only">
+                  {pane.label}
+                </div>
+                {pane.hint && (
+                  <div className="mt-0.5 hidden text-xs text-sub @md:block">{pane.hint}</div>
+                )}
               </div>
             </div>
           ))}
         </div>
+        <MapAxes x={xSplit} y={ySplit} />
+        {/* Where an axis turns high, on its line; `help` says it in words. */}
+        {yAxis.highFrom !== undefined && (
+          <span
+            className="pointer-events-none absolute left-1 -translate-y-full pb-px font-data text-xs leading-none text-sub"
+            style={{ top: `${(1 - ySplit) * 100}%` }}
+            aria-hidden="true"
+          >
+            {yAxis.highFrom}+
+          </span>
+        )}
+        {xAxis.highFrom !== undefined && (
+          <span
+            className="pointer-events-none absolute bottom-1 pl-1 font-data text-xs leading-none text-sub"
+            style={{ left: `${xSplit * 100}%` }}
+            aria-hidden="true"
+          >
+            {xAxis.highFrom}+
+          </span>
+        )}
         {shown.map((s) => {
           const f = fan.get(s.id) ?? { dx: 0, dy: 0, count: 1, first: true };
           const left = percentAlong(xAxis, s.x);
           const top = 100 - percentAlong(yAxis, s.y);
           const moving = pending?.id === s.id;
+          const mark = dotMark?.(s);
           return (
             <button
               key={s.id}
               ref={refFor(`dot:${s.id}`)}
               type="button"
               className={cn(
-                "absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full shadow-md transition-transform",
-                "cursor-grab focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                "ink-dot absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full transition-transform",
+                "cursor-grab focus:outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+                mark !== undefined &&
+                  "flex h-7 w-7 items-center justify-center font-data text-xs font-bold leading-none text-bg",
                 dotClass(s),
-                selectedId === s.id && "ring-2 ring-accent ring-offset-2 ring-offset-bg",
-                moving && "scale-110 cursor-grabbing"
+                selectedId === s.id && "z-10 ring-2 ring-accent ring-offset-2 ring-offset-bg",
+                moving && "z-10 scale-110 cursor-grabbing"
               )}
+              data-mark={mark !== undefined ? "" : undefined}
               style={{
                 left: `calc(${left}% + ${f.dx}px)`,
                 top: `calc(${top}% + ${f.dy}px)`,
@@ -408,7 +500,8 @@ export function DragMatrix<T extends DragMatrixItem>({
               }}
               {...pointer(s.id)}
             >
-              {f.first && f.count > 1 && (
+              {mark}
+              {mark === undefined && f.first && f.count > 1 && (
                 <span
                   className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-text px-1 text-xs font-medium leading-none text-bg"
                   aria-hidden="true"
@@ -420,7 +513,11 @@ export function DragMatrix<T extends DragMatrixItem>({
           );
         })}
       </div>
-      <div className="text-right text-xs uppercase tracking-wider text-sub" aria-hidden="true">
+      <PaneNames panes={[panes[2], panes[3]]} />
+      <div
+        className="mx-auto w-full max-w-xl text-right text-xs font-medium text-sub"
+        aria-hidden="true"
+      >
         {xLabel}
       </div>
       {legend}

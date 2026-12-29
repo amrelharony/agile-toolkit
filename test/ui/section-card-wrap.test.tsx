@@ -45,8 +45,39 @@ describe("SectionCard title beside actions", () => {
     );
   });
 
-  it("still truncates a title longer than the whole card, on its own line", () => {
+  it("gives a title longer than the whole card a second line, not an ellipsis", () => {
     renderCard();
-    expect(screen.getByText("Team Members")).toHaveClass("min-w-0", "truncate");
+    const words = screen.getByText("Team Members");
+    expect(words).toHaveClass("min-w-0", "line-clamp-2", "break-words");
+    expect(words).not.toHaveClass("truncate");
+  });
+
+  it("shows a title whole when the tool wraps it in an element of its own", () => {
+    render(
+      <SectionCard title={<span className="block">Everything a careful team agreed</span>}>
+        <p>Body</p>
+      </SectionCard>
+    );
+    const words = screen.getByText("Everything a careful team agreed").parentElement!;
+    expect(words).toHaveClass("min-w-0", "break-words");
+    expect(words).not.toHaveClass("line-clamp-2");
+  });
+
+  it("keeps a long title beside its icon, and what follows it under the title's words", () => {
+    render(
+      <SectionCard title="Payments are slow for everyone" icon={Users} titleSuffix="Open">
+        <p>Body</p>
+      </SectionCard>
+    );
+    const heading = screen.getByRole("heading", { level: 2 });
+    // The icon never wraps away from the title…
+    expect(heading).toHaveClass("flex", "min-w-0");
+    expect(heading).not.toHaveClass("flex-wrap");
+    expect(heading.querySelector("svg")).toBeInTheDocument();
+    // …and the suffix wraps inside the words' own column, not to the line's start.
+    const words = screen.getByText("Payments are slow for everyone").parentElement!;
+    expect(words).toHaveClass("flex", "flex-wrap", "min-w-0");
+    expect(words).toHaveTextContent("Open");
+    expect(words.querySelector("svg")).toBeNull();
   });
 });

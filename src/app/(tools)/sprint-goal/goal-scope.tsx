@@ -2,12 +2,17 @@
 
 import Link from "@/components/motion/transition-link";
 import { ArrowRight } from "lucide-react";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { Button } from "@/components/ui/button";
+import { getToolById } from "@/lib/constants/tools";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import type { Sprint, SprintGoal } from "@/lib/stores/workspace-types";
 import { GOAL_MAX_CHARS, goalGist, type GoalConflict } from "./doc";
 import { withoutExample } from "./example";
+
+const PLANNING = getToolById("sprint-planning");
+const COCKPIT = getToolById("sprint");
 
 const BANNER = "rounded-lg border p-3 text-sm text-text flex flex-col gap-2";
 
@@ -67,7 +72,7 @@ export function GoalScope({
 
   return (
     <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <SprintPicker
           sprints={sprints}
           selectedId={onSprint ? selected?.id : undefined}
@@ -162,22 +167,23 @@ export function GoalConflictBanner({
   return (
     <div className={`${BANNER} mb-4 border-warning/40 bg-warning/5`} role="status">
       <p className="font-medium">{heading}</p>
-      <dl className="grid grid-cols-1 gap-1 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-3">
+      {/* Two slips side by side, a goal on each. */}
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {onSprint && (
-          <>
-            <dt className="text-sub">On the sprint</dt>
-            <dd>
+          <div className="ink-box min-w-0 px-3 py-2">
+            <dt className="text-xs text-sub">On the sprint</dt>
+            <dd className="mt-0.5 [overflow-wrap:anywhere]">
               <q>{onSprint}</q>
             </dd>
-          </>
+          </div>
         )}
         {here && (
-          <>
-            <dt className="text-sub">Here</dt>
-            <dd>
+          <div className="ink-box min-w-0 px-3 py-2">
+            <dt className="text-xs text-sub">Here</dt>
+            <dd className="mt-0.5 [overflow-wrap:anywhere]">
               <q>{here}</q>
             </dd>
-          </>
+          </div>
         )}
       </dl>
       {tooLong && (
@@ -218,7 +224,7 @@ export function GoalNextStep({
       ? `No stories are planned into ${sprint.name} yet. Pick the ones that serve the goal.`
       : `${plannedStories} ${plannedStories === 1 ? "story is" : "stories are"} planned into ${sprint.name}. Check each one serves the goal.`;
   const link =
-    "inline-flex min-h-9 items-center gap-1.5 rounded-md border border-accent/40 bg-card px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+    "inline-flex min-h-11 items-center gap-1.5 rounded-md border border-accent/40 bg-card px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
   return (
     <aside
       aria-labelledby="sprint-goal-next-step"
@@ -231,10 +237,12 @@ export function GoalNextStep({
       <p className="mt-0.5 text-sm text-sub">{detail}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Link href={sprintHref("/sprint-planning", sprint.id)} className={link}>
+          {PLANNING && <ToolPicture tool={PLANNING} className="h-8 w-8" />}
           Sprint Planning
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
         <Link href={sprintHref("/sprint", sprint.id)} className={link}>
+          {COCKPIT && <ToolPicture tool={COCKPIT} className="h-8 w-8" />}
           Sprint Cockpit
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>

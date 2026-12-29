@@ -12,10 +12,12 @@
 import { useRef, useState } from "react";
 import { GitBranch, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { CellBoard } from "@/components/boards/cell-board";
+import { CellBoard, type BoardArt } from "@/components/boards/cell-board";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
+import { InkArt } from "@/components/ink/ink-art";
 import { IconButton } from "@/components/ui/icon-button";
+import { RING_ART } from "@/lib/ink/drawings/options/buy-a-feature";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import {
   BRANCH_LABEL_MAX,
@@ -46,10 +48,19 @@ import {
   type HandoffRouteId,
   type ProductTreeLeaf,
 } from "@/lib/stores/workspace-types";
+import { LeafMark } from "./leaf-mark";
 import { TreeDrawing } from "./tree-drawing";
 import { TextForm } from "./text-form";
 import { short, writeWithUndo, type GameHandle } from "./handle";
 import { cantLoad } from "@/lib/utils/cant-load";
+
+/** Which part of the tree each ring of the board is. */
+const BOARD_ART: BoardArt<ProductTreeLeaf> = {
+  lane: (lane) => {
+    const ring = leafRing({ col: lane.id });
+    return ring && <InkArt drawing={RING_ART[ring]} still className="h-7 w-7" />;
+  },
+};
 
 /** The source tool, written as a constant so the hand-off scan finds every send. */
 const BAF_TOOL = "buy-a-feature";
@@ -83,6 +94,8 @@ export function FeatureTree({ handle }: { handle: GameHandle }) {
   const leaves = game.leaves ?? [];
   const layout = treeLayout(branches);
   const exampleReason = sendProblem(game);
+  // An idea's number: the same on its leaf in the picture and on its card.
+  const numberOf = new Map(leaves.map((l, i) => [l.id, i + 1]));
 
   /* ── Branches ───────────────────────────────────────────────────── */
 
@@ -365,6 +378,7 @@ export function FeatureTree({ handle }: { handle: GameHandle }) {
       <CellBoard<ProductTreeLeaf>
         layout={layout}
         cards={leaves}
+        art={BOARD_ART}
         label={`Feature tree for ${game.title}`}
         disabled={readOnly}
         drag={editing === null}
@@ -384,7 +398,7 @@ export function FeatureTree({ handle }: { handle: GameHandle }) {
                 onCancel={() => closeEdit(l.id)}
               />
             )}
-            <LeafFacts leaf={l} storyIds={storyIds} epicIds={epicIds} />
+            <LeafFacts leaf={l} n={numberOf.get(l.id)} storyIds={storyIds} epicIds={epicIds} />
           </div>
         )}
         renderActions={
@@ -478,13 +492,15 @@ export function FeatureTree({ handle }: { handle: GameHandle }) {
   );
 }
 
-/** Under a leaf: its upvotes from the room, and where it was before its last move. */
+/** Under an idea: which leaf of the picture it is, its upvotes from the room, and where it was before its last move. */
 function LeafFacts({
   leaf,
+  n,
   storyIds,
   epicIds,
 }: {
   leaf: ProductTreeLeaf;
+  n: number | undefined;
   storyIds: ReadonlySet<string>;
   epicIds: ReadonlySet<string>;
 }) {
@@ -500,6 +516,13 @@ function LeafFacts({
   // Only while the story or the epic is still there: one deleted there can go again.
   if (linkedTo(leaf.sentTo, "backlog-story", storyIds)) facts.push("In the backlog");
   if (linkedTo(leaf.sentTo, "epic", epicIds)) facts.push("On the roadmap");
-  if (facts.length === 0) return null;
-  return <p className="text-xs text-sub">{facts.join(" · ")}</p>;
+  const ring = leafRing(leaf);
+  const mark = ring !== null && n !== undefined;
+  if (facts.length === 0 && !mark) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      {mark && <LeafMark ring={ring} n={n} />}
+      {facts.length > 0 && <p className="min-w-0 text-xs text-sub">{facts.join(" · ")}</p>}
+    </div>
+  );
 }

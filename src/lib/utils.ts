@@ -1,8 +1,43 @@
-import { clsx, type ClassValue } from "clsx"
-import { twMerge } from "tailwind-merge"
+import { clsx, type ClassValue } from "clsx";
+import { extendTailwindMerge, validators } from "tailwind-merge";
+
+/** The site's own text sizes (tailwind.config, fontSize). */
+export const TEXT_SIZES = [
+  "display",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "body",
+  "caption",
+  "fluid-display",
+  "fluid-h1",
+  "fluid-h2",
+  "fluid-h3",
+  "fluid-h4",
+  "fluid-body",
+];
+
+/**
+ * tailwind-merge 3 knows Tailwind 4, and this site is on 3. There a plain
+ * `outline` is a style, not a width: beside `outline-2` it was dropped, and the
+ * outline never showed. Nor does it know our text sizes: it took them for
+ * colours, and `text-fluid-h3 text-accent` lost its size.
+ */
+const merge = extendTailwindMerge({
+  override: {
+    classGroups: {
+      "outline-w": [{ outline: [validators.isNumber, validators.isArbitraryLength] }],
+    },
+  },
+  extend: {
+    classGroups: { "outline-style": ["outline"], "font-size": [{ text: TEXT_SIZES }] },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
+  return merge(clsx(inputs));
 }
 
 /**
@@ -17,13 +52,14 @@ export function cn(...inputs: ClassValue[]) {
  * returned black for both, leaving colour-picker users staring at a
  * default that looked broken.
  */
-export function parseHex(
-  input: string
-): { r: number; g: number; b: number; a: number } | null {
+export function parseHex(input: string): { r: number; g: number; b: number; a: number } | null {
   const s = (input || "").trim();
   const hex = s.startsWith("#") ? s.slice(1) : s;
   if (!/^[0-9a-fA-F]+$/.test(hex)) return null;
-  let r: number, g: number, b: number, a = 1;
+  let r: number,
+    g: number,
+    b: number,
+    a = 1;
   if (hex.length === 3) {
     r = parseInt(hex[0] + hex[0], 16);
     g = parseInt(hex[1] + hex[1], 16);

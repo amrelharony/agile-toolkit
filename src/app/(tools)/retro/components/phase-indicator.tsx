@@ -1,16 +1,18 @@
 "use client";
 
 /**
- * Retro phase stepper — renders the Write → Vote → Discuss → Actions pills,
- * the "Previous phase" button (hidden on the first phase) and the "Next
- * Phase" advance button (hidden on the final phase).
+ * Retro phase stepper — renders Write → Vote → Discuss → Actions as a trail
+ * of four pictures, the "Previous phase" button (hidden on the first phase)
+ * and the "Next Phase" advance button (hidden on the final phase).
  */
 
 import { useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { focusSoon } from "../../sprint-goal/focus";
 import { PHASES, type BoardPhase } from "../types";
+import { PhaseStop } from "./retro-art";
 
 export function PhaseIndicator({
   current,
@@ -35,51 +37,49 @@ export function PhaseIndicator({
   };
 
   return (
-    <div className="flex items-center gap-1 flex-wrap">
-      {PHASES.map((phase, i) => {
-        const state = i < idx ? "done" : i === idx ? "active" : "upcoming";
-        return (
-          <div key={phase.key} className="flex items-center gap-1">
+    <div className="space-y-1.5">
+      <div className="flex w-[27rem] max-w-full items-start">
+        {PHASES.map((phase, i) => (
+          <div key={phase.key} className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
+            <PhaseStop phase={phase.key} current={current} />
             <span
               ref={i === idx ? currentRef : undefined}
               tabIndex={i === idx ? -1 : undefined}
               aria-current={i === idx ? "step" : undefined}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                state === "active"
-                  ? "bg-accent-cyan/20 text-accent border-accent-cyan shadow-neon-cyan"
-                  : state === "done"
-                    ? "bg-accent-green/10 text-accent-green border-accent-green/30"
-                    : "bg-cardH text-sub border-border"
-              }`}
+              className={cn(
+                "whitespace-nowrap rounded px-1 text-center text-xs focus:outline-none min-[370px]:text-sm focus-visible:ring-2 focus-visible:ring-ring",
+                i === idx ? "font-bold text-text" : "font-medium text-sub"
+              )}
             >
               {i + 1}. {phase.label}
             </span>
-            {i < PHASES.length - 1 && <ChevronRight className="w-3 h-3 text-sub" />}
           </div>
-        );
-      })}
-      {onBack && !isFirst && (
-        <Button
-          ref={backRef}
-          size="sm"
-          variant="ghost"
-          onClick={() => go(onBack, backRef)}
-          className="ml-2 h-7 px-3 text-xs text-sub hover:text-accent hover:bg-accent-cyan/10"
-        >
-          <ChevronLeft className="w-3 h-3 mr-1" aria-hidden="true" /> Previous phase
-        </Button>
-      )}
-      {!isLast && (
-        <Button
-          ref={nextRef}
-          size="sm"
-          variant="outline"
-          onClick={() => go(onAdvance, nextRef)}
-          className={`${onBack && !isFirst ? "" : "ml-2 "}h-7 px-3 text-xs border-border text-sub hover:border-accent-cyan/50 hover:text-accent`}
-        >
-          Next Phase <ChevronRight className="w-3 h-3 ml-1" aria-hidden="true" />
-        </Button>
-      )}
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        {onBack && !isFirst && (
+          <Button
+            ref={backRef}
+            size="sm"
+            variant="ghost"
+            onClick={() => go(onBack, backRef)}
+            className="h-7 px-3 text-xs text-sub hover:text-accent hover:bg-accent-cyan/10"
+          >
+            <ChevronLeft className="w-3 h-3 mr-1" aria-hidden="true" /> Previous phase
+          </Button>
+        )}
+        {!isLast && (
+          <Button
+            ref={nextRef}
+            size="sm"
+            variant="outline"
+            onClick={() => go(onAdvance, nextRef)}
+            className="h-7 px-3 text-xs border-border text-sub hover:border-accent-cyan/50 hover:text-accent"
+          >
+            Next Phase <ChevronRight className="w-3 h-3 ml-1" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

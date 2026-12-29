@@ -74,7 +74,8 @@ export function NumberField({
                 commit();
               }
             }}
-            className={cn("font-data", suffix && "pr-12")}
+            // A sign takes less room than a word: in a narrow column "100" was cut beside its %.
+            className={cn("font-data", suffix && (suffix.length > 1 ? "pr-12" : "pr-6"))}
           />
           {suffix && (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-sub">

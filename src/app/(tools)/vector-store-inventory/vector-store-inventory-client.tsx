@@ -9,6 +9,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { unreadableNote } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
@@ -21,6 +22,7 @@ import { focusInView, unreadableInputs } from "@/lib/utils/form";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { toast } from "@/lib/utils/toast";
 import { parseVectorDim } from "@/lib/vector-store/dim";
+import { CardDrawer } from "./card-drawer";
 
 export function VectorStoreInventoryClient() {
   const list = useWorkspaceStore((s) => s.vectorCollections ?? []);
@@ -127,6 +129,9 @@ export function VectorStoreInventoryClient() {
     [list, workspace]
   );
 
+  const docsOf = (c: VectorCollection) => (Number.isFinite(c.docCount) ? c.docCount : 0);
+  const mostDocs = Math.max(0, ...list.map(docsOf));
+
   const csvData = {
     headers: ["Name", "Embedding model", "Dim", "Docs", "Refresh", "Owner"],
     rows: list.map((c) => [
@@ -149,7 +154,10 @@ export function VectorStoreInventoryClient() {
         <SectionCard title="Add collection" icon={Plus}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div ref={formRef} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div
+              ref={formRef}
+              className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-2"
+            >
               <Input
                 placeholder="Collection name"
                 aria-label="Collection name"
@@ -240,7 +248,8 @@ export function VectorStoreInventoryClient() {
                         {Number.isFinite(c.dim) ? c.dim : 0}
                       </td>
                       <td className="p-2 text-right font-mono text-xs">
-                        {(Number.isFinite(c.docCount) ? c.docCount : 0).toLocaleString()}
+                        {docsOf(c).toLocaleString()}
+                        <CardDrawer docs={docsOf(c)} most={mostDocs} />
                       </td>
                       <td className="p-2 text-xs">
                         <span className="block max-w-48 break-words">
@@ -248,7 +257,10 @@ export function VectorStoreInventoryClient() {
                         </span>
                       </td>
                       <td className="p-2 text-xs">
-                        <span className="block max-w-48 break-words">{c.owner ?? "—"}</span>
+                        <span className="flex max-w-48 items-center gap-2">
+                          {c.owner && <PersonBadge name={c.owner} className="h-7 w-7 text-xs" />}
+                          <span className="min-w-0 break-words">{c.owner ?? "—"}</span>
+                        </span>
                       </td>
                       <td className="p-2">
                         <button

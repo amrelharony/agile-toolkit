@@ -19,6 +19,8 @@ import {
   type PomodoroSettings,
   type TimerKind,
 } from "@/lib/facilitator-timers/model";
+import { EIGHTS, MUG, TOMATO } from "@/lib/ink/drawings/options/facilitator-timers";
+import type { InkDrawing } from "@/lib/ink/types";
 import {
   crazy8sDraft,
   pomodoroDraft,
@@ -44,6 +46,12 @@ export interface TimerSetupProps {
   onStartBreak: (v: BreakValues) => void;
 }
 
+const TIMER_ART: Record<TimerKind, InkDrawing> = {
+  pomodoro: TOMATO,
+  break: MUG,
+  "crazy-8s": EIGHTS,
+};
+
 /**
  * Choose a timer and start it: Pomodoro, a break with its return time, or
  * Crazy 8s. Each form checks its values before anything starts; the
@@ -53,7 +61,7 @@ export function TimerSetup(props: TimerSetupProps) {
   const [kind, setKind] = useState<TimerKind>("pomodoro");
   const chimeId = useId();
   return (
-    <SectionCard title="Start a timer" icon={SlidersHorizontal} titleSize="sm">
+    <SectionCard title="Start a timer" icon={SlidersHorizontal} titleSize="base">
       {/* Disabled until hydration: text typed earlier would be lost. */}
       <ReadyFieldset>
         <div className="flex flex-col gap-4">
@@ -62,7 +70,9 @@ export function TimerSetup(props: TimerSetupProps) {
             options={(["pomodoro", "break", "crazy-8s"] as const).map((k) => ({
               value: k,
               label: TIMER_TITLE[k],
+              art: TIMER_ART[k],
             }))}
+            className="grid w-full max-w-md grid-cols-3 gap-2 [&>button]:min-w-0"
             value={kind}
             onValueChange={setKind}
           />

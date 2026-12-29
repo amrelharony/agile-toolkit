@@ -20,7 +20,9 @@
  */
 
 import { useId, type ReactNode } from "react";
-import { Monitor, Smartphone, type LucideIcon } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { ONE_SCREEN, OWN_DEVICES } from "@/lib/ink/drawings/options/collab";
+import type { InkDrawing } from "@/lib/ink/types";
 import { VISITOR_LIMITS } from "@/lib/realtime/visitor-rooms";
 import { cn } from "@/lib/utils";
 
@@ -86,10 +88,15 @@ export function RunModeChoice({
         How will you run it?
       </p>
       <div className="flex flex-wrap gap-3">
-        <RunModeCard id={`${id}-one`} icon={Monitor} name={RUN_MODES.oneScreen} {...oneScreen} />
+        <RunModeCard
+          id={`${id}-one`}
+          drawing={ONE_SCREEN}
+          name={RUN_MODES.oneScreen}
+          {...oneScreen}
+        />
         <RunModeCard
           id={`${id}-own`}
-          icon={Smartphone}
+          drawing={OWN_DEVICES}
           name={RUN_MODES.ownDevice}
           {...ownDevice}
           limits
@@ -101,22 +108,24 @@ export function RunModeChoice({
 
 function RunModeCard({
   id,
-  icon: Icon,
+  drawing,
   name,
   description,
   action,
   limits = false,
-}: RunModeOption & { id: string; icon: LucideIcon; name: string; limits?: boolean }) {
+}: RunModeOption & { id: string; drawing: InkDrawing; name: string; limits?: boolean }) {
   return (
     <div
       role="group"
       aria-labelledby={`${id}-name`}
-      className="flex min-w-0 flex-1 basis-60 flex-col gap-2 rounded-lg border border-border bg-surface-deep p-3"
+      className="ink-box flex min-w-0 flex-1 basis-60 flex-col gap-2 p-3"
     >
-      <p id={`${id}-name`} className="flex items-center gap-1.5 text-sm font-semibold text-text">
-        <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        {name}
-      </p>
+      <div className="flex items-center gap-3">
+        <InkArt drawing={drawing} className="h-16 w-16 shrink-0" />
+        <p id={`${id}-name`} className="min-w-0 text-base font-semibold text-text">
+          {name}
+        </p>
+      </div>
       <div className="text-sm text-sub">{description}</div>
       {limits && <LiveRoomLimits />}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">{action}</div>

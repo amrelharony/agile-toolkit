@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, Image as ImageIcon, Lock, Rows3 } from "lucide-react";
+import { Lock } from "lucide-react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
@@ -30,12 +30,16 @@ import { MORE_SHAPES } from "../lib/more-shapes";
 import { RAIL, type RailSlot } from "../lib/tool-rail";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { BAR_CORNERS, BOARD_PAPER, BarDivider, DAB, SWIPE } from "./bar-parts";
 import { useBoardPortal } from "./board-portal-host";
 import { DiagramShapePicker, MoreShapeIcon } from "./diagram-shape-picker";
 import { ImagePickerInput } from "./image-picker-input";
+import { NoteSwatch } from "./ink-swatches";
 import { PenBar } from "./pen-bar";
-import { STICKY_COLORS, colorName, onColor } from "./property-sections/shared";
+import { STICKY_COLORS, colorName } from "./property-sections/shared";
 import { StickyShapePicker } from "./sticky-options";
+import { ToolIcon } from "./tool-icon";
+import { ImageMark, ManyMark } from "./tool-marks";
 
 /**
  * A rail button: 40 x 38 px with a mouse, 44 px on a touch screen (a
@@ -44,8 +48,7 @@ import { StickyShapePicker } from "./sticky-options";
  */
 const RAIL_BUTTON =
   "w-10 h-[2.375rem] pointer-coarse:w-11 pointer-coarse:h-11 rounded-md flex items-center justify-center transition-colors shrink-0";
-const RAIL_ICON = "h-[1.125rem] w-[1.125rem]";
-const RAIL_ON = "bg-accent/20 text-accent";
+const RAIL_ICON = "h-[1.375rem] w-[1.375rem]";
 const RAIL_OFF = "text-text/85 hover:text-text hover:bg-surface-deep";
 
 /**
@@ -110,7 +113,7 @@ function ToolFlyout({
   }
   const shown = armed ?? (group.icon ? null : last);
   const locked = !!armed && kept && isCreationTool(armed.id);
-  const Icon = shown?.icon ?? group.icon ?? last.icon;
+  const Own = group.icon;
   const picked = useCanvasStore((s) => s.pickedDiagramShape);
   const pickedShape =
     shown?.id === DIAGRAM_TOOL.id
@@ -143,12 +146,14 @@ function ToolFlyout({
             if (shown && !armed) setTool(shown.id);
             setOpen((was) => !was);
           }}
-          className={cn("relative", RAIL_BUTTON, armed || open ? RAIL_ON : RAIL_OFF)}
+          className={cn("relative", RAIL_BUTTON, armed || open ? DAB : RAIL_OFF)}
         >
           {pickedShape ? (
             <MoreShapeIcon shape={pickedShape} className={RAIL_ICON} />
+          ) : !shown && Own ? (
+            <Own className={RAIL_ICON} aria-hidden="true" />
           ) : (
-            <Icon className={RAIL_ICON} aria-hidden="true" />
+            <ToolIcon tool={shown ?? last} className={RAIL_ICON} />
           )}
           {/* There's more behind it. */}
           <svg
@@ -169,7 +174,7 @@ function ToolFlyout({
         collisionPadding={8}
         // Radix makes it a dialog: named, so focus lands somewhere that says what.
         aria-label={group.label}
-        className="w-[13.5rem] p-1"
+        className={cn("w-[13.5rem] p-1", BAR_CORNERS, BOARD_PAPER)}
         style={{ zIndex: BOARD_Z.chromeMenu }}
         data-canvas-export-ignore="true"
         onOpenAutoFocus={(e) => {
@@ -197,7 +202,6 @@ function ToolFlyout({
           className="flex flex-col gap-px"
         >
           {group.tools.map((t) => {
-            const ToolIcon = t.icon;
             const more = t.id === DIAGRAM_TOOL.id;
             return (
               <button
@@ -214,9 +218,9 @@ function ToolFlyout({
                   }
                   setTool(t.id);
                 }}
-                className={cn(FLYOUT_ROW, tool === t.id ? RAIL_ON : RAIL_OFF)}
+                className={cn(FLYOUT_ROW, tool === t.id ? SWIPE : RAIL_OFF)}
               >
-                <ToolIcon className={cn(RAIL_ICON, "shrink-0")} aria-hidden="true" />
+                <ToolIcon tool={t} className={cn(RAIL_ICON, "shrink-0")} />
                 <span className="min-w-0 flex-1 truncate">{more ? "More shapes…" : t.label}</span>
                 {t.shortcut && (
                   <span className="font-mono text-xs text-sub" aria-hidden="true">
@@ -247,7 +251,7 @@ function RailImage() {
         onClick={() => fileRef.current?.click()}
         className={cn(RAIL_BUTTON, RAIL_OFF, "disabled:opacity-40")}
       >
-        <ImageIcon className={RAIL_ICON} aria-hidden="true" />
+        <ImageMark className={RAIL_ICON} aria-hidden="true" />
       </button>
       <ImagePickerInput ref={fileRef} onPicked={() => {}} data-testid="rail-image-input" />
     </>
@@ -257,9 +261,9 @@ function RailImage() {
 /**
  * A rail tool. A click arms it; a double-click arms it and keeps it on
  * after each use (as Q does: lib/tool-catalog's keepTool), shown by
- * a lock in its corner until Esc, V or Select lets go. The Sticky shows
- * the colour it places as a dot, and a click on it while it's armed opens
- * its options beside the rail (StickyColors).
+ * a lock in its corner until Esc, V or Select lets go. The Sticky is drawn
+ * on the colour it places, and a click on it while it's armed opens its
+ * options beside the rail (StickyColors).
  */
 function RailTool({
   def,
@@ -272,7 +276,6 @@ function RailTool({
   setTool: (t: CanvasTool) => void;
   kept: boolean;
 }) {
-  const Icon = def.icon;
   const active = tool === def.id;
   const locked = active && kept && isCreationTool(def.id);
   const sticky = def.id === "sticky";
@@ -284,7 +287,6 @@ function RailTool({
     : sticky && active
       ? `${named} · click again for colours, sizes, many at once`
       : named;
-  const stickyColor = useCanvasStore((s) => s.stickyColor);
   const [colorsOpen, setColorsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const button = (
@@ -317,17 +319,9 @@ function RailTool({
       // RAIL_BUTTON: 40 px with a mouse, 44 px on touch.
       // shrink-0 protects the row from squashing when the
       // toolbar's scrollable height fights for space.
-      className={cn("relative", RAIL_BUTTON, active ? RAIL_ON : RAIL_OFF)}
+      className={cn("relative", RAIL_BUTTON, active ? DAB : RAIL_OFF)}
     >
-      <Icon className={RAIL_ICON} aria-hidden="true" />
-      {sticky && (
-        <span
-          aria-hidden="true"
-          data-testid="rail-sticky-dot"
-          className="absolute bottom-1 right-1 h-2 w-2 rounded-full border border-black/20"
-          style={{ background: stickyColor }}
-        />
-      )}
+      <ToolIcon tool={def} className={RAIL_ICON} />
       {locked && <KeptLock />}
     </button>
   );
@@ -370,7 +364,7 @@ function StickyColors({
         align="start"
         sideOffset={8}
         aria-label="Sticky options"
-        className="w-auto p-1"
+        className={cn("w-auto p-1", BAR_CORNERS, BOARD_PAPER)}
         style={{ zIndex: BOARD_Z.chromeMenu }}
         data-canvas-export-ignore="true"
         // A press on the Sticky itself toggles them (its click), rather
@@ -409,15 +403,9 @@ function StickyColors({
                   setStickyColor(c);
                   onOpenChange(false);
                 }}
-                className={cn(RAIL_BUTTON, on ? RAIL_ON : RAIL_OFF)}
+                className={cn(RAIL_BUTTON, RAIL_OFF)}
               >
-                <span
-                  aria-hidden="true"
-                  className="flex h-5 w-5 items-center justify-center rounded-full border border-black/20"
-                  style={{ background: c }}
-                >
-                  {on && <Check className={cn("h-3 w-3", onColor(c))} strokeWidth={3.5} />}
-                </span>
+                <NoteSwatch color={c} on={on} />
               </button>
             );
           })}
@@ -435,7 +423,7 @@ function StickyColors({
               }}
               className={cn(FLYOUT_ROW, RAIL_OFF, "mt-1")}
             >
-              <Rows3 className={cn(RAIL_ICON, "shrink-0")} aria-hidden="true" />
+              <ManyMark className={cn(RAIL_ICON, "shrink-0")} aria-hidden="true" />
               Many at once…
             </button>
           )}
@@ -489,7 +477,9 @@ export function ToolbarLeft() {
         className={cn(
           // pointer-events-auto: the guest board wraps the rail in a
           // full-size box that lets presses through to the board.
-          "pointer-events-auto absolute left-3 top-[4.25rem] bottom-3 my-auto h-max max-h-[calc(100%-5rem)] flex flex-col gap-px bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm overflow-y-auto overscroll-contain [scrollbar-width:thin] pointer-coarse:top-[4.75rem] pointer-coarse:max-h-[calc(100%-5.5rem)] compact-board:!hidden",
+          "pointer-events-auto absolute left-3 top-[4.25rem] bottom-3 my-auto h-max max-h-[calc(100%-5rem)] flex flex-col gap-px p-[3.5px] overflow-y-auto overscroll-contain [scrollbar-width:thin] pointer-coarse:top-[4.75rem] pointer-coarse:max-h-[calc(100%-5.5rem)] compact-board:!hidden",
+          BAR_CORNERS,
+          BOARD_PAPER,
           BOARD_Z.toolRail,
           COARSE_SCROLL_FADE
         )}
@@ -506,7 +496,7 @@ export function ToolbarLeft() {
       >
         {RAIL.map((section, i) => (
           <div key={section[0].id} className="contents">
-            {i > 0 && <div aria-hidden="true" className="h-px shrink-0 bg-border mx-1.5 my-1" />}
+            {i > 0 && <BarDivider across />}
             {section.map((slot) =>
               slot.kind === "tool" ? (
                 <RailTool key={slot.id} def={slot.tool} tool={tool} setTool={setTool} kept={kept} />

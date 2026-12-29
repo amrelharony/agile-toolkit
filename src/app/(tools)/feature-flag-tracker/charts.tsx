@@ -13,7 +13,9 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { BarValues, columnMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { SurvivalCurvePoint } from "@/lib/analytics/survival";
 import type { AgeBucket } from "./analysis";
@@ -27,23 +29,17 @@ export function FlagSurvivalChart({ data }: { data: readonly SurvivalCurvePoint[
         data={[...data]}
         margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="t"
           // To scale: as categories, 2 to 3 days took the same width as 5 to 30.
           type="number"
           domain={[0, (last: number) => Math.max(1, last)]}
           allowDecimals={false}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
           tickFormatter={(v) => `${v}d`}
         />
-        <YAxis
-          domain={[0, 1]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickFormatter={(v) => `${Math.round(v * 100)}%`}
-        />
+        <YAxis {...valueAxis} domain={[0, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${(Number(v) * 100).toFixed(0)}%`, "Still live"]}
@@ -70,34 +66,30 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
       <BarChart
         accessibilityLayer={false}
         data={[...data]}
-        margin={{ top: 10, right: 12, left: -8, bottom: 0 }}
+        margin={{ top: 22, right: 12, left: -8, bottom: 0 }}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
+        <CartesianGrid {...ruledRows} />
         {/* The narrow Y axis and 11 px keep the five names apart on a phone. */}
         <XAxis
+          {...baseAxis}
           dataKey="bucket"
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
           interval={0}
           tickFormatter={(v: string) => v.replace(" days", "d").replace("Over ", ">")}
         />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          allowDecimals={false}
-          width={44}
-        />
+        <YAxis {...valueAxis} allowDecimals={false} width={44} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [String(v), "Flags not retired"]}
         />
         <Bar
           {...chartMotion}
+          {...columnMark}
           dataKey="count"
           name="Flags not retired"
           fill={chartTheme.colors.cyan}
-          radius={[4, 4, 0, 0]}
-        />
+        >
+          <BarValues />
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

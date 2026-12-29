@@ -19,7 +19,9 @@ import {
   useYAxisScale,
 } from "recharts";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { columnMark, HaloLine, PointMark } from "@/components/charts/marks";
+import { ruledNet, ruledRows } from "@/components/charts/ruled-grid";
 import { liftSideLabels } from "@/components/charts/side-labels";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { isoFromDayNumber } from "@/lib/sprints/calendar";
@@ -29,30 +31,12 @@ import {
   type PercentileMarker,
   type QuotedPercentiles,
 } from "./chart-text";
-import { BUCKETS } from "./helpers";
+import { markersByBucket } from "./chart-text";
+export { markersByBucket } from "./chart-text";
 import { HistogramTooltip, ScatterTooltip } from "./components/chart-tooltips";
 import { LABEL_ROW_PX, stackTopLabels } from "../burndown/charts";
 
 const { colors } = chartTheme;
-
-/**
- * The markers that land in each bucket, in order: two percentiles in one
- * bucket share a line and one label ("P85 / P95"), so neither hides the other.
- */
-export function markersByBucket(
-  stats: QuotedPercentiles
-): { bucket: string; marks: PercentileMarker[] }[] {
-  const groups: { bucket: string; marks: PercentileMarker[] }[] = [];
-  for (const m of MARKERS) {
-    const v = stats[m.key];
-    const bucket = v === null ? undefined : BUCKETS.find((b) => v >= b.min && v <= b.max);
-    if (!bucket) continue;
-    const group = groups.find((g) => g.bucket === bucket.label);
-    if (group) group.marks.push(m);
-    else groups.push({ bucket: bucket.label, marks: [m] });
-  }
-  return groups;
-}
 
 /** A bucket line's label above the plot: each percentile in its own colour. */
 function BucketMarkLabel({
@@ -104,7 +88,9 @@ function BucketMarkers({ stats }: { stats: QuotedPercentiles }) {
       key={g.bucket}
       x={g.bucket}
       stroke={g.marks[g.marks.length - 1].color}
+      strokeWidth={1.5}
       strokeDasharray="4 2"
+      shape={HaloLine}
       label={<BucketMarkLabel marks={g.marks} dx={labels[i].dx} row={xOf ? rows[i] : 0} />}
     />
   ));
@@ -167,17 +153,17 @@ export function CycleTimeHistogramChart({
         margin={{ top: 24 + LABEL_ROW_PX, right: 20, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="bucket"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
+          interval={0}
+          angle={-55}
+          height={83}
+          textAnchor="end"
         />
         <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
+          {...valueAxis}
           allowDecimals={false}
           label={{
             value: "Items",
@@ -188,13 +174,7 @@ export function CycleTimeHistogramChart({
           }}
         />
         <Tooltip content={<HistogramTooltip />} />
-        <Bar
-          {...chartMotion}
-          dataKey="count"
-          fill={colors.cyan}
-          fillOpacity={0.8}
-          radius={[4, 4, 0, 0]}
-        />
+        <Bar {...chartMotion} dataKey="count" fill={colors.cyan} radius={columnMark.radius} />
         <BucketMarkers stats={stats} />
       </BarChart>
     </ResponsiveContainer>
@@ -220,16 +200,14 @@ export function CycleTimeScatterChart({
         margin={{ top: 24, right: lineNamesWidth(stats), left: 0, bottom: 20 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
+        <CartesianGrid {...ruledNet} />
         <XAxis
+          {...baseAxis}
           dataKey="x"
           type="number"
           name="Finished"
           domain={["dataMin", "dataMax"]}
           tickFormatter={shortDay}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
           allowDecimals={false}
         >
           <RechartsLabel
@@ -241,12 +219,10 @@ export function CycleTimeScatterChart({
           />
         </XAxis>
         <YAxis
+          {...valueAxis}
           dataKey="cycleTime"
           type="number"
           name="Days"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
           label={{
             value: "Cycle time (days)",
             angle: -90,
@@ -260,7 +236,7 @@ export function CycleTimeScatterChart({
         {cusumAnnotations.map((a, i) => (
           <CausalLine key={i} annotation={a} />
         ))}
-        <Scatter {...chartMotion} data={scatterData} fill={colors.cyan} fillOpacity={0.8} />
+        <Scatter {...chartMotion} data={scatterData} fill={colors.cyan} shape={PointMark} />
       </ScatterChart>
     </ResponsiveContainer>
   );

@@ -3,20 +3,13 @@
 import { useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
-import {
-  CheckCircle2,
-  ClipboardCheck,
-  Handshake,
-  History,
-  ListChecks,
-  Plus,
-  Send,
-} from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Handshake, History, Plus, Send } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
+import { InkArt } from "@/components/ink/ink-art";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
@@ -55,6 +48,14 @@ import {
   type TemplateValuesById,
 } from "@/lib/working-agreement/templates";
 import { plural } from "@/lib/charts/chart-text";
+import {
+  ARTICLES,
+  CATEGORY_ART,
+  ROUND_LIST,
+  SIGNING,
+  VERSION_ART,
+} from "@/lib/ink/drawings/options/working-agreement";
+import { unpainted } from "@/lib/ink/unpainted";
 import { AMR_CHARTER } from "@/lib/mascot/pictures/charter";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
@@ -91,11 +92,14 @@ import {
 } from "@/lib/working-agreement/model";
 import { CATEGORIES, CATEGORY_CLASS, CATEGORY_LABEL, STARTER_CATALOG, ruleKey } from "./catalog";
 import { CheckInHistory, SaveRoundForm } from "./check-in-panel";
+import { sealOf } from "./charter";
+import { CharterSheet } from "./charter-sheet";
 import { buildExample, type WorkingAgreementExample } from "./example";
 import type { CheckInValues, RuleValues } from "./form";
 import { agreementMarkdown } from "./markdown";
+import { RuledLine } from "./marks";
 import { AddRuleForm } from "./rule-form";
-import { RuleCard } from "./rule-card";
+import { RuleCard, markOf } from "./rule-card";
 import { VOTE_LABEL } from "./consent-panel";
 import { TemplatesPanel, templateButtonId } from "./templates-panel";
 import type { TeamTimeSource } from "./template-form";
@@ -103,6 +107,8 @@ import { VersionsPanel } from "./versions-panel";
 import { cn } from "@/lib/utils";
 
 export const TOOL_ID = "working-agreement";
+
+const NOT_PUBLISHED = unpainted(VERSION_ART.unknown);
 
 const NO_SPRINTS: Sprint[] = [];
 const NO_BOARDS: RetroBoard[] = [];
@@ -248,6 +254,7 @@ export function WorkingAgreementClient() {
   const last = lastCheckIn(doc);
   const lastAdherence = last ? checkInAdherence(last) : null;
   const marked = draftCount(doc);
+  const newest = latestVersion(doc);
   const unpublished = hasUnpublishedChanges(doc);
   const noSnapshot = needsSnapshot(doc);
   const markdown = agreementMarkdown(doc, roster, { verdict, sprintName });
@@ -673,17 +680,17 @@ export function WorkingAgreementClient() {
       {hasRules && (
         <>
           <p className="mb-3 text-sm font-medium text-text">{verdict}</p>
-          <KpiGrid cols={4} gap="lg">
+          <KpiGrid cols={[2, 2, 2, 4]} gap="lg">
             <StatCard
               variant="compact"
-              icon={ListChecks}
+              art={ARTICLES}
               label="Rules"
               value={doc.rules.length}
               valueClassName="text-accent"
             />
             <StatCard
               variant="compact"
-              icon={Send}
+              art={newest ? VERSION_ART[sealOf(newest)] : NOT_PUBLISHED}
               label="Version"
               value={doc.meta.version > 0 ? `v${doc.meta.version}` : "—"}
               hint={
@@ -698,7 +705,7 @@ export function WorkingAgreementClient() {
             />
             <StatCard
               variant="compact"
-              icon={Handshake}
+              art={SIGNING}
               label="Everyone's consent"
               value={answered ? `${consent.fullyConsented} of ${consent.rules}` : "—"}
               hint={
@@ -712,7 +719,7 @@ export function WorkingAgreementClient() {
             />
             <StatCard
               variant="compact"
-              icon={CheckCircle2}
+              art={ROUND_LIST}
               label="Last check-in"
               value={lastAdherence ? `${lastAdherence.working} of ${lastAdherence.checked}` : "—"}
               hint={
@@ -740,7 +747,7 @@ export function WorkingAgreementClient() {
             onApply={applyTpl}
           />
           {catalog.length > 0 && (
-            <details className="mt-4 rounded-md border border-border bg-card">
+            <details className="mt-4 rounded-md border border-border bg-card print:break-inside-avoid">
               <summary className="min-h-10 cursor-pointer px-3 py-2 text-sm font-medium text-text">
                 Starter catalog ({catalog.length})
               </summary>
@@ -750,16 +757,24 @@ export function WorkingAgreementClient() {
                     key={`${s.category}::${s.text}`}
                     type="button"
                     onClick={() => add({ category: s.category, text: s.text }, "catalog")}
-                    className="max-w-full rounded-lg border border-border bg-bg px-3 py-2 text-left transition hover:border-accent/40 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-[320px]"
+                    className="flex max-w-full items-start gap-2.5 rounded-lg border border-border bg-bg px-3 py-2 text-left transition hover:border-accent/40 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-[320px]"
                   >
-                    <Badge
-                      variant="outline"
-                      className={cn("mb-1 text-xs", CATEGORY_CLASS[s.category])}
-                    >
-                      {CATEGORY_LABEL[s.category]}
-                    </Badge>
-                    <span className="block text-xs text-text">{s.text}</span>
-                    <span className="sr-only"> (add to the charter)</span>
+                    <InkArt
+                      drawing={CATEGORY_ART[s.category]}
+                      still
+                      rich
+                      className="h-9 w-9 shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <Badge
+                        variant="outline"
+                        className={cn("mb-1 text-xs", CATEGORY_CLASS[s.category])}
+                      >
+                        {CATEGORY_LABEL[s.category]}
+                      </Badge>
+                      <span className="block text-xs text-text">{s.text}</span>
+                      <span className="sr-only"> (add to the charter)</span>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -773,16 +788,23 @@ export function WorkingAgreementClient() {
               Open a rule&apos;s consent to record each person&apos;s answer. Mark each rule
               Working, Partly or Not working during a check-in, then save the round below.
             </p>
-            <div className="space-y-5">
+            <CharterSheet name={doc.meta.teamName} rules={doc.rules} roster={roster}>
               {byCategory.map((cat) => (
-                <section key={cat.id} aria-label={cat.label} className="space-y-2">
-                  <h3 className="flex items-center gap-2">
+                <section key={cat.id} aria-label={cat.label} className="mt-8 first-of-type:mt-0">
+                  <h3 className="flex items-center gap-2 print:break-after-avoid">
+                    <InkArt
+                      drawing={CATEGORY_ART[cat.id]}
+                      still
+                      rich
+                      className="h-11 w-11 shrink-0"
+                    />
                     <Badge variant="outline" className={cn("text-xs", cat.className)}>
                       {cat.label}
                     </Badge>
                     <span className="font-data text-xs text-sub">{cat.rules.length}</span>
                   </h3>
-                  <ul className="space-y-2">
+                  <RuledLine seed={cat.rules.length} className="mt-1 print:break-after-avoid" />
+                  <ul>
                     {cat.rules.map((rule) => (
                       <RuleCard
                         key={rule.id}
@@ -802,7 +824,7 @@ export function WorkingAgreementClient() {
                   </ul>
                 </section>
               ))}
-            </div>
+            </CharterSheet>
           </SectionCard>
         )}
 
@@ -812,6 +834,7 @@ export function WorkingAgreementClient() {
               <SaveRoundForm
                 marked={marked}
                 total={doc.rules.length}
+                marks={doc.rules.map(markOf)}
                 today={today}
                 sprints={sprints}
                 onSave={saveRound}

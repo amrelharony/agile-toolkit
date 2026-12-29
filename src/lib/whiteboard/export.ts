@@ -6,8 +6,8 @@
  *   The library loads on the first picture export, so the board's page
  *   doesn't carry it.
  * - SVG export builds a fresh SVG document by walking the object list.
- *   No DOM dependency — runs server-side too. Hand-rolled so we can control
- *   the cyberpunk palette and embed text faithfully.
+ *   No DOM dependency — runs server-side too. Hand-rolled so it is drawn
+ *   with the board's own pen (canvas/lib/object-ink) and embeds text faithfully.
  * - JSON export is straight serialisation of (board, objects, comments).
  */
 
@@ -25,37 +25,55 @@ import type {
   WhiteboardText,
   WhiteboardCommentThread,
 } from "@/lib/stores/workspace-types";
-import {
-  boundingBoxOfFlatPoints,
-  normalizedRect,
-  rectUnion,
-  rotateRect,
-  type Rect,
-} from "@/lib/geometry/bbox";
+import { normalizedRect, rectUnion, rotateRect, type Rect } from "@/lib/geometry/bbox";
 import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
-import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
+import { routeConnector } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
 import { plainLines } from "@/lib/whiteboard/plain-lines";
 import { textSide } from "@/lib/whiteboard/text-side";
 import { cardStatusLabel } from "@/app/(tools)/canvas/lib/kanban-columns";
-import { LIGHT_PAPER, inkOnLight, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
-import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
+import {
+  LIMB,
+  connectorInk,
+  inkMixHex,
+  labelTab,
+  limbPath,
+  lineInk,
+  penDashes,
+  shapeInk,
+  strokeHasTips,
+  strokeInk,
+} from "@/app/(tools)/canvas/lib/object-ink";
+import {
+  embedSvg,
+  frameSvg,
+  kanbanSvg,
+  timerSvg,
+  votingSvg,
+  type WidgetColors,
+} from "@/app/(tools)/canvas/lib/svg-widgets";
+import {
+  LIGHT_PAPER,
+  SHAPE_STROKE_DEFAULT,
+  inkOnLight,
+  onPaper,
+  type BoardPaper,
+} from "@/lib/whiteboard/paper-ink";
+import { paintDrawings } from "@/lib/utils/paint-drawings";
+import { isShapeObject, opacityOf, shapeKindOf } from "@/lib/whiteboard/shape-kinds";
 import { diagramKind } from "./diagram-kinds";
-import { embedAddress, embedName } from "./embed-name";
 import { branchColors, hiddenTopics, mindMapEdges } from "./mind-map-layout";
 import {
-  atMost,
-  cardWordsSvg,
+  cardSvg,
   diagramShapeSvg,
   escapeAttr,
   escapeXml,
-  linesSvg,
-  noteWordsSvg,
-  oneLine,
+  noteSvg,
   shapeWordsSvg,
   tableSvg,
   topicSvg,
-  wrapLines,
+  widthOf,
+  type BoxColors,
 } from "./svg-boxes";
 
 /**
@@ -112,31 +130,40 @@ function paperNow(): BoardPaper {
   return document.documentElement.getAttribute("data-board-paper") === "light" ? "light" : "dark";
 }
 
+/** The pen's line round a sheet, as the board mixes it (canvas/components/objects/drawn-parts, `PEN`). */
+const penOn = (ink: string, card: string) => inkMixHex(ink, card, 0.72);
+
 /** The drawn SVG's own colours on each paper, as globals.css has them for the board. */
-const SVG_COLORS = {
+export const SVG_COLORS: Record<BoardPaper, WidgetColors & { page: string }> = {
   dark: {
-    page: "#0b0f17",
-    ground: "#0b0f17",
-    card: "#1e293b",
-    panel: "#0f172a",
-    head: "#1a2436",
-    line: "#475569",
-    ink: "#e5e7eb",
-    soft: "#94a3b8",
-    blue: "#60a5fa",
+    page: "#102329",
+    card: "#193037",
+    ink: "#f7f4eb",
+    soft: "#bbcdcc",
+    line: "#8ca9a9",
+    accent: "#80d7c6",
+    amber: "#ecb45f",
+    danger: "#f6a3ac",
+    groove: "#0a1b20",
+    pen: penOn("#f7f4eb", "#193037"),
+    shade: "#0a1b20",
+    shadeOpacity: 0.72,
   },
   light: {
     page: LIGHT_PAPER,
-    ground: "#ffffff",
     card: "#ffffff",
-    panel: "#ffffff",
-    head: "#e9eeed",
-    line: "#7b8a90",
-    ink: "#17242a",
-    soft: "#52626a",
-    blue: "#1d4ed8",
+    ink: "#102f35",
+    soft: "#43575b",
+    line: "#657976",
+    accent: "#00594f",
+    amber: "#96600f",
+    danger: "#9c1c2e",
+    groove: "#ecf1ed",
+    pen: penOn("#102f35", "#ffffff"),
+    shade: "#102f35",
+    shadeOpacity: 0.21,
   },
-} as const;
+};
 
 /** Each line of a drawing's text reads in its own language's direction, as on the board (globals.css). */
 const TEXT_DIRECTION_SVG = "<style>text, tspan, div { unicode-bidi: plaintext }</style>";
@@ -149,6 +176,16 @@ export interface CaptureOptions {
   only?: ReadonlySet<string>;
   /** Pixels to a px on screen: 2 by default, for a crisp picture on any screen. */
   pixelRatio?: number;
+}
+
+/** Whether a picture cut to `crop` of `node` would show only a part of `el`. */
+function isCut(el: Element, node: HTMLElement, crop: Rect): boolean {
+  const box = el.getBoundingClientRect();
+  const from = node.getBoundingClientRect();
+  const [x, y] = [box.left - from.left, box.top - from.top];
+  return (
+    x < crop.x || y < crop.y || x + box.width > crop.x + crop.w || y + box.height > crop.y + crop.h
+  );
 }
 
 /**
@@ -169,19 +206,27 @@ async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HT
   const { crop, only, pixelRatio = 2 } = opts;
   // Loaded on the first picture export; one that can't load fails the export.
   const { toCanvas } = await import("html-to-image");
-  const whole = await toCanvas(node, {
-    cacheBust: true,
-    pixelRatio,
-    backgroundColor: bgColor(),
-    // A picture that can't be fetched is left blank, and the rest is exported.
-    imagePlaceholder: BLANK_IMAGE,
-    filter: (n) => {
-      if (!(n instanceof Element)) return true;
-      if (n.hasAttribute("data-canvas-export-ignore")) return false;
-      const id = only && n.getAttribute("data-canvas-object-id");
-      return !id || only.has(id);
-    },
-  });
+  const unpaint = paintDrawings(node);
+  let whole: HTMLCanvasElement;
+  try {
+    whole = await toCanvas(node, {
+      cacheBust: true,
+      pixelRatio,
+      backgroundColor: bgColor(),
+      // A picture that can't be fetched is left blank, and the rest is exported.
+      imagePlaceholder: BLANK_IMAGE,
+      filter: (n) => {
+        if (!(n instanceof Element)) return true;
+        if (n.hasAttribute("data-canvas-export-ignore")) return false;
+        // A frame's own page is cut inside its edge: no halves of its tape, as in Present.
+        if (crop && n.hasAttribute("data-frame-tape") && isCut(n, node, crop)) return false;
+        const id = only && n.getAttribute("data-canvas-object-id");
+        return !id || only.has(id);
+      },
+    });
+  } finally {
+    unpaint();
+  }
   if (!crop) return whole;
   // As drawn: a very large picture is drawn smaller than asked.
   const k = whole.width / Math.max(1, node.clientWidth);
@@ -344,6 +389,10 @@ function drawnBox(objects: readonly WhiteboardObject[]): Rect {
 
 const isTopic = (o: WhiteboardObject): o is WhiteboardMindMapNode => o.type === "mindMapNode";
 
+/** A colour somebody chose, as a line of it is drawn on `paper`. */
+const inkOf = (color: string | undefined, paper: BoardPaper): string | undefined =>
+  color && paper === "light" ? inkOnLight(color) : color;
+
 /**
  * `taken` drawn as an SVG, as a data URL: the SVG export, and the PowerPoint
  * file's picture. `onBoard` is the whole board, for a selection or a frame of it.
@@ -367,13 +416,14 @@ function svgDataUrlOf(
   const H = Math.max(600, bbox.h + pad * 2);
   const offX = -bbox.x + pad;
   const offY = -bbox.y + pad;
-  // A mind map's lines go under everything, as on the board.
-  const elems = mindMapEdges(objects.filter(isTopic)).map(
-    (e) =>
-      `<path d="${e.d}" transform="translate(${offX} ${offY})" fill="none" stroke="${escapeAttr(around.colors.get(e.id) ?? "rgba(148, 163, 184, 0.7)")}" stroke-width="${e.main ? 2.5 : 1.75}" stroke-linecap="round" />`
-  );
-  const objectById = new Map(objects.map((o) => [o.id, o]));
   const paper = paperNow();
+  // A mind map's limbs go under everything, as on the board.
+  const elems = mindMapEdges(objects.filter(isTopic)).map((e) => {
+    const [from, to] = e.main ? LIMB.main : LIMB.other;
+    const ink = escapeAttr(inkOf(around.colors.get(e.id), paper) ?? SVG_COLORS[paper].line);
+    return `<path d="${limbPath(e.d, from, to)}" transform="translate(${offX} ${offY})" fill="${ink}" stroke="${ink}" stroke-width="0.6" stroke-linejoin="round" />`;
+  });
+  const objectById = new Map(objects.map((o) => [o.id, o]));
   // In z-order, back to front.
   const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
   for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById, paper, around));
@@ -519,7 +569,7 @@ function svgForObject(
   const svg = opaqueSvgForObject(o, offX, offY, byId, paper, around);
   const opacity = isShapeObject(o) || o.type === "image" ? opacityOf(o) : 1;
   const drawn = svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
-  const stamped = drawn + stampsSvg(o, offX, offY);
+  const stamped = drawn + stampsSvg(o, offX, offY, SVG_COLORS[paper].soft);
   const turn = turnOf(o);
   if (turn % 360 === 0 || !stamped) return stamped;
   const middle = `${o.x + offX + o.w / 2} ${o.y + offY + o.h / 2}`;
@@ -527,10 +577,10 @@ function svgForObject(
 }
 
 /** The stamps people left on `o`, along its foot (the board's stamp-badges). */
-function stampsSvg(o: WhiteboardObject, offX: number, offY: number): string {
+function stampsSvg(o: WhiteboardObject, offX: number, offY: number, fill: string): string {
   const line = stampsLine(o);
   if (!line) return "";
-  return `<text x="${o.x + offX + 6}" y="${o.y + offY + o.h + 14}" fill="#64748b" font-family="sans-serif" font-size="13" xml:space="preserve">${escapeXml(line)}</text>`;
+  return `<text x="${o.x + offX + 6}" y="${o.y + offY + o.h + 14}" fill="${fill}" font-family="sans-serif" font-size="13" xml:space="preserve">${escapeXml(line)}</text>`;
 }
 
 /** An object's SVG before its opacity (a shape's or an image's) goes round it. */
@@ -555,52 +605,46 @@ function opaqueSvgForObject(
   // are safe.
   switch (o.type) {
     case "sticky":
-      // One that came without a colour is see-through, as on the board: an empty fill draws black.
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.color || "none")}" rx="6" />${noteWordsSvg(o, x, y)}</g>`;
+      return `<g>${noteSvg(o, x, y, c)}</g>`;
     case "rect":
     case "ellipse":
     case "diamond":
     case "triangle": {
-      const look = `fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}"${o.dashed ? ` stroke-dasharray="6 4"` : ""}`;
-      let outline: string;
-      if (o.type === "rect" && isShapeVariant(o.variant)) {
-        outline = `<path d="${shapePath(o.variant, x, y, o.w, o.h)}" ${look} />`;
-      } else if (o.type === "rect") {
-        outline = `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" ${look} />`;
-      } else if (o.type === "ellipse") {
-        outline = `<ellipse cx="${x + o.w / 2}" cy="${y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" ${look} />`;
-      } else if (o.type === "diamond") {
-        outline = `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h / 2} ${x + o.w / 2},${y + o.h} ${x},${y + o.h / 2}" ${look} />`;
-      } else {
-        outline = `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h} ${x},${y + o.h}" ${look} />`;
-      }
-      return outline + shapeWordsSvg(o, x, y);
+      const width = o.strokeWidth ?? 1.5;
+      const { area, line } = shapeInk(
+        shapeKindOf(o),
+        { x, y, w: o.w, h: o.h },
+        { width, dashed: o.dashed, id: o.id }
+      );
+      const dash = o.dashed ? ` stroke-dasharray="${penDashes(width)}"` : "";
+      return (
+        `<path fill="${escapeAttr(o.fill ?? "none")}" d="${area}" />` +
+        `<path fill="none" stroke="${escapeAttr(o.stroke ?? SHAPE_STROKE_DEFAULT)}" stroke-width="${width}"${dash} ${ROUND} d="${line}" />` +
+        shapeWordsSvg(o, x, y)
+      );
     }
     case "table":
       return tableSvg(o, x, y, c);
-    case "mindMapNode":
-      return topicSvg(o, x, y, c, around.colors.get(o.id), around.folded.get(o.id));
+    case "mindMapNode": {
+      const own = o.parentNodeId ? around.colors.get(o.id) : o.color;
+      const look = { own, ink: inkOf(own, paper) };
+      return topicSvg(o, x, y, c, look, around.folded.get(o.id));
+    }
     case "diagramShape": {
       const own = o.stroke ?? diagramKind(o.kind)?.tint ?? "#94a3b8";
-      return diagramShapeSvg(o, x, y, c, paper === "light" ? inkOnLight(own) : own);
+      return diagramShapeSvg(o, x, y, c, inkOf(own, paper) ?? own);
     }
     case "line":
     case "arrow": {
-      const x2 = x + o.w;
-      const y2 = y + o.h;
-      const dash = o.dashed ? `stroke-dasharray="6 4"` : "";
-      const stroke = escapeAttr(o.stroke);
-      let s = `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${o.strokeWidth}" ${dash} />`;
-      const way = unitVec(x2 - x, y2 - y);
-      const size = Math.max(8, o.strokeWidth * 3);
-      if (o.type === "arrow") {
-        s += `<polygon points="${arrowheadPoints({ x: x2, y: y2 }, way, size)}" fill="${stroke}" />`;
-      }
-      if (o.arrowStart) {
-        const back = { x: -way.x, y: -way.y };
-        s += `<polygon points="${arrowheadPoints({ x, y }, back, size)}" fill="${stroke}" />`;
-      }
-      return s + lineLabelSvg(o.label, { x: (x + x2) / 2, y: (y + y2) / 2 }, stroke, c.ground);
+      const end = { x: x + o.w, y: y + o.h };
+      const ink = lineInk({ x, y }, end, {
+        width: o.strokeWidth,
+        headStart: !!o.arrowStart,
+        headEnd: o.type === "arrow",
+        id: o.id,
+      });
+      const middle = { x: (x + end.x) / 2, y: (y + end.y) / 2 };
+      return penLineSvg(ink, o) + lineLabelSvg(o.label, middle, o.stroke, c);
     }
     case "connector": {
       const from = byId.get(o.fromId);
@@ -614,18 +658,17 @@ function opaqueSvgForObject(
         o.toAnchor,
         o.bend
       );
-      const dash = o.dashed ? `stroke-dasharray="6 4"` : "";
-      const stroke = escapeAttr(o.stroke);
-      let s = `<path d="${path.d}" fill="none" stroke="${stroke}" stroke-width="${o.strokeWidth}" ${dash} />`;
-      if (o.arrowEnd) {
-        const pts = arrowheadPoints(path.end, path.endTangent, Math.max(8, o.strokeWidth * 3));
-        s += `<polygon points="${pts}" fill="${stroke}" />`;
-      }
-      if (o.arrowStart) {
-        const pts = arrowheadPoints(path.start, path.startTangent, Math.max(8, o.strokeWidth * 3));
-        s += `<polygon points="${pts}" fill="${stroke}" />`;
-      }
-      return s + lineLabelSvg(o.label, path.middle, stroke, c.ground);
+      const ink = connectorInk(path, {
+        width: o.strokeWidth,
+        headStart: !!o.arrowStart,
+        headEnd: !!o.arrowEnd,
+      });
+      const dots = ink.dots
+        .map(
+          (d) => `<circle cx="${d.x}" cy="${d.y}" r="${ink.dot}" fill="${escapeAttr(o.stroke)}" />`
+        )
+        .join("");
+      return penLineSvg(ink, o) + dots + lineLabelSvg(o.label, path.middle, o.stroke, c);
     }
     case "text":
       return textSvg(o, x, y);
@@ -653,15 +696,17 @@ function opaqueSvgForObject(
           tri.push(flat[i], flat[i + 1], o.pressures![p]);
         }
         const d = flatPointsToPath(tri, { size: o.strokeWidth }, true);
-        const bb = boundingBoxOfFlatPoints(flat);
-        void bb;
         return `<path d="${d}" fill="${escapeAttr(o.stroke)}"${ink} />`;
+      }
+      const stroke = escapeAttr(o.stroke);
+      const look = `fill="none" stroke="${stroke}" stroke-width="${o.strokeWidth}" ${ROUND}${ink}`;
+      if (flat.length >= 4 && strokeHasTips(o)) {
+        const { body, tips } = strokeInk(flat, o.strokeWidth);
+        return `<path ${look} d="${body}" />${tips ? `<path fill="${stroke}" d="${tips}" />` : ""}`;
       }
       const pts = [];
       for (let i = 0; i < flat.length; i += 2) pts.push(`${flat[i]},${flat[i + 1]}`);
-      const bb = boundingBoxOfFlatPoints(flat); // ensure import is used
-      void bb;
-      return `<polyline points="${pts.join(" ")}" fill="none" stroke="${escapeAttr(o.stroke)}" stroke-width="${o.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${ink} />`;
+      return `<polyline points="${pts.join(" ")}" ${look} />`;
     }
     case "image":
       // SECURITY: o.src is user-controlled (data URL or paste-from-other-canvas)
@@ -679,67 +724,15 @@ function opaqueSvgForObject(
       }
       return `<image x="${x}" y="${y}" width="${o.w}" height="${o.h}" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="${o.fit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}" />`;
     case "frame":
-      // Its name over it, as on the board: inside, the notes there hid it.
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${c.line}" stroke-dasharray="4 4" rx="8" />
-<text x="${x + 12}" y="${y - 8}" font-size="14" fill="${c.soft}">${escapeXml(oneLine(o.label, o.w - 24, 14))}</text></g>`;
-    case "embed": {
-      // Its name with its address under it, as on the board, but on as many
-      // lines as fit: a drawing has no link to open, so the address is all there is.
-      const column = { x: x + 8, w: Math.max(1, o.w - 16) };
-      // A box too flat for both has the address alone.
-      const name = o.h < 42 ? [] : atMost(wrapLines(embedName(o.kind), column.w, 14), 1);
-      const under = name.length * 24;
-      const address = atMost(
-        wrapLines(embedAddress(o.src), column.w, 12),
-        Math.max(1, Math.floor((o.h - under - 16) / 18))
-      );
-      const top = y + (o.h - under - address.length * 18) / 2;
-      const words =
-        linesSvg(name, column, top, { size: 14, lineHeight: 1.4, fill: c.ink, weight: 500 }, true) +
-        linesSvg(address, column, top + under, { size: 12, lineHeight: 1.5, fill: c.soft }, true);
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" />
-${words}</g>`;
-    }
-    case "timer": {
-      // Static snapshot of the timer's current remaining seconds. The
-      // exported SVG won't tick — exports are point-in-time.
-      const remaining =
-        o.running && o.startedAt
-          ? Math.max(0, o.durationSec - (Date.now() - o.startedAt) / 1000)
-          : (o.remainingSec ?? o.durationSec);
-      const m = Math.floor(remaining / 60);
-      const s = Math.floor(remaining % 60);
-      const label = `${m}:${s.toString().padStart(2, "0")}`;
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
-<text x="${x + o.w / 2}" y="${y + o.h / 2 + 6}" font-size="${Math.min(36, o.h * 0.45)}" fill="${c.ink}" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700">${label}</text>
-${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.soft}" text-anchor="middle">${escapeXml(oneLine(o.label, o.w - 16, 11))}</text>` : ""}</g>`;
-    }
-    case "voting": {
-      // Render the question + option list. Tallies only shown if revealed.
-      const total = Object.keys(o.votes).length;
-      const column = { x: x + 10, w: o.w - 20 };
-      // What fits over the count at its foot.
-      const room = o.h - 34;
-      const question = wrapLines(o.question || "Untitled vote", column.w, 13);
-      const asked = atMost(question, Math.max(1, Math.floor(room / 17)));
-      const offered = atMost(
-        wrapLines(o.options.join(" · "), column.w, 11),
-        Math.max(0, Math.floor((room - asked.length * 17) / 15))
-      );
-      const words =
-        linesSvg(asked, column, y + 7, { size: 13, lineHeight: 1.3, fill: c.ink, weight: 600 }) +
-        linesSvg(offered, column, y + 12 + asked.length * 17, {
-          size: 11,
-          lineHeight: 1.35,
-          fill: c.soft,
-        });
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
-${words}
-<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.soft}">${total} vote${total === 1 ? "" : "s"}${o.revealed ? "" : " (hidden)"}</text></g>`;
-    }
+      return frameSvg(o, x, y, c);
+    case "embed":
+      return embedSvg(o, x, y, c);
+    case "timer":
+      return timerSvg(o, x, y, c);
+    case "voting":
+      return votingSvg(o, x, y, c);
     case "card": {
-      // Static card snapshot: title + chips for assignee/due/points.
-      const cardColor = escapeAttr(o.color ?? "#00f0ff");
+      // Who has it, when it's due, its tags, points and column, along its foot.
       const chips: string[] = [];
       if (o.assignee) chips.push(`@${o.assignee}`);
       if (o.due) chips.push(`due ${o.due.slice(0, 10)}`);
@@ -747,25 +740,10 @@ ${words}
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
       const column = cardStatusLabel(o, around.objects);
       if (column) chips.push(column);
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
-<rect x="${x}" y="${y}" width="4" height="${o.h}" fill="${cardColor}" />
-${cardWordsSvg(o, x, y, c, chips)}</g>`;
+      return cardSvg(o, x, y, c, o.color ?? "#00f0ff", chips);
     }
-    case "kanban": {
-      // Render the frame outline + column dividers + headers.
-      const cols = o.columns;
-      const colWidth = o.w / cols.length;
-      let segments = `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="rgba(96, 165, 250, 0.05)" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6 4" rx="8" />
-<text x="${x + 12}" y="${y - 6}" font-size="14" fill="${c.blue}">▣ ${escapeXml(oneLine(o.label, o.w - 40, 14))}</text>`;
-      for (let i = 0; i < cols.length; i++) {
-        if (i > 0) {
-          segments += `<line x1="${x + i * colWidth}" y1="${y}" x2="${x + i * colWidth}" y2="${y + o.h}" stroke="rgba(96, 165, 250, 0.3)" />`;
-        }
-        const label = (o.columnLabels?.[i] ?? cols[i]).replace(/_/g, " ").toUpperCase();
-        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="${c.blue}" letter-spacing="0.5">${escapeXml(oneLine(label, colWidth - 16, 11))}</text>`;
-      }
-      return segments + "</g>";
-    }
+    case "kanban":
+      return kanbanSvg(o, x, y, c);
     default:
       return "";
   }
@@ -812,20 +790,40 @@ function wrapLine(line: string, most: number): string[] {
   return out;
 }
 
-/** A line's or a connector's label over the middle of it, as the board draws it. */
+/** How a pen's line ends and turns. */
+const ROUND = `stroke-linecap="round" stroke-linejoin="round"`;
+
+/** A line or a connector: its shaft, and its heads as nibs. */
+function penLineSvg(
+  { shaft, heads }: { shaft: string; heads: readonly string[] },
+  o: { stroke: string; strokeWidth: number; dashed?: boolean }
+): string {
+  const stroke = escapeAttr(o.stroke);
+  const dash = o.dashed ? ` stroke-dasharray="${penDashes(o.strokeWidth)}"` : "";
+  return (
+    `<path d="${shaft}" fill="none" stroke="${stroke}" stroke-width="${o.strokeWidth}"${dash} ${ROUND} />` +
+    heads
+      .map(
+        (points) =>
+          `<polygon points="${points}" fill="${stroke}" stroke="${stroke}" stroke-width="1" stroke-linejoin="round" />`
+      )
+      .join("")
+  );
+}
+
+/** A line's or a connector's label on its paper tab, over the middle of it, as the board draws it. */
 function lineLabelSvg(
   label: string | undefined,
   at: { x: number; y: number },
   color: string,
-  ground: string
+  c: BoxColors
 ): string {
   if (!label) return "";
-  return `<text x="${at.x}" y="${at.y - 4}" font-size="12" font-family="sans-serif" fill="${color}" text-anchor="middle" stroke="${ground}" stroke-width="3" paint-order="stroke">${escapeXml(label)}</text>`;
-}
-
-function unitVec(dx: number, dy: number): { x: number; y: number } {
-  const len = Math.hypot(dx, dy);
-  return len === 0 ? { x: 1, y: 0 } : { x: dx / len, y: dy / len };
+  const tab = labelTab(at.x, at.y - 4, widthOf(label, 12));
+  return (
+    `<path fill="${c.card}" stroke="${c.pen}" stroke-width="1.25" d="${tab}" />` +
+    `<text x="${at.x}" y="${at.y - 4}" font-size="12" fill="${escapeAttr(color)}" text-anchor="middle">${escapeXml(label)}</text>`
+  );
 }
 
 /**

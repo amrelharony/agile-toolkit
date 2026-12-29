@@ -11,17 +11,20 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { CheckCircle2, FlaskConical, Pencil, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, FlaskConical, Pencil, Trash2, X } from "lucide-react";
+import { MapDot } from "@/components/ink/map-dot";
 import { ScalePicker, offScale, type ScaleStep } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
-import { ASSUMPTION_STATUSES, ratingOf } from "@/lib/assumptions/model";
+import { ASSUMPTION_STATUSES, ratingOf, type Quadrant } from "@/lib/assumptions/model";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { LinkedTest } from "@/lib/hypotheses/model";
+import { EVIDENCE_ART, NOT_RATED, RISK_ART } from "@/lib/ink/drawings/options/riskiest-assumption";
 import type { Assumption, AssumptionLevel, AssumptionStatus } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { AssumptionEditor } from "./assumption-form";
+import { PIN, pinMark } from "./assumption-map";
 import { EVIDENCE_STEPS, RISK_STEPS, type AssumptionValues } from "./form";
 import { STATUS_LABEL, statusLabel } from "./view";
 
@@ -49,8 +52,12 @@ export interface AssumptionCardProps {
     /** The matrix box it is in, which it is ranked by first. */
     box: string;
   } | null;
+  /** The pane of the map its pin is in; null when it has none (an example ranked aside, too). */
+  pane: Quadrant | null;
   /** What settled it, for a tested one: "Validated by its hypothesis". */
   result: string;
+  /** Tested, and it turned out wrong. */
+  failed: boolean;
   test: LinkedTest;
   /** The status its hypothesis's result points to, offered as one click. */
   offered: "validated" | "invalidated" | null;
@@ -74,7 +81,9 @@ export interface AssumptionCardProps {
 export function AssumptionCard({
   assumption: a,
   rank,
+  pane,
   result,
+  failed,
   test,
   offered,
   example,
@@ -135,36 +144,51 @@ export function AssumptionCard({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4",
-        first && "border-l-4 border-l-accent"
+        "space-y-3 rounded-lg border bg-card p-3 sm:p-4",
+        first ? "taped border-accent" : "border-border"
       )}
       // A rating or a status can move the card to another list, which draws
       // it anew: the page finds it here to put focus back.
       data-assumption-card={a.id}
     >
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {rank ? (
-              <span className="rounded-full border border-border bg-surface px-2 py-0.5 font-data text-xs text-sub">
+      {/* On a phone the buttons stand beside the rank only, so the words get the whole width. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 sm:gap-x-2 sm:grid-rows-[auto_1fr] sm:items-start">
+        <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-1.5">
+          {rank ? (
+            <span className="flex min-w-0 items-center gap-2 sm:gap-1.5">
+              {pane && <MapDot className={cn("h-6 w-6", PIN[pane])}>{pinMark(rank.rank)}</MapDot>}
+              {/* With an outline it takes two lines beside the buttons of a phone. */}
+              <span className="min-w-0 text-balance text-xs text-sub sm:rounded-full sm:border sm:border-border sm:bg-surface sm:px-2 sm:py-0.5 sm:font-data">
                 #{rank.rank} · {rank.box} · score {rank.score}
               </span>
-            ) : result ? (
-              <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-xs text-success">
-                Tested: {result}
-              </span>
-            ) : (
-              <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
-                Not rated
-              </span>
-            )}
-            {first && <span className="text-xs font-medium text-accent">Test this first</span>}
-            {example && (
-              <span className="rounded-full border border-info/30 px-2 py-0.5 text-xs text-info">
-                Example
-              </span>
-            )}
-          </div>
+            </span>
+          ) : result ? (
+            <span
+              className={cn(
+                "ink-stamp mx-0.5 my-0 inline-flex items-center gap-1 px-1.5 text-xs font-semibold",
+                failed ? "text-danger" : "text-success"
+              )}
+            >
+              {failed ? (
+                <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              Tested: {result}
+            </span>
+          ) : (
+            <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs text-warning">
+              Not rated
+            </span>
+          )}
+          {first && <span className="text-xs font-medium text-accent">Test this first</span>}
+          {example && (
+            <span className="rounded-full border border-info/30 px-2 py-0.5 text-xs text-info">
+              Example
+            </span>
+          )}
+        </div>
+        <div className="col-span-2 row-start-2 min-w-0 space-y-1 sm:col-span-1">
           <h3 id={titleId} className="break-words text-sm font-medium text-text">
             {title}
           </h3>
@@ -178,7 +202,7 @@ export function AssumptionCard({
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center">
+        <div className="col-start-2 row-start-1 -mr-2.5 flex items-center sm:row-span-2 sm:mr-0">
           <IconButton
             ref={editRef}
             label={`Edit ${title}`}
@@ -197,13 +221,14 @@ export function AssumptionCard({
       </div>
 
       <div
-        className="grid grid-cols-1 gap-3 md:grid-cols-2"
+        className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2"
         role="group"
         aria-label={`Ratings of ${title}`}
       >
         <div className="min-w-0" data-rating="riskLevel">
           <ScalePicker
             label="Risk"
+            art={risk ? RISK_ART[risk] : NOT_RATED}
             size="sm"
             steps={RISK_STEPS}
             // A value stored off the 1–5 scale (an older agent's 7) shows as
@@ -217,6 +242,7 @@ export function AssumptionCard({
         <div className="min-w-0" data-rating="evidenceLevel">
           <ScalePicker
             label="Evidence"
+            art={evidence ? EVIDENCE_ART[evidence] : NOT_RATED}
             size="sm"
             steps={EVIDENCE_STEPS}
             value={offEvidence ?? evidence}

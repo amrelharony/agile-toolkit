@@ -2,12 +2,13 @@
 
 /**
  * Line / arrow object view: an SVG in the box between its two ends, with
- * an arrowhead at either, and its label over the middle.
+ * an arrowhead at either, and its label over the middle. The line is ruled
+ * by hand (lib/object-ink): its ends are exact, its middle strays by a px.
  */
 
-import React from "react";
+import React, { useMemo } from "react";
 import type { WhiteboardLine } from "@/lib/stores/workspace-types";
-import { arrowheadPoints } from "../../lib/object-render-utils";
+import { lineInk, penDashes } from "../../lib/object-ink";
 import {
   THIN_BOX_CLASS,
   THIN_HIT_CLASS,
@@ -36,11 +37,17 @@ export function LineObject({
   const start = { x: -minX, y: -minY };
   const end = { x: start.x + o.w, y: start.y + o.h };
   const ends = { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
-  const heads = [
-    o.type === "arrow" ? { at: end, way: { x: o.w, y: o.h } } : null,
-    o.arrowStart ? { at: start, way: { x: -o.w, y: -o.h } } : null,
-  ];
-  const size = Math.max(8, o.strokeWidth * 3);
+  const headEnd = o.type === "arrow";
+  const headStart = !!o.arrowStart;
+  const ink = useMemo(
+    () =>
+      lineInk(
+        { x: Math.max(0, -o.w), y: Math.max(0, -o.h) },
+        { x: Math.max(0, o.w), y: Math.max(0, o.h) },
+        { width: o.strokeWidth, headStart, headEnd, id: o.id }
+      ),
+    [o.w, o.h, o.strokeWidth, headStart, headEnd, o.id]
+  );
   const own = thinHitOwnWidth(o.strokeWidth);
   return (
     // A mouse's double-click opens the label; the keyboard's way is Enter on
@@ -66,23 +73,30 @@ export function LineObject({
       }}
     >
       <svg width="100%" height="100%" overflow="visible">
-        {/* Selected: a glow along the line itself. A box round it said
-            nothing of where a slanted line runs. */}
+        {/* Selected: the ring runs along the line itself, a px off it. A box
+            round it said nothing of where a slanted line runs. */}
         {selected && (
-          <line
-            data-line-selected=""
-            {...ends}
-            stroke="var(--accent)"
-            strokeOpacity={0.45}
-            strokeWidth={o.strokeWidth + 8}
-            strokeLinecap="round"
-          />
+          <g data-line-selected="" strokeLinecap="round" strokeLinejoin="round">
+            {[
+              { ink: "var(--accent)", out: 3 },
+              { ink: "var(--bg)", out: 1 },
+            ].map((ring) => (
+              <g key={ring.ink} style={{ stroke: ring.ink, fill: ring.ink }}>
+                <path d={ink.shaft} fill="none" strokeWidth={o.strokeWidth + ring.out * 2} />
+                {ink.heads.map((points, i) => (
+                  <polygon key={i} points={points} strokeWidth={1 + ring.out * 2} />
+                ))}
+              </g>
+            ))}
+          </g>
         )}
-        <line
-          {...ends}
+        <path
+          d={ink.shaft}
+          fill="none"
           stroke={o.stroke}
           strokeWidth={o.strokeWidth}
-          strokeDasharray={o.dashed ? "6 4" : undefined}
+          strokeLinecap="round"
+          strokeDasharray={o.dashed ? penDashes(o.strokeWidth) : undefined}
         />
         <line
           data-thin-hit=""
@@ -93,12 +107,16 @@ export function LineObject({
           className={THIN_HIT_CLASS}
           style={thinHitStyle(own)}
         />
-        {heads.map(
-          (head, i) =>
-            head && (
-              <polygon key={i} points={arrowheadPoints(head.at, head.way, size)} fill={o.stroke} />
-            )
-        )}
+        {ink.heads.map((points, i) => (
+          <polygon
+            key={i}
+            points={points}
+            fill={o.stroke}
+            stroke={o.stroke}
+            strokeWidth={1}
+            strokeLinejoin="round"
+          />
+        ))}
         <LineLabel
           id={o.id}
           name={o.type === "arrow" ? "Arrow" : "Line"}

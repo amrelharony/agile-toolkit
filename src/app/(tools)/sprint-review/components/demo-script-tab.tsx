@@ -13,7 +13,6 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
-  Check,
   CheckCircle2,
   Clock,
   Pencil,
@@ -22,6 +21,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { InkTick } from "@/components/ink/ink-tick";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ExportButton } from "@/components/shared/export-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,7 @@ import { demoScript } from "../markdown";
 import type { DemoFeature, ReviewSource } from "../types";
 import { useMissingDod } from "../use-missing-dod";
 import { DemoAddForm, DemoEditor, type DemoValues } from "./demo-form";
+import { DemoStrip } from "./demo-strip";
 
 const pts = (s: Story) =>
   typeof s.points === "number" && Number.isFinite(s.points)
@@ -190,9 +193,15 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
                   ready to release or to show as done.
                 </p>
               )}
-              <ul className="divide-y divide-border" aria-label={`Stories done in ${sprint.name}`}>
+              <ul
+                className="divide-y divide-border @container/stories"
+                aria-label={`Stories done in ${sprint.name}`}
+              >
                 {candidates.map(({ story, inDemo }) => (
-                  <li key={story.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <li
+                    key={story.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 @[40rem]/stories:grid-cols-[minmax(0,1fr)_5rem_10rem_8rem]"
+                  >
                     <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
                       {story.title}
                       {stillNeeds.has(story.id) && (
@@ -201,18 +210,24 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
                         </span>
                       )}
                     </span>
-                    <span className="font-data text-xs text-sub">{pts(story)}</span>
+                    <span className="col-start-2 row-start-1 text-right font-data text-xs text-sub">
+                      {pts(story)}
+                    </span>
                     {story.owner && (
-                      <span className="min-w-0 break-words text-xs text-sub">{story.owner}</span>
+                      <span className="col-start-1 row-start-2 inline-flex min-w-0 max-w-full items-center gap-1.5 text-xs text-sub @[40rem]/stories:col-start-3 @[40rem]/stories:row-start-1">
+                        <PersonBadge name={story.owner} className="h-7 w-7" />
+                        <span className="min-w-0 break-words">{story.owner}</span>
+                      </span>
                     )}
                     {inDemo ? (
-                      // Focusable from script only: "Add to demo" hands focus here.
+                      // Focusable from script only: "Add to demo" hands focus here. As tall
+                      // as that button, so the row stays as it was.
                       <span
                         tabIndex={-1}
                         data-demo-added={story.id}
-                        className="inline-flex items-center gap-1 rounded text-xs text-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="col-start-2 row-start-2 inline-flex min-h-9 items-center justify-self-end gap-1 rounded text-xs text-success @[40rem]/stories:col-start-4 @[40rem]/stories:row-start-1 pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent print:min-h-0"
                       >
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <InkTick still className="h-5 w-5" />
                         In the demo
                       </span>
                     ) : (
@@ -222,7 +237,7 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
                         variant="ghost"
                         onClick={() => addStories([story])}
                         aria-label={`Add “${story.title}” to the demo`}
-                        className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-accent"
+                        className="min-touch-coarse col-start-2 row-start-2 h-7 justify-self-end gap-1 px-2 text-xs text-sub hover:text-accent @[40rem]/stories:col-start-4 @[40rem]/stories:row-start-1"
                       >
                         <Plus aria-hidden="true" />
                         Add to demo
@@ -250,28 +265,47 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
               : "Add what you'll show below."}
           </p>
         ) : (
-          <ol className="space-y-3" aria-label="Demo script, in running order">
-            {features.map((f, i) => (
-              <li key={f.id} className="rounded-lg border border-border bg-surface-deep/50 p-3">
-                {editingId === f.id ? (
-                  <DemoEditor
-                    feature={f}
-                    onSave={(values) => save(f, values)}
-                    onCancel={() => closeEditor(f)}
-                  />
-                ) : (
-                  <DemoRow
-                    feature={f}
-                    index={i}
-                    count={features.length}
-                    onEdit={() => setEditingId(f.id)}
-                    onRemove={() => remove(f, i)}
-                    onMove={(delta) => move(f, i, delta)}
-                  />
-                )}
-              </li>
-            ))}
-          </ol>
+          <>
+            <DemoStrip features={features} />
+            <ol className="space-y-3" aria-label="Demo script, in running order">
+              {features.map((f, i) => (
+                <li key={f.id} className="relative pl-9">
+                  {i < features.length - 1 && (
+                    <span
+                      className="absolute -bottom-6 left-[0.8125rem] top-6 border-l-2 border-sub"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <InkCircle
+                    decorative
+                    seed={i}
+                    paint={demoMinutes(f) === null ? undefined : "tool"}
+                    className="absolute left-0 top-2.5 font-data"
+                  >
+                    {i + 1}
+                  </InkCircle>
+                  <div className="ink-box p-3">
+                    {editingId === f.id ? (
+                      <DemoEditor
+                        feature={f}
+                        onSave={(values) => save(f, values)}
+                        onCancel={() => closeEditor(f)}
+                      />
+                    ) : (
+                      <DemoRow
+                        feature={f}
+                        index={i}
+                        count={features.length}
+                        onEdit={() => setEditingId(f.id)}
+                        onRemove={() => remove(f, i)}
+                        onMove={(delta) => move(f, i, delta)}
+                      />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </>
         )}
         <div ref={addRef} className="border-t border-border pt-4">
           <h3 className="mb-3 text-sm font-medium text-text">Add an item</h3>
@@ -291,9 +325,23 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
             />
           }
         >
-          <pre className="whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-deep/60 p-4 font-mono text-sm leading-relaxed text-sub">
-            {demoScript(doc, sprint?.name)}
-          </pre>
+          {/* A punched sheet from the binder. */}
+          <div className="ink-box relative">
+            <span
+              className="absolute inset-y-0 left-0 flex w-8 flex-col items-center justify-evenly border-r-[1.5px] border-danger/50 sm:w-10"
+              aria-hidden="true"
+            >
+              {[0, 1, 2].map((hole) => (
+                <span
+                  key={hole}
+                  className="h-3.5 w-3.5 rounded-full border-[1.5px] border-text bg-surface"
+                />
+              ))}
+            </span>
+            <pre className="whitespace-pre-wrap break-words py-4 pl-11 pr-4 font-mono text-sm leading-relaxed text-sub sm:pl-14">
+              {demoScript(doc, sprint?.name)}
+            </pre>
+          </div>
         </SectionCard>
       )}
     </div>
@@ -320,9 +368,6 @@ function DemoRow({
   const name = f.name.trim() || "Untitled item";
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <span className="w-5 shrink-0 font-mono text-xs text-accent" aria-hidden="true">
-        {index + 1}
-      </span>
       <div className="min-w-0 flex-1 basis-48 space-y-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-text">
           <span className={cn("min-w-0", f.name.trim() ? "font-medium" : "italic text-sub")}>

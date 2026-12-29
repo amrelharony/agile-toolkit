@@ -2,9 +2,14 @@
 
 import { useEffect, useId, useRef } from "react";
 import Link from "@/components/motion/transition-link";
-import { ArrowRight, Check, Lightbulb } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkTick } from "@/components/ink/ink-tick";
 import { Button } from "@/components/ui/button";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
+import { NOTE_BROUGHT } from "@/lib/ink/drawings/options/sprint-planning";
 import { cn } from "@/lib/utils";
 import {
   actionMeta,
@@ -33,6 +38,7 @@ function Row({
   title,
   meta,
   overdue,
+  due,
   place,
   cantAdd,
   onAdd,
@@ -40,6 +46,8 @@ function Row({
   title: string;
   meta: string;
   overdue: boolean;
+  /** The day it was due, for the leaf on an overdue one. */
+  due?: string;
   place: StoryPlace;
   /** Why nothing can be added (the sprint is closed), if it can't. */
   cantAdd?: string;
@@ -58,7 +66,8 @@ function Row({
 
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
-      <div className="min-w-0 flex-1 basis-56">
+      {overdue && due && <CalendarLeaf date={due} small tone="warning" />}
+      <div className="min-w-0 flex-1 basis-48">
         <p className="break-words text-sm text-text">{title}</p>
         <p className="text-xs text-sub">
           {overdue && <span className="font-medium text-warning">Overdue · </span>}
@@ -75,9 +84,7 @@ function Row({
               place.where === "sprint" ? "text-text" : "text-sub"
             )}
           >
-            {place.where === "sprint" && (
-              <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-            )}
+            {place.where === "sprint" && <InkTick still className="h-5 w-5" />}
             {where}
           </span>
         )}
@@ -140,11 +147,8 @@ export function ImprovementsPanel({
       data-improvements=""
       className="rounded-lg border border-accent/30 bg-accent/5 p-3"
     >
-      <h3 id={headingId} className="flex items-start gap-1.5 text-sm font-semibold text-text">
-        <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-        <span>
-          {heading.lead}: <span className="font-normal text-sub">{heading.counts}</span>
-        </span>
+      <h3 id={headingId} className="text-sm font-semibold text-text">
+        {heading.lead}: <span className="font-normal text-sub">{heading.counts}</span>
       </h3>
       <p className="mt-1 text-xs text-sub">
         Add one and it becomes a story in this sprint. A retro action closes when its story is done.
@@ -153,8 +157,12 @@ export function ImprovementsPanel({
 
       {actions.length > 0 && (
         <div className="mt-3">
-          <h4 id={actionsId} className="mb-1.5 text-xs font-medium text-sub">
-            Retro actions{retroLabel ? ` · ${retroLabel}` : ""}
+          <h4
+            id={actionsId}
+            className="mb-1.5 flex items-center gap-2 text-xs font-medium text-sub"
+          >
+            <InkArt drawing={NOTE_BROUGHT} still className="h-9 w-9 shrink-0" />
+            <span className="min-w-0">Retro actions{retroLabel ? ` · ${retroLabel}` : ""}</span>
           </h4>
           <ul aria-labelledby={actionsId} className={LIST}>
             {actions.map((row) => (
@@ -163,6 +171,7 @@ export function ImprovementsPanel({
                 title={row.action.text}
                 meta={actionMeta(row.action)}
                 overdue={row.action.overdue}
+                due={row.action.dueDate}
                 place={row.place}
                 cantAdd={cantAdd}
                 onAdd={() => onAddAction(row)}
@@ -181,7 +190,11 @@ export function ImprovementsPanel({
 
       {impediments.length > 0 && (
         <div className="mt-3">
-          <h4 id={impedimentsId} className="mb-1.5 text-xs font-medium text-sub">
+          <h4
+            id={impedimentsId}
+            className="mb-1.5 flex items-center gap-2 text-xs font-medium text-sub"
+          >
+            <InkArt drawing={BARRIER} still className="h-9 w-9 shrink-0" />
             Open impediments
           </h4>
           <ul aria-labelledby={impedimentsId} className={LIST}>
@@ -191,6 +204,7 @@ export function ImprovementsPanel({
                 title={row.impediment.title}
                 meta={impedimentMeta(row.impediment, today)}
                 overdue={impedimentOverdue(row.impediment, today)}
+                due={row.impediment.dueDate}
                 place={row.place}
                 cantAdd={cantAdd}
                 onAdd={() => onAddImpediment(row)}

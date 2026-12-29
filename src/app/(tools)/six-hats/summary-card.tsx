@@ -2,13 +2,14 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, type KeyboardEvent } from "react";
 import Link from "@/components/motion/transition-link";
-import { BookCheck, CheckCircle2, ClipboardList } from "lucide-react";
+import { BookCheck, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { HAT_ART } from "@/lib/ink/drawings/options/six-hats";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import type { HandoffLink, HandoffSource } from "@/lib/handoffs/types";
 import type { SixHatsSession } from "@/lib/stores/workspace-types";
@@ -87,7 +88,7 @@ export const SummaryCard = forwardRef<
   };
 
   return (
-    <SectionCard title="Blue-hat summary" icon={ClipboardList}>
+    <SectionCard title="Blue-hat summary" art={HAT_ART.blue}>
       <p className="mb-3 text-sm text-sub">
         {isLastRound(session)
           ? "This is the closing Blue round: what did the team conclude, and what happens next?"

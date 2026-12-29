@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { KIND_PICTURES, PickedPicture } from "./pictures";
 import { SELECT_CLASS } from "./select-class";
 
 /** The draft after a change of kind: true or false brings its two options, leaving it brings blanks. */
@@ -89,22 +90,24 @@ export function QuestionForm({
 
   return (
     <ItemForm form={form} submitLabel={submitLabel} onCancel={onCancel}>
-      <Field label="Kind of question" error={errors.kind}>
-        {(control) => (
-          <select
-            {...control}
-            className={SELECT_CLASS}
-            value={draft.kind}
-            onChange={(e) => form.update(withKind(draft, e.target.value as QuizItemKind))}
-          >
-            {QUIZ_FORM_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {QUIZ_KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <PickedPicture drawing={KIND_PICTURES[draft.kind]}>
+        <Field label="Kind of question" error={errors.kind}>
+          {(control) => (
+            <select
+              {...control}
+              className={SELECT_CLASS}
+              value={draft.kind}
+              onChange={(e) => form.update(withKind(draft, e.target.value as QuizItemKind))}
+            >
+              {QUIZ_FORM_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {QUIZ_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </PickedPicture>
       <Field label="Question" error={errors.prompt} required>
         {(control) => (
           <Textarea

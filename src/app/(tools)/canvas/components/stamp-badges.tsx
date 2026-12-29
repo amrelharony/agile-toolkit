@@ -1,14 +1,16 @@
 "use client";
 
 import { memo, type CSSProperties, type SyntheticEvent } from "react";
+import { Sticker } from "@/components/ink/sticker";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { STAMPS, stampCounts, type StampCount, type StampEmoji } from "@/lib/whiteboard/stamps";
 import { personName } from "../lib/board-people";
 import { drawnTurn } from "../lib/turn";
+import { HARD_SHADE, PEN } from "./objects/drawn-parts";
 
 /**
- * The stamps on an object (lib/whiteboard/stamps), a pill for each emoji
- * with how many people's it is: along its foot from the left, hanging
+ * The stamps on an object (lib/whiteboard/stamps), each a sticker stuck on
+ * the end of a slip of paper with how many people's it is: along its foot from the left, hanging
  * mostly below the edge so they cover none of what it says, in a box laid
  * over it as it is (its place, size and turn). For an editor each is a
  * button that adds their own or takes it off; its tip says whose they
@@ -18,29 +20,43 @@ import { drawnTurn } from "../lib/turn";
  * object's menu has the same stamps for the keyboard.
  */
 
-/** A pill's height, and how much of it lies over the object's foot, px (world). */
+/** A slip's height, and how much of it lies over the object's foot, px (world). */
 const PILL_H = 22;
 const OVERLAP = 7;
+/** Two slips side by side. A row goes on under itself at the object's width: it ran under the
+    sticky beside it, and its last stamps with it. */
+const PAIR_W = 136;
 
 const PILL: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   gap: 3,
   height: PILL_H,
-  padding: "0 7px",
-  borderRadius: 999,
-  border: "1.5px solid rgba(248,250,252,0.35)",
-  background: "#1e293b",
-  color: "#f8fafc",
+  padding: "0 8px 0 0",
+  borderRadius: "12px 9px 11px 10px / 10px 12px 9px 11px",
+  border: `1.5px solid ${PEN}`,
+  background: "var(--card)",
+  color: "var(--text)",
+  boxShadow: `1.5px 1.5px 0 ${HARD_SHADE}`,
   fontSize: 13,
-  fontWeight: 600,
+  fontWeight: 700,
   lineHeight: 1,
-  fontFamily: "ui-sans-serif, system-ui, sans-serif",
+  fontVariantNumeric: "tabular-nums",
   whiteSpace: "nowrap",
   pointerEvents: "auto",
 };
-const MINE: CSSProperties = { ...PILL, border: "1.5px solid var(--accent)", cursor: "pointer" };
+/** Yours among them: the slip in the accent, a line round it as heavy as a selection's. */
+const MINE: CSSProperties = {
+  ...PILL,
+  borderColor: "var(--accent)",
+  background: "color-mix(in srgb, var(--accent) 18%, var(--card))",
+  boxShadow: "0 0 0 1px var(--accent)",
+  cursor: "pointer",
+};
 const THEIRS: CSSProperties = { ...PILL, cursor: "pointer" };
+
+/** Stuck on by hand: a little askew, past the slip's end and its lower edge. */
+const TURNS = ["-rotate-6", "rotate-3", "-rotate-3", "rotate-6"];
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
@@ -97,17 +113,27 @@ export const StampBadges = memo(function StampBadges({
           left: 6,
           top: `calc(100% - ${OVERLAP}px)`,
           display: "flex",
-          gap: 4,
+          flexWrap: "wrap",
+          gap: "5px 8px",
+          width: "max-content",
+          maxWidth: Math.max(PAIR_W, Math.abs(o.w) - 6),
         }}
       >
-        {counts.map(({ emoji, name, people }) => {
+        {counts.map(({ emoji, name, people }, i) => {
           const mine = people.some((p) => p.id === selfId);
           const n = people.length;
           const label = `${name}, ${n} ${n === 1 ? "stamp" : "stamps"}`;
           const by = stampedBy(people, selfId);
           const face = (
             <>
-              <span aria-hidden="true">{emoji}</span>
+              <Sticker
+                emoji={emoji}
+                className={`-mb-1 -ml-1.5 -mt-px h-[25px] w-[25px] text-lg print:hidden ${TURNS[i % TURNS.length]}`}
+              />
+              {/* Drawings stay off paper, and a number alone says nothing there. */}
+              <span aria-hidden="true" className="hidden pl-1 print:inline">
+                {emoji}
+              </span>
               <span aria-hidden="true">{n}</span>
             </>
           );

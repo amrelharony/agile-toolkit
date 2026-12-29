@@ -2,6 +2,7 @@
 
 import { Sparkles, AlertTriangle } from "lucide-react";
 import type { ClusterResult } from "@/lib/whiteboard/cluster-bridge";
+import { nib } from "@/lib/ink/draft";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { AiBrainstormSection } from "./ai-brainstorm-section";
@@ -10,6 +11,7 @@ import { AiCatchupSection } from "./ai-catchup-section";
 import { AiSelectionActions, type ActionItem } from "./ai-selection-actions";
 import { AiMindMapSection, type MindMapTreeNode } from "./ai-mind-map-section";
 import { CanvasSheet } from "./canvas-sheet";
+import { clusterInk } from "../lib/cluster-ink";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 
@@ -48,7 +50,23 @@ interface Props {
   prompts?: ToolPromptConfig;
 }
 
-const CLUSTER_COLORS = ["#00f0ff", "#a78bfa", "#34d399", "#f59e0b", "#f87171", "#60a5fa"];
+/** Three notes in the loop they have on the board. */
+const LOOPED_NOTES =
+  "M7.4 8.2L12.4 7.8L12.8 12.6L7.8 13ZM14.4 7L19 7.4L18.6 12L14 11.6ZM10.6 14.6L15.6 14.2L16 19L11 19.4Z";
+const LOOP = nib(
+  "M5.6 5.2Q13 1.6 20.4 4.6Q24.6 11.4 21 19.4Q13.4 25.6 5.4 21.4Q0.6 13 5.2 5.4Q8 2.6 12.4 2.2",
+  2.8,
+  3
+);
+
+function ClusterMark({ ink }: { ink: string }) {
+  return (
+    <svg viewBox="0 0 26 26" className="h-6 w-6 shrink-0" aria-hidden="true" focusable="false">
+      <path d={LOOPED_NOTES} fill="var(--text)" fillOpacity={0.55} />
+      <path d={LOOP} fill={ink} />
+    </svg>
+  );
+}
 
 export function AIInsightsPanel({
   boardId,
@@ -117,7 +135,6 @@ export function AIInsightsPanel({
         ) : (
           <ul className="space-y-2">
             {clusters.map((c) => {
-              const color = CLUSTER_COLORS[c.id % CLUSTER_COLORS.length];
               const memberObjects = c.objectIds
                 .map((id) => objectsById.get(id))
                 .filter((o): o is WhiteboardObject => !!o);
@@ -129,11 +146,7 @@ export function AIInsightsPanel({
                     className="w-full flex items-center justify-between p-2 rounded border border-border bg-surface-deep hover:bg-accent/5 text-left"
                   >
                     <span className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full"
-                        style={{ background: color }}
-                        aria-hidden="true"
-                      />
+                      <ClusterMark ink={clusterInk(c.id)} />
                       <span className="text-xs text-text font-medium">Cluster {c.id + 1}</span>
                     </span>
                     <span className="text-xs text-sub font-mono">

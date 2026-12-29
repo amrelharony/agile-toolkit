@@ -16,6 +16,7 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { InkHighlight } from "@/components/ink/ink-highlight";
 import { InkMoment } from "@/components/ink/ink-moment";
+import { SprintDays } from "@/components/sprints/sprint-days";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { lastDayProblem } from "@/lib/sprints/cadence";
 import { dayForDate, hasSyntheticDates, sprintLengthDays } from "@/lib/sprints/series";
@@ -119,6 +120,7 @@ export function SprintHeader({
               "No dates set"
             )}
           </p>
+          <SprintDays sprint={sprint} today={today} className="mt-1 max-w-md" />
           <p className="mt-2 break-words text-sm">
             {goal ? (
               <>

@@ -35,7 +35,9 @@ import { COACH_SELF_ONLY_LINE } from "@/lib/site/coaching-disclosure";
 import { COACHING_MAX } from "@/lib/stores/workspace-types";
 import { CleanWords } from "./clean-words";
 import type { SessionHandle } from "./coaching-handle";
+import { ScaleLadder } from "./scale-ladder";
 import { StepCard } from "./step-card";
+import { StepPath } from "./step-path";
 
 /** Talk it through loads only on a session about your own situation. */
 const TalkPanelLazy = dynamic(
@@ -57,14 +59,20 @@ function ScaleLine({ handle }: { handle: SessionHandle }) {
   if (s.status === "done") {
     const read = (n: number | undefined) => (n === undefined ? "not set" : `${n} of 10`);
     return (
-      <p className="rounded-lg border border-border bg-card p-3 text-sm text-text">
-        Where things are today: {read(s.scale?.now)}. Where you&apos;d be happy:{" "}
-        {read(s.scale?.wanted)}.
-      </p>
+      <div className="space-y-2 rounded-lg border border-border bg-card p-3">
+        <ScaleLadder now={s.scale?.now} wanted={s.scale?.wanted} />
+        <p className="text-sm text-text">
+          Where things are today: {read(s.scale?.now)}. Where you&apos;d be happy:{" "}
+          {read(s.scale?.wanted)}.
+        </p>
+      </div>
     );
   }
   return (
-    <div className="grid gap-3 rounded-lg border border-border bg-card p-3 md:grid-cols-2">
+    <div className="grid gap-3 rounded-lg border border-border bg-card p-3 @4xl:grid-cols-2">
+      <div className="min-w-0 @4xl:col-span-2">
+        <ScaleLadder now={s.scale?.now} wanted={s.scale?.wanted} />
+      </div>
       <ScalePicker
         label="Where things are today"
         steps={ZERO_TO_TEN}
@@ -214,7 +222,7 @@ export function SessionView({
   const late = dueActions(s, today).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 @container">
       <p className="text-sm text-sub">
         {[
           modelName(s.model),
@@ -260,7 +268,8 @@ export function SessionView({
 
       {s.model === "clean" && <CleanWords handle={handle} picked={word} onPick={setWord} />}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <StepPath session={s} format={format} />
+      <div className="grid gap-4 @xl:grid-cols-2">
         {format.sections.map((def) => (
           <div key={`${s.id}:${def.id}`} className="min-w-0 space-y-3">
             {def.scale && <ScaleLine handle={handle} />}

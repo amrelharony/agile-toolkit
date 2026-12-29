@@ -6,7 +6,7 @@
  * open questions, Add to calendar and the 4Cs credit.
  */
 
-import { useRef, useState, type Ref } from "react";
+import { Fragment, useRef, useState, type Ref } from "react";
 import {
   AlertTriangle,
   CalendarPlus,
@@ -47,6 +47,7 @@ import {
 } from "@/lib/training/model";
 import { TRAINING_CREDIT } from "@/lib/training/parts";
 import { undoable } from "@/lib/utils/undoable";
+import { Between } from "./between";
 import { ModuleCard } from "./module-card";
 import { OutlinePanel } from "./outline";
 import { PlanForm } from "./plan-form";
@@ -341,18 +342,20 @@ export function PlanView({
             </p>
           )}
           {plan.modules.map((m, i) => (
-            <ModuleCard
-              key={m.id}
-              handle={handle}
-              module={m}
-              index={i}
-              count={plan.modules.length}
-              saveModule={saveModule}
-              onMove={(dir) => move(m, dir)}
-              onRemove={() => removeModule(m)}
-              onRun={() => onRun(m)}
-              runBlocked={runBlocked}
-            />
+            <Fragment key={m.id}>
+              <ModuleCard
+                handle={handle}
+                module={m}
+                index={i}
+                count={plan.modules.length}
+                saveModule={saveModule}
+                onMove={(dir) => move(m, dir)}
+                onRemove={() => removeModule(m)}
+                onRun={() => onRun(m)}
+                runBlocked={runBlocked}
+              />
+              {i < plan.modules.length - 1 && <Between minutes={m.breakAfter} />}
+            </Fragment>
           ))}
           {/* noValidate: the browser's own bubble would stand in for the minutes line below. */}
           <form
@@ -404,7 +407,7 @@ export function PlanView({
         </div>
       </SectionCard>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4">
         <SectionCard title="Timeline" icon={ListChecks} className="min-w-0">
           <Timeline plan={plan} />
         </SectionCard>

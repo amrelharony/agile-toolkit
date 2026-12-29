@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PackageCheck, Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import type {
   Okr,
   ProductMetric,
 } from "@/lib/stores/workspace-types";
+import { SHIPPED } from "@/lib/ink/drawings/options/hypothesis-tracker";
 import { HYPOTHESIS_TEXT_MAX, HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
 import {
   MEASURED_NOTE_MAX,
@@ -47,6 +49,7 @@ import { addDays } from "@/lib/flow/days";
 import type { FormErrors } from "@/lib/utils/form";
 import { sameStored } from "@/lib/utils/put-back";
 import { SELECT_CLASS } from "./hypothesis-fields";
+import { LookAfter } from "./look-after";
 
 const MEASURE_LABEL: Record<MeasuredByKind, string> = {
   metric: "A product metric",
@@ -350,7 +353,12 @@ export function ShippedWork({
               </>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
+                <div className="relative flex min-h-10 min-w-0 flex-col justify-center pl-[3.125rem] print:min-h-0 print:pl-0">
+                  <InkArt
+                    drawing={SHIPPED}
+                    still
+                    className="absolute left-0 top-1/2 h-10 w-10 -translate-y-1/2"
+                  />
                   <p className="break-words text-sm text-text">{c.title}</p>
                   <p className="text-xs text-sub">
                     {KIND_LABEL[c.kind]} · {c.doneAt ? `done on ${c.doneAt}` : "no done day yet"}
@@ -483,6 +491,7 @@ function ValueCheckForm({
             onValueChange={(lookAfter) => update({ lookAfter })}
             options={VALUE_CHECK_DAYS.map((d) => ({ value: d, label: `${d} days` }))}
           />
+          <LookAfter days={draft.lookAfter} date={checkOn} />
           {checkOn && <p className="text-xs text-sub">Check on {checkOn}.</p>}
         </div>
       </div>

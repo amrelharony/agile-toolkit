@@ -5,7 +5,6 @@
 import {
   CartesianGrid,
   Cell,
-  Legend,
   Line,
   LineChart,
   Pie,
@@ -16,7 +15,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Legend } from "@/components/charts/chart-legend";
+import { baseAxis, chartLegend, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { CostCategory } from "@/lib/quality/cost";
 
@@ -68,7 +70,7 @@ export function CostDistributionChart({
           return Number.isFinite(n) ? formatAmount(n) : "—";
         }}
       />
-      <Legend wrapperStyle={chartTheme.legendStyle} />
+      <Legend {...chartLegend} />
     </PieChart>
   );
 }
@@ -91,22 +93,11 @@ export function FailureShareChart({
       <LineChart
         accessibilityLayer={false}
         data={data}
-        margin={{ top: 8, right: 36, left: -12, bottom: 0 }}
+        margin={{ top: 8, right: 53, left: -12, bottom: 0 }}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
-        <XAxis
-          dataKey="period"
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          domain={[0, 100]}
-          unit="%"
-          tick={{ fill: chartTheme.axisColor, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="period" />
+        <YAxis {...valueAxis} domain={[0, 100]} unit="%" />
         <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => `${v}%`} />
         <ReferenceLine
           y={highPct}
@@ -116,8 +107,9 @@ export function FailureShareChart({
           label={{
             value: `${highPct}%`,
             fill: chartTheme.colors.red,
-            fontSize: 11,
+            fontSize: 12,
             position: "right",
+            offset: 15,
           }}
         />
         <Line
@@ -127,7 +119,7 @@ export function FailureShareChart({
           name="Failure share"
           stroke={chartTheme.colors.amber}
           strokeWidth={2}
-          dot={{ fill: chartTheme.colors.amber, r: 3 }}
+          dot={dotMark(chartTheme.colors.amber)}
           connectNulls={false}
         />
       </LineChart>

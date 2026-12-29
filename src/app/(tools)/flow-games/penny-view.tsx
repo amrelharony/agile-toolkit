@@ -25,7 +25,9 @@ import {
 import { FLOW_GAMES_LIMITS, type PennyReal, type RunOf } from "@/lib/flow-games/state";
 import { formatClock } from "@/lib/timer/dock-timer";
 import { focusSoon } from "@/lib/utils/focus-soon";
+import { CoinWatch } from "./coin-watch";
 import { RunChartView } from "./run-chart";
+import { PennyTimeline } from "./timeline";
 
 export interface PennyActions {
   /** Save the settings; the reason when they can't be. */
@@ -212,11 +214,11 @@ function SettingsForm({
             clears its round. Undo brings them back.
           </p>
         )}
-        <fieldset className="min-w-0 space-y-2">
+        <fieldset className="@container min-w-0 space-y-2">
           <legend className="text-sm font-medium text-text">
             Seconds a flip, for each station
           </legend>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 @lg:grid-cols-4">
             {run.players.map((name, i) => (
               <Field key={`${i}-${name}`} label={name} className="min-w-0">
                 {(props) => (
@@ -254,21 +256,15 @@ function SettingsForm({
 
 /* ── Simulation ──────────────────────────────────────────────────────── */
 
-/**
- * One row per station: when it flipped each batch, for the chosen batch
- * size. The station names are page text (text-xs, never smaller), not SVG
- * text that shrinks with a phone's width; each row's bars are an SVG of
- * their own, stretched across the same width, so the rows share one scale.
- */
+/** One row per station: when it flipped each batch, for the chosen batch size. */
 function Timeline({ run }: { run: RunOf<"penny"> }) {
   const play = run.play;
   const [batch, setBatch] = useState<number>(play.batches[play.batches.length - 1] ?? play.coins);
   const shown = play.batches.includes(batch) ? batch : play.batches[0];
-  const s = pennySchedule({ flipSeconds: play.flipSeconds, coins: play.coins, batch: shown });
-  const end = Math.max(1, s.allDoneSeconds);
-  const W = 240;
-  const H = 14;
-  const x = (t: number) => (t / end) * W;
+  const schedule = useMemo(
+    () => pennySchedule({ flipSeconds: play.flipSeconds, coins: play.coins, batch: shown }),
+    [play.flipSeconds, play.coins, shown]
+  );
   return (
     <div className="min-w-0 space-y-2">
       <ToggleGroup<number>
@@ -278,37 +274,7 @@ function Timeline({ run }: { run: RunOf<"penny"> }) {
         size="sm"
         options={play.batches.map((b) => ({ value: b, label: `Batches of ${b}` }))}
       />
-      <div
-        role="img"
-        aria-label={`Timeline for batches of ${shown}: the first coins out after ${secondsText(s.firstOutSeconds)}, all done after ${secondsText(s.allDoneSeconds)}.`}
-        className="min-w-0 max-w-xl space-y-1"
-      >
-        {run.players.map((name, w) => (
-          <div key={`${w}-${name}`} className="flex min-w-0 items-center gap-2">
-            <span data-station-name="" className="w-20 shrink-0 truncate text-xs text-sub">
-              {name}
-            </span>
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              preserveAspectRatio="none"
-              className="h-4 min-w-0 flex-1"
-              aria-hidden="true"
-            >
-              {s.spans[w]?.map(([from, to], b) => (
-                <rect
-                  key={b}
-                  x={x(from)}
-                  y={0}
-                  width={Math.max(0.5, x(to) - x(from) - 0.5)}
-                  height={H}
-                  rx={2}
-                  className={b % 2 === 0 ? "fill-accent" : "fill-accent opacity-60"}
-                />
-              ))}
-            </svg>
-          </div>
-        ))}
-      </div>
+      <PennyTimeline names={run.players} schedule={schedule} coins={play.coins} batch={shown} />
       <p className="text-xs text-sub">
         Each bar is one batch at one station. Gaps are the time a station waits for the batch before
         it.
@@ -456,6 +422,7 @@ function RealCoins({
         }))}
       />
       <div className="flex flex-wrap items-center gap-2">
+        <CoinWatch seconds={watch ? elapsed(now) : 0} firstOut={watch?.firstOut} className="mr-2" />
         <Button ref={startRef} type="button" onClick={start} disabled={watch !== null}>
           <Play aria-hidden="true" />
           Start
@@ -546,8 +513,8 @@ function StationTimes({
       <summary className="min-h-11 cursor-pointer py-2 text-sm text-text">
         Each station&apos;s time for batches of {real.batch} (optional)
       </summary>
-      <div className="mt-2 space-y-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="@container mt-2 space-y-3">
+        <div className="grid grid-cols-2 gap-3 @lg:grid-cols-4">
           {run.players.map((name, i) => (
             <Field key={`${i}-${name}`} label={name} className="min-w-0">
               {(props) => (

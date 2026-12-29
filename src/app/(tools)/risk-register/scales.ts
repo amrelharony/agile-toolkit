@@ -1,4 +1,6 @@
+import { CUP, SKY } from "@/lib/ink/drawings/options/risk-register";
 import type { RiskLevel } from "@/lib/risks/model";
+import { IMPACT_STEPS, LIKELIHOOD_STEPS } from "@/lib/risks/scales";
 
 /**
  * The register's 1–5 scales and its level colours.
@@ -18,3 +20,7 @@ export const LEVEL_TONE: Readonly<Record<RiskLevel, string>> = {
   high: "border-warning/40 bg-warning/10 text-warning",
   critical: "border-danger/40 bg-danger/15 text-danger",
 };
+
+/** The same steps with what each looks like, for the New risk form: a sky, a cup. */
+export const LIKELIHOOD_PICTURED = LIKELIHOOD_STEPS.map((s) => ({ ...s, art: SKY[s.value - 1] }));
+export const IMPACT_PICTURED = IMPACT_STEPS.map((s) => ({ ...s, art: CUP[s.value - 1] }));

@@ -4,6 +4,8 @@ import { useRef, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import { STICKY_SHAPES, type StickyShape } from "../constants";
 import { useCanvasStore } from "../use-canvas-store";
+import { SWIPE } from "./bar-parts";
+import { PadSample } from "./ink-swatches";
 
 const SHAPES = Object.keys(STICKY_SHAPES) as StickyShape[];
 export const STICKY_SHAPE_NAMES: Record<StickyShape, string> = {
@@ -13,8 +15,8 @@ export const STICKY_SHAPE_NAMES: Record<StickyShape, string> = {
 };
 
 /**
- * The box a click gives the next sticky: standard, square or wide, each
- * drawn in its own proportions (a radiogroup: one Tab stop, the arrows
+ * The box a click gives the next sticky: standard, square or wide, each a
+ * pad of notes in its own proportions (a radiogroup: one Tab stop, the arrows
  * pick). Kept as the Sticky's own (lib/tool-styles), so the board, the
  * rail's options, the phone's peek and the many-stickies dialog agree.
  */
@@ -27,6 +29,7 @@ export function StickyShapePicker({
   className?: string;
 }) {
   const shape = useCanvasStore((s) => s.toolStyles.sticky?.shape) ?? "standard";
+  const color = useCanvasStore((s) => s.stickyColor);
   const rememberStyle = useCanvasStore((s) => s.rememberStyle);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const pick = (id: StickyShape) =>
@@ -70,14 +73,10 @@ export function StickyShapePicker({
             className={cn(
               "flex flex-1 items-center justify-center gap-2 rounded-md px-2 text-xs transition-colors",
               touch ? "h-11" : "h-8 pointer-coarse:h-11",
-              on ? "bg-accent/20 text-accent" : "text-text/85 hover:bg-surface-deep hover:text-text"
+              on ? SWIPE : "text-text/85 hover:bg-surface-deep hover:text-text"
             )}
           >
-            <span
-              aria-hidden="true"
-              className="shrink-0 rounded-[2px] border border-current"
-              style={{ width: w / 16, height: h / 16 }}
-            />
+            <PadSample w={w} h={h} color={color} />
             {STICKY_SHAPE_NAMES[id]}
           </button>
         );

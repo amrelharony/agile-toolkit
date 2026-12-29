@@ -28,6 +28,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LayoutGrid, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -71,6 +72,7 @@ import type { LiveBoardState } from "./live-board";
 import { openSpaceToMarkdown } from "./markdown";
 import { SetupForm } from "./setup-form";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "open-space";
 const NONE: readonly unknown[] = [];
@@ -388,7 +390,7 @@ export function OpenSpaceClient() {
               {createCard}
             </>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <ListBeside>
               <nav aria-labelledby="open-space-events" className="min-w-0 space-y-2">
                 <h2
                   id="open-space-events"
@@ -419,21 +421,32 @@ export function OpenSpaceClient() {
                             )
                           }
                           className={cn(
-                            "min-w-0 flex-1 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            "flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                             current
                               ? "border-accent bg-accent/10 font-semibold"
                               : "border-border bg-card hover:border-accent/40"
                           )}
                         >
-                          <span className="block break-words text-sm text-text">{e.title}</span>
-                          <span className="block text-xs font-normal text-sub">
-                            {[
-                              e.date ? dayLabel(e.date) : "",
-                              e.status === "closed" ? "Closed" : "Open",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-sm text-text">{e.title}</span>
+                            <span className="block text-xs font-normal text-sub">
+                              {[
+                                e.date ? dayLabel(e.date) : "",
+                                e.status === "closed" ? "Closed" : "Open",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
                           </span>
+                          {/* Last in the row's text, first to the eye. */}
+                          {e.date && (
+                            <CalendarLeaf
+                              small
+                              date={e.date}
+                              tone={e.status === "closed" ? "sub" : undefined}
+                              className="order-first"
+                            />
+                          )}
                         </button>
                         <Button
                           type="button"
@@ -493,7 +506,7 @@ export function OpenSpaceClient() {
                   />
                 )}
               </div>
-            </div>
+            </ListBeside>
           )}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">

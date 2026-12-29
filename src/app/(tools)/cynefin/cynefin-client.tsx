@@ -8,6 +8,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { SectionCard } from "@/components/shared/section-card";
+import { InkArt } from "@/components/ink/ink-art";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import {
   ExampleNotice,
@@ -35,10 +36,26 @@ import {
   planOf,
 } from "@/lib/cynefin/model";
 import { AMR_COMPASS } from "@/lib/mascot/pictures/compass";
+import { cn } from "@/lib/utils";
+import { DOMAIN_ART, IslandGround, MapGround, RecipeSteps, RegionGround } from "./domain-map";
 import { buildExample } from "./example";
 import { ItemCard, itemControlId } from "./item-card";
 import { cynefinToMarkdown } from "./markdown";
 import { DOMAIN_TONE, SenseForm, type NewCynefinItem } from "./sense-form";
+
+/**
+ * Where each domain lies on the map, from md up. The list keeps its order
+ * (the way round the map from Clear), so the keyboard does too; a phone shows
+ * one region under the other.
+ */
+const PLACE: Readonly<Record<CynefinDomain, string>> = {
+  complex: "@xl:col-start-1 @xl:row-start-1 @xl:pb-6 @xl:pl-5 @xl:pr-8 @xl:pt-6",
+  complicated: "@xl:col-start-2 @xl:row-start-1 @xl:pb-6 @xl:pl-8 @xl:pr-5 @xl:pt-6",
+  chaotic: "@xl:col-start-1 @xl:row-start-3 @xl:pb-6 @xl:pl-5 @xl:pr-10 @xl:pt-4",
+  clear: "@xl:col-start-2 @xl:row-start-3 @xl:pb-6 @xl:pl-8 @xl:pr-5 @xl:pt-4",
+  confused:
+    "mt-4 px-6 py-8 @xl:col-span-2 @xl:col-start-1 @xl:row-start-2 @xl:mx-auto @xl:my-2 @xl:w-[32rem] @xl:px-12 @xl:py-9",
+};
 
 const NO_ITEMS: CynefinItem[] = [];
 const NO_TRACKERS: HypothesisTracker[] = [];
@@ -249,46 +266,65 @@ export function CynefinClient() {
               }
             >
               <p className="mb-3 text-sm font-medium text-text">{verdict}</p>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {DOMAIN_IDS.map((d) => (
-                  <section
-                    key={d}
-                    aria-label={`${DOMAINS[d].label}: ${grouped[d].length}`}
-                    className="min-w-0 rounded border border-border bg-card p-3"
-                  >
-                    <div className="mb-1 flex items-center justify-between">
-                      <h2 className={`font-bold uppercase ${DOMAIN_TONE[d]}`}>
-                        {DOMAINS[d].label}
-                      </h2>
-                      <span className="text-xs text-sub">{grouped[d].length}</span>
-                    </div>
-                    <p className="mb-2 text-xs italic text-sub">{DOMAINS[d].recipe}</p>
-                    {grouped[d].length === 0 ? (
-                      <p className="text-xs text-sub">Nothing here.</p>
-                    ) : (
-                      <ul className="space-y-2">
-                        {grouped[d].map((it) => (
-                          <ItemCard
-                            key={it.id}
-                            item={it}
-                            hypothesis={stateOf(it)}
-                            onTitle={(title) => patch(it.id, (x) => ({ ...x, title }))}
-                            onRationale={(rationale) =>
-                              patch(it.id, (x) => {
-                                const next: CynefinItem = { ...x, rationale };
-                                if (!rationale) delete next.rationale;
-                                return next;
-                              })
-                            }
-                            onDomain={(domain) => reclassify(it, domain)}
-                            onHypothesis={() => toHypothesis(it)}
-                            onDelete={() => remove(it)}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                ))}
+              {/* By its own width: with the menu open the card is narrow in a wide window. */}
+              <div className="@container">
+                <div className="grid grid-cols-1 @xl:grid-cols-2">
+                  <MapGround rows={Math.max(grouped.chaotic.length, grouped.clear.length)} />
+                  {DOMAIN_IDS.map((d, i) => (
+                    <section
+                      key={d}
+                      aria-label={`${DOMAINS[d].label}: ${grouped[d].length}`}
+                      className={cn("relative isolate min-w-0 px-3 py-5", PLACE[d])}
+                    >
+                      {d === "confused" ? (
+                        <IslandGround />
+                      ) : (
+                        <RegionGround domain={d} above={DOMAIN_IDS[i - 1]} />
+                      )}
+                      <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+                        <InkArt
+                          drawing={DOMAIN_ART[d]}
+                          still
+                          rich
+                          className="h-14 w-14 xl:row-span-2 xl:self-start"
+                        />
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h2 className={`text-lg font-bold ${DOMAIN_TONE[d]}`}>
+                            {DOMAINS[d].label}
+                          </h2>
+                          <span className="text-xs text-sub">{grouped[d].length}</span>
+                        </div>
+                        <p className="col-span-2 text-xs text-sub xl:col-span-1">
+                          <RecipeSteps recipe={DOMAINS[d].recipe} tint={d} />
+                        </p>
+                      </div>
+                      {grouped[d].length === 0 ? (
+                        <p className="text-xs text-sub">Nothing here.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {grouped[d].map((it) => (
+                            <ItemCard
+                              key={it.id}
+                              item={it}
+                              hypothesis={stateOf(it)}
+                              onTitle={(title) => patch(it.id, (x) => ({ ...x, title }))}
+                              onRationale={(rationale) =>
+                                patch(it.id, (x) => {
+                                  const next: CynefinItem = { ...x, rationale };
+                                  if (!rationale) delete next.rationale;
+                                  return next;
+                                })
+                              }
+                              onDomain={(domain) => reclassify(it, domain)}
+                              onHypothesis={() => toHypothesis(it)}
+                              onDelete={() => remove(it)}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  ))}
+                </div>
               </div>
             </SectionCard>
           )}

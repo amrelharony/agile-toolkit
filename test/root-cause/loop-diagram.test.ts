@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  LOOP_NARROWEST,
   LOOP_NODE_BOX,
   findLoops,
   loopLayout,
   loopViewBox,
+  loopWidth,
   type LoopPoint,
 } from "@/lib/root-cause/loops";
 import { boxLines, placeMarks } from "@/app/(tools)/root-cause/loop-diagram";
@@ -40,12 +42,43 @@ const signOnBox = (s: { x: number; y: number }, delay: boolean, p: LoopPoint) =>
   s.x - 9 < p.x + LOOP_NODE_BOX.width / 2 &&
   Math.abs(s.y - p.y) < LOOP_NODE_BOX.height / 2 + 9;
 
+/** A wide page, two usual phones, and the narrowest it's drawn. */
+const WIDTHS = [360, 315, 285, LOOP_NARROWEST];
+
 describe("the causal loop drawing", () => {
-  it("keeps every sign and loop label off the boxes and off each other", () => {
+  it("is drawn for the room it has, so its words are never smaller than they're set", () => {
+    expect(loopWidth(0)).toBe(360);
+    expect(loopWidth(900)).toBe(360);
+    expect(loopWidth(315.6)).toBe(315);
+    expect(loopWidth(200)).toBe(LOOP_NARROWEST);
+    for (const wide of WIDTHS) {
+      for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+        const points = loopLayout(ring(n).nodes, wide);
+        const { height } = loopViewBox(n, wide);
+        points.forEach((p, i) => {
+          const at = `box ${i} of ${n} in ${wide}`;
+          expect(p.x - LOOP_NODE_BOX.width / 2, at).toBeGreaterThanOrEqual(0);
+          expect(p.x + LOOP_NODE_BOX.width / 2, at).toBeLessThanOrEqual(wide);
+          expect(p.y - LOOP_NODE_BOX.height / 2, at).toBeGreaterThanOrEqual(0);
+          expect(p.y + LOOP_NODE_BOX.height / 2, at).toBeLessThanOrEqual(height);
+          for (const o of points.slice(i + 1)) {
+            // Room for an arrow between any two.
+            const apart = Math.max(
+              Math.abs(p.x - o.x) - LOOP_NODE_BOX.width,
+              Math.abs(p.y - o.y) - LOOP_NODE_BOX.height
+            );
+            expect(apart, at).toBeGreaterThan(20);
+          }
+        });
+      }
+    }
+  });
+
+  it.each(WIDTHS)("keeps every sign and label off the boxes and each other, %i px wide", (wide) => {
     for (const n of [3, 5, 6, 7, 8, 9, 10, 12]) {
       const loop = ring(n);
-      const points = loopLayout(loop.nodes);
-      const { signs, labels } = placeMarks(loop, findLoops(loop), points);
+      const points = loopLayout(loop.nodes, wide);
+      const { signs, labels } = placeMarks(loop, findLoops(loop), points, wide);
       expect(signs.size).toBe(loop.links.length);
       expect(labels.size).toBeGreaterThan(0);
       for (const l of loop.links) {

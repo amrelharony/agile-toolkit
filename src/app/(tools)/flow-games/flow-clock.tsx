@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Timer } from "lucide-react";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { DockOvertime } from "@/components/timer/dock-overtime";
 import { DockPauseButton } from "@/components/timer/dock-pause-button";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
@@ -38,15 +38,22 @@ export function FlowClock({ className }: { className?: string }) {
   const paused = timer.endsAt === null && !up;
   return (
     <p className={className}>
-      <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-card px-3 py-2">
-        <Timer className="h-4 w-4 shrink-0 self-center text-accent" aria-hidden="true" />
-        <span className="min-w-0 break-words text-sm text-sub">{timer.label}</span>
-        <span className="font-data text-2xl text-text">
-          {up ? "Time's up" : formatClock(remaining)}
+      <span className="inline-flex min-w-0 max-w-full items-center gap-x-3 rounded-md border border-border bg-card px-3 py-2">
+        <MiniDial
+          left={remaining / timer.totalSeconds}
+          over={up}
+          paused={paused}
+          className="h-14 w-14"
+        />
+        <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 break-words text-sm text-sub">{timer.label}</span>
+          <span className="font-data text-2xl text-text">
+            {up ? "Time's up" : formatClock(remaining)}
+          </span>
+          {up && <DockOvertime timer={timer} className="text-sm text-sub" />}
+          {paused && <span className="text-sm text-sub">Paused</span>}
+          {!up && <DockPauseButton timer={timer} />}
         </span>
-        {up && <DockOvertime timer={timer} className="text-sm text-sub" />}
-        {paused && <span className="text-sm text-sub">Paused</span>}
-        {!up && <DockPauseButton timer={timer} />}
       </span>
     </p>
   );

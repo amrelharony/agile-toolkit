@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { History, Pencil, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
@@ -14,11 +15,14 @@ import { icebreakers } from "@/lib/constants/icebreakers";
 import { plural } from "@/lib/charts/chart-text";
 import { AMR_ICEBREAKER } from "@/lib/mascot/pictures/icebreaker";
 import { RECENT_DAYS, daysAgo, daysAgoText, usedOnDay } from "../filter";
+import { CATEGORY_ART, CATEGORY_OUTLINE } from "../pictures";
 import type { IcebreakerUse } from "../store";
 import { dayOfUse } from "../uses";
+import { cn } from "@/lib/utils";
 import { MarkUsedForm } from "./featured-card";
 
 const nameOf = new Map(icebreakers.map((ib) => [ib.id, ib.name]));
+const categoryOf = new Map(icebreakers.map((ib) => [ib.id, ib.category]));
 const newestFirst = (a: IcebreakerUse, b: IcebreakerUse) =>
   Date.parse(b.usedAt) - Date.parse(a.usedAt);
 const keyOf = (u: IcebreakerUse) => u.id;
@@ -105,12 +109,13 @@ export function RecentlyUsed({
       }
     >
       <ResortChip isStale={isStale} onResort={resort} what="Dates" />
-      <ul className="divide-y divide-border" aria-label="Icebreakers used, newest first">
-        {ordered.map((u) => {
+      <ul aria-label="Icebreakers used, newest first">
+        {ordered.map((u, i) => {
           const name = nameOf.get(u.icebreakerId) ?? u.icebreakerId;
           const recent = daysAgo(u.usedAt, now) < RECENT_DAYS;
           return (
-            <li key={u.id} className="py-2.5">
+            <li key={u.id} className="relative py-2.5 pl-12">
+              <UseBead id={u.icebreakerId} recent={recent} last={i === ordered.length - 1} />
               {editingId === u.id ? (
                 <MarkUsedForm
                   today={today}
@@ -158,5 +163,32 @@ export function RecentlyUsed({
         })}
       </ul>
     </SectionCard>
+  );
+}
+
+/**
+ * What the team did, hung on the thread of the history: painted while it counts as
+ * recent, in outline once the picker may bring it round again.
+ */
+function UseBead({ id, recent, last }: { id: string; recent: boolean; last: boolean }) {
+  const kind = categoryOf.get(id) ?? "question";
+  return (
+    <>
+      {!last && (
+        <span
+          className={cn(
+            "pointer-events-none absolute -bottom-2 left-[1.0625rem] top-11 border-l-2 border-sub",
+            !recent && "border-dashed"
+          )}
+          aria-hidden="true"
+        />
+      )}
+      <InkArt
+        drawing={(recent ? CATEGORY_ART : CATEGORY_OUTLINE)[kind]}
+        still
+        prints
+        className="absolute left-0 top-2 h-9 w-9"
+      />
+    </>
   );
 }

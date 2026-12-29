@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+import { printTheme, type PrintThemeName } from "@/lib/comics/print-themes";
 import type { StoryCover } from "@/lib/comics/types";
 import { cn } from "@/lib/utils";
 import { IntroAmr, IntroOverlay, IntroPanel } from "./intro-parts";
@@ -29,10 +31,13 @@ export function PosterIntro({
   ep,
   title,
   panels,
+  theme,
 }: {
   ep: number;
   title: string;
   panels: readonly StoryCover[];
+  /** The habit it is about, whose printed colour edges the episode's caption. */
+  theme?: PrintThemeName;
 }) {
   const shown = panels.slice(0, MAX_PANELS);
   const hasArt = shown.length > 0;
@@ -41,7 +46,11 @@ export function PosterIntro({
     <IntroOverlay kind="poster" label={`Episode ${ep} intro`} className={styles.overlay}>
       <div className={styles.stage}>
         <div className={cn(styles.sheet, hasArt ? styles.sheetArt : styles.sheetTitle)}>
-          <p className={cn(styles.caption, LETTERING)}>{`Episode ${ep}`}</p>
+          <span aria-hidden="true" className={styles.under} />
+          <p
+            className={cn(styles.caption, LETTERING)}
+            style={theme && ({ "--habit": printTheme(theme).colour } as CSSProperties)}
+          >{`Episode ${ep}`}</p>
           <div className={cn(styles.page, hasArt && styles.pageArt)}>
             {hasArt ? (
               <>
@@ -72,6 +81,8 @@ export function PosterIntro({
               </div>
             )}
           </div>
+          <span aria-hidden="true" className={cn(styles.tape, styles.tapeTop)} />
+          <span aria-hidden="true" className={cn(styles.tape, styles.tapeFoot)} />
           <span aria-hidden="true" className={styles.amrSpot}>
             <span className={styles.amrRise}>
               <IntroAmr pose="waving" width={AMR_WIDTH} />

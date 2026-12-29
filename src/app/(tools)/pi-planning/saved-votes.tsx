@@ -12,6 +12,9 @@
  */
 
 import { Trash2 } from "lucide-react";
+import { FistOfFive, type Fingers } from "@/components/ink/hand-sign";
+import { Meter } from "@/components/ink/meter";
+import { Ruler } from "@/components/ink/ruler";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   averageText,
@@ -19,6 +22,7 @@ import {
   confidenceVotes,
   scopeInText,
   scopeLabel,
+  voteAverage,
   votesUnderThree,
 } from "@/lib/pi-planning/confidence";
 import {
@@ -38,24 +42,49 @@ type Update = (fn: (s: PiState) => PiState) => void;
 /** The scale's labels, lowest first ("1: Not at all" …). */
 const POINT_LABELS = (presetById("confidence")?.points ?? []).map((p) => p.label);
 
+const POINTS = [1, 2, 3, 4, 5];
+
+/** Where the average lies from 1 to 5, and the 3 the rule asks for. */
+function AverageLine({ average }: { average: number }) {
+  return (
+    <div className="max-w-sm" aria-hidden="true" data-average={average}>
+      <Ruler
+        min={1}
+        max={5}
+        ticks={4}
+        marks={[
+          { kind: "gate", at: 3, color: "var(--warning)" },
+          { kind: "now", at: average },
+        ]}
+      />
+      {/* Clear of the mark at 3, which reaches under the line. */}
+      <div className="mt-1 flex justify-between font-mono text-xs text-sub">
+        {POINTS.map((p) => (
+          <span key={p} className="w-4 text-center">
+            {p}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** One vote's totals as bars, with the rule under them. */
 function VoteBars({ vote }: { vote: PiConfidenceVote }) {
   const max = Math.max(1, ...vote.counts);
+  const average = voteAverage(vote.counts);
   return (
     <div className="space-y-2">
+      {average !== null && <AverageLine average={average} />}
       <ul className="space-y-1" aria-label="Votes per point">
         {vote.counts.map((c, i) => (
           <li
             key={i}
-            className="grid grid-cols-[minmax(0,8rem)_1fr_2rem] items-center gap-2 text-xs"
+            className="grid grid-cols-[1.75rem_minmax(0,6.5rem)_1fr_2rem] items-center gap-2 text-xs sm:grid-cols-[1.75rem_minmax(0,8rem)_1fr_2rem]"
           >
+            <FistOfFive fingers={Math.min(5, i + 1) as Fingers} className="h-7 w-7" />
             <span className="truncate text-sub">{POINT_LABELS[i] ?? String(i + 1)}</span>
-            <span className="h-3 overflow-hidden rounded-full bg-sub/15">
-              <span
-                className={cn("block h-full rounded-full", i < 2 ? "bg-warning" : "bg-accent")}
-                style={{ width: `${Math.round((c / max) * 100)}%` }}
-              />
-            </span>
+            <Meter value={c} max={max} fill={i < 2 ? "bg-warning" : undefined} />
             <span className="text-right font-mono text-text">{c}</span>
           </li>
         ))}

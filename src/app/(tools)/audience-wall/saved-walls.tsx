@@ -18,6 +18,11 @@ import Link from "@/components/motion/transition-link";
 import { BookCheck, ChevronDown, Cloud, List, Tags, Trash2, Trophy, X } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { notePaper } from "@/components/boards/board-art";
+import { MERGED_ROOM, MergedEdges, VoteArrow } from "@/components/collab/wall-room/wall-art";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { PaperClip } from "@/components/ink/paper-clip";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -50,6 +55,8 @@ import {
 } from "@/lib/audience-wall/model";
 import { readWalls, updateWall, updateWalls } from "@/lib/audience-wall/store";
 import { cloudTexts } from "@/lib/audience-wall/words";
+import { WALL_KIND_ART } from "@/lib/ink/drawings/options/audience-wall";
+import { WALL_LIMITS } from "@/lib/realtime/wall-room/protocol";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
@@ -58,6 +65,7 @@ import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import { wallFilename, wallMarkdown } from "./markdown";
+import { TopTen, meanScore } from "./top-ten";
 import { WordCloud } from "./word-cloud";
 
 type Log = (action: string, payload?: Record<string, unknown>) => void;
@@ -143,15 +151,18 @@ function WallCard({
   return (
     <article className="space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4">
       <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1 basis-56 space-y-1">
-          <h3 className="break-words text-base font-semibold text-text">{session.prompt}</h3>
-          <p className="text-xs text-sub">
-            {WALL_KIND_LABEL[session.kind]} · {dayLabel(session.savedAt)} ·{" "}
-            {plural(c.posts, "post")}
-            {c.answered > 0 ? ` · ${c.answered} answered` : ""}
-            {c.replies > 0 ? ` · ${plural(c.replies, "Yes, and…", "Yes, and…s")}` : ""}
-            {session.source === "manual" ? " · typed in" : ""}
-          </p>
+        <div className="flex min-w-0 flex-1 basis-56 items-start gap-3">
+          <InkArt drawing={WALL_KIND_ART[session.kind]} className="h-12 w-12 shrink-0" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <h3 className="break-words text-base font-semibold text-text">{session.prompt}</h3>
+            <p className="text-xs text-sub">
+              {WALL_KIND_LABEL[session.kind]} · {dayLabel(session.savedAt)} ·{" "}
+              {plural(c.posts, "post")}
+              {c.answered > 0 ? ` · ${c.answered} answered` : ""}
+              {c.replies > 0 ? ` · ${plural(c.replies, "Yes, and…", "Yes, and…s")}` : ""}
+              {session.source === "manual" ? " · typed in" : ""}
+            </p>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">
           <Button
@@ -256,51 +267,81 @@ function PostList({ session }: { session: WallSession }) {
   const top = rankedPosts(session).filter((p) => !(p.re && ids.has(p.re)));
   if (top.length === 0) return <p className="text-sm text-sub">No posts on this wall.</p>;
   const line = (p: WallSessionPost, reply: boolean) => (
-    <li key={p.id} className="space-y-1 rounded-lg border border-border bg-surface-deep/50 p-2.5">
-      {reply && <p className="text-xs font-medium text-accent">Yes, and…</p>}
-      <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-start sm:gap-3">
-        <p className="min-w-0 whitespace-pre-wrap break-words text-sm text-text sm:flex-1">
-          {p.text}
-        </p>
-        <span className="text-xs text-sub sm:shrink-0">
-          {scored && !reply ? average(p) : plural(p.votes, "vote")}
-        </span>
+    <li key={p.id} className="min-w-0">
+      <div
+        className={cn(
+          "ink-note relative space-y-1 p-2.5",
+          !reply && "taped pt-3.5",
+          p.merged.length > 0 && MERGED_ROOM
+        )}
+        style={notePaper(reply ? "info" : "warning")}
+      >
+        {reply && <p className="text-xs font-medium text-accent">Yes, and…</p>}
+        {/* An average takes a line of its own: its words are long. */}
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-1",
+            !(scored && !reply) && "sm:flex-row sm:items-start sm:gap-3"
+          )}
+        >
+          <p className="min-w-0 whitespace-pre-wrap break-words text-sm text-text sm:flex-1">
+            {p.text}
+          </p>
+          <span className="flex items-center gap-1.5 text-xs text-sub sm:shrink-0">
+            {scored && !reply ? (
+              <Meter
+                value={meanScore(p)}
+                max={WALL_LIMITS.maxScore}
+                places={WALL_LIMITS.maxScore}
+                small
+                className="w-16 shrink-0"
+              />
+            ) : (
+              <VoteArrow votes={p.votes} className="h-6 w-[1.375rem]" />
+            )}
+            {scored && !reply ? average(p) : plural(p.votes, "vote")}
+          </span>
+        </div>
+        {p.answered && (
+          <p>
+            <span className="ink-stamp text-success">Answered</span>
+          </p>
+        )}
+        {p.merged.length > 0 && (
+          <ul className="space-y-0.5 border-l-2 border-sub pl-2 text-xs text-sub">
+            {p.merged.map((t, i) => (
+              <li key={`${p.id}-m${i}`} className="break-words">
+                {t}
+              </li>
+            ))}
+          </ul>
+        )}
+        {(replies.get(p.id) ?? []).length > 0 && (
+          <ol className="ink-tree ml-1 space-y-1.5 pl-3 pt-1 md:ml-2 md:pl-6">
+            {(replies.get(p.id) ?? []).map((r) => line(r, true))}
+          </ol>
+        )}
+        <MergedEdges count={p.merged.length} />
       </div>
-      {p.answered && <p className="text-xs font-medium text-success">Answered</p>}
-      {p.merged.length > 0 && (
-        <ul className="space-y-0.5 border-l-2 border-border pl-2 text-xs text-sub">
-          {p.merged.map((t, i) => (
-            <li key={`${p.id}-m${i}`} className="break-words">
-              {t}
-            </li>
-          ))}
-        </ul>
-      )}
-      {(replies.get(p.id) ?? []).length > 0 && (
-        <ol className="space-y-1.5 border-l-2 border-accent/30 pl-2">
-          {(replies.get(p.id) ?? []).map((r) => line(r, true))}
-        </ol>
-      )}
     </li>
   );
-  return <ol className="space-y-2">{top.map((p) => line(p, false))}</ol>;
+  return (
+    <div className="@container">
+      <ol className="grid items-start gap-x-4 gap-y-4 pb-1 pt-1.5 @2xl:grid-cols-2">
+        {top.map((p) => line(p, false))}
+      </ol>
+    </div>
+  );
 }
 
 function TopTenList({ session }: { session: WallSession }) {
   const top = topTen(session);
   if (top.length === 0) return <p className="text-sm text-sub">Nobody scored a post.</p>;
   return (
-    <ol className="space-y-1.5" aria-label="Top ten">
-      {top.map((p, i) => (
-        <li key={p.id} className="flex min-w-0 items-baseline gap-2 text-sm">
-          <span className="w-6 shrink-0 text-right font-data text-sub">{i + 1}.</span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-            <span className="min-w-0 break-words text-text sm:flex-1">{p.text}</span>
-            <span className="text-xs text-sub sm:shrink-0">{average(p)}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
+    <TopTen
+      label="Top ten"
+      ideas={top.map((p) => ({ id: p.id, text: p.text, mean: meanScore(p), words: average(p) }))}
+    />
   );
 }
 
@@ -382,29 +423,34 @@ function Themes({ session, log }: { session: WallSession; log: Log }) {
   };
 
   return (
-    <section aria-label="Themes" className="space-y-2">
+    <section aria-label="Themes" className="@container space-y-2">
       <h4 className="flex items-center gap-1.5 text-sm font-semibold text-text">
         <Tags className="h-4 w-4 text-accent" aria-hidden="true" />
         Themes
       </h4>
       {session.themes.length > 0 ? (
         <>
-          <ul className="space-y-2">
+          {/* A theme is a clipped bundle: a sheet's edge for each post under the first. */}
+          <ul className="grid items-start gap-x-4 gap-y-5 pt-4 @2xl:grid-cols-2">
             {session.themes.map((t, i) => (
-              <li key={t.id ?? `${i}-${t.name}`} className="space-y-1">
-                <p className="text-sm font-medium text-text">
-                  {t.name}{" "}
-                  <span className="text-xs font-normal text-sub">
-                    ({plural(t.postIds.length, "post")})
-                  </span>
-                </p>
-                <ul className="space-y-0.5 border-l-2 border-border pl-2 text-xs text-sub">
-                  {t.postIds.map((id) => (
-                    <li key={id} className="break-words">
-                      {textOf(id)}
-                    </li>
-                  ))}
-                </ul>
+              <li key={t.id ?? `${i}-${t.name}`} className="min-w-0">
+                <div className={cn("ink-note relative space-y-1 bg-card p-3", MERGED_ROOM)}>
+                  <PaperClip className="-top-3.5 right-4" />
+                  <p className="text-sm font-medium text-text">
+                    {t.name}{" "}
+                    <span className="text-xs font-normal text-sub">
+                      ({plural(t.postIds.length, "post")})
+                    </span>
+                  </p>
+                  <ul className="space-y-0.5 border-l-2 border-sub pl-2 text-xs text-sub">
+                    {t.postIds.map((id) => (
+                      <li key={id} className="break-words">
+                        {textOf(id)}
+                      </li>
+                    ))}
+                  </ul>
+                  <MergedEdges count={t.postIds.length - 1} />
+                </div>
               </li>
             ))}
           </ul>

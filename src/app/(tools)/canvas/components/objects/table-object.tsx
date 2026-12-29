@@ -13,10 +13,15 @@ import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
 import { drawsOverObjects, isSweepTool } from "../../lib/tool-catalog";
 import { cellColor, tableFractions } from "../../lib/table-edit";
+import { CARD_CORNERS, cssCorners, inkMix } from "../../lib/object-ink";
 import { readableInk } from "@/lib/whiteboard/table-look";
+import { PEN, sheetShadow } from "./drawn-parts";
 
 /** The table's text size, px: its cells', and their editor's. */
 const TABLE_FONT_PX = 12;
+/** The band of paint behind the header, and the lines ruled between cells: lighter than the outline. */
+const HEAD_PAINT = inkMix("var(--pigment-accent)", "var(--card)", 0.2);
+const RULED = inkMix("var(--border)", "var(--card)", 0.6);
 
 /**
  * Renderer for the WhiteboardTable object.
@@ -95,7 +100,10 @@ export function TableObject({
   const showHeader = object.headerRow !== false && rows.length > 0;
   const dataRows = showHeader ? rows.slice(1) : rows;
   const headerRow = showHeader ? rows[0] : null;
-  const borderColor = object.borderColor ?? "rgba(148, 163, 184, 0.35)";
+  // The colour someone gave its lines is every line's; without one the
+  // outline is the pen's and the lines inside are ruled more lightly.
+  const outline = object.borderColor ?? PEN;
+  const borderColor = object.borderColor ?? RULED;
 
   // ── Cell editing state ──────────────────────────────────────────
   const [editing, setEditing] = useState<{ row: number; col: number } | null>(null);
@@ -410,13 +418,12 @@ export function TableObject({
         overflow: "auto",
         touchAction: rowsScroll ? "pan-x pan-y" : "none",
         ...(rowsScroll ? { overscrollBehavior: "contain" } : {}),
-        background: "var(--wb-panel, rgba(15, 23, 42, 0.95))",
-        border: `${selected ? 2 : 1}px solid ${selected ? "var(--accent)" : borderColor}`,
-        borderRadius: 4,
-        boxShadow: selected
-          ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
-          : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "var(--wb-ink, #e5e7eb)",
+        background: "var(--card)",
+        // 1 px, so its words wrap as they did; the rest of the pen's width is outside it.
+        border: `1px solid ${outline}`,
+        borderRadius: cssCorners(CARD_CORNERS),
+        boxShadow: `0 0 0 0.75px ${outline}, ${sheetShadow(selected)}`,
+        color: "var(--text)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: TABLE_FONT_PX,
         cursor: object.locked ? "default" : "move",
@@ -467,6 +474,9 @@ export function TableObject({
                   onResizePointerMove={onResizePointerMove}
                   onResizePointerUp={onResizePointerUp}
                   borderColor={borderColor}
+                  lastCol={colIdx === numCols - 1}
+                  lastRow={rows.length === 1}
+                  ruleColor={outline}
                   color={cellColor(object, { row: 0, col: colIdx })}
                   active={active?.row === 0 && active.col === colIdx}
                   clickEdits={selected}
@@ -507,6 +517,8 @@ export function TableObject({
                     onResizePointerMove={onResizePointerMove}
                     onResizePointerUp={onResizePointerUp}
                     borderColor={borderColor}
+                    lastCol={colIdx === numCols - 1}
+                    lastRow={rowIdx === rows.length - 1}
                     color={cellColor(object, { row: rowIdx, col: colIdx })}
                     active={active?.row === rowIdx && active.col === colIdx}
                     clickEdits={selected}
@@ -550,6 +562,9 @@ interface CellProps {
   onResizePointerMove: (e: React.PointerEvent) => void;
   onResizePointerUp: (e: React.PointerEvent) => void;
   borderColor: string;
+  /** At the table's own edge, whose outline is its line there. */
+  lastCol: boolean;
+  lastRow: boolean;
   /** Its background, null for none. */
   color: string | null;
   /** The cell the bar's Row, Column and Cell colour work on: outlined. */
@@ -558,8 +573,29 @@ interface CellProps {
   clickEdits: boolean;
 }
 
-function TableHeaderCell(props: CellProps) {
+/** `ruleColor`: of the two lines ruled under the header. */
+function TableHeaderCell(props: CellProps & { ruleColor: string }) {
   return <CellBase as="th" headerStyle {...props} />;
+}
+
+/** Two lines under the header, the lower one the heavier: laid over the cell's foot, so its row is no taller. */
+function HeaderRule({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: -1,
+        bottom: -1,
+        height: 5,
+        boxSizing: "border-box",
+        borderTop: `1px solid ${color}`,
+        borderBottom: `2px solid ${color}`,
+        pointerEvents: "none",
+      }}
+    />
+  );
 }
 
 function TableDataCell(props: CellProps) {
@@ -585,12 +621,16 @@ function CellBase({
   onResizePointerMove,
   onResizePointerUp,
   borderColor,
+  lastCol,
+  lastRow,
   color,
   active,
   clickEdits,
   headerStyle = false,
-}: CellProps & { as: "th" | "td"; headerStyle?: boolean }) {
+  ruleColor = PEN,
+}: CellProps & { as: "th" | "td"; headerStyle?: boolean; ruleColor?: string }) {
   const Tag = as;
+  const paint = color ?? (headerStyle ? HEAD_PAINT : "transparent");
   return (
     <Tag
       onPointerDown={onCellPointerDown}
@@ -607,13 +647,12 @@ function CellBase({
       style={{
         position: "relative",
         padding: 6,
-        borderRight: `1px solid ${borderColor}`,
-        borderBottom: `1px solid ${borderColor}`,
+        borderRight: `1px solid ${lastCol ? paint : borderColor}`,
+        borderBottom: `1px solid ${lastRow ? paint : borderColor}`,
         verticalAlign: "top",
         textAlign: "start",
         fontWeight: headerStyle ? 600 : 400,
-        background:
-          color ?? (headerStyle ? "var(--wb-head, rgba(30, 41, 59, 0.7))" : "transparent"),
+        background: paint,
         ...(color ? { color: readableInk(color) } : {}),
         ...(active && !isEditing
           ? { outline: `1px dashed ${color ? "currentColor" : "var(--accent)"}`, outlineOffset: -2 }
@@ -637,6 +676,7 @@ function CellBase({
       ) : (
         text || <span style={{ opacity: 0.35 }}>&nbsp;</span>
       )}
+      {headerStyle && <HeaderRule color={ruleColor} />}
       {showResizeHandle && (
         <div
           aria-hidden="true"

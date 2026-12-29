@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { Meter } from "@/components/ink/meter";
 import { sourceLabel } from "@/lib/handoffs/registry";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { BUG_PRIORITIES, BUG_SEVERITIES, type BugReport } from "@/lib/stores/workspace-types";
@@ -20,6 +21,7 @@ import {
   type BugLinkSlices,
   type LinkState,
 } from "@/lib/bug-triage/model";
+import { cn } from "@/lib/utils";
 import { SelectField } from "./fields";
 import { dayText } from "./bug-detail";
 
@@ -132,16 +134,33 @@ export function AllBugs({
       cell: (b) => {
         const fixBy = fixByDay(b);
         const days = ageDays(b, today);
+        const target = b.severity && FIX_BY_DAYS[b.severity];
+        const late = overTarget(b, today);
         return (
-          <span>
+          <div>
             {days === 1 ? "1 day" : `${days} days`}
+            {/* The tube is full on its fix-by day. */}
+            {fixBy && target && b.status !== "closed" && (
+              <Meter
+                small
+                value={days}
+                max={target}
+                fill={late ? "bg-danger" : undefined}
+                className="my-1 w-28 md:w-auto md:min-w-16 md:max-w-28"
+              />
+            )}
             {fixBy && b.status !== "closed" && (
-              <span className="block text-xs text-sub">fix by {dayText(fixBy, today)}</span>
+              // On a phone the words stand at the right: clear of what drips off the tube's end.
+              <span className={cn("block text-xs text-sub", late && "max-md:pr-4")}>
+                fix by {dayText(fixBy, today)}
+              </span>
             )}
-            {overTarget(b, today) && (
-              <span className="block text-xs font-semibold text-danger">over target</span>
+            {late && (
+              <span className="block text-xs font-semibold text-danger max-md:pr-4">
+                over target
+              </span>
             )}
-          </span>
+          </div>
         );
       },
     },

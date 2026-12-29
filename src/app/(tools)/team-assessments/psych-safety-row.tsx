@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { ScoreTrack } from "@/components/assessments/score-track";
 import Link from "@/components/motion/transition-link";
 import { TOUCH_LINK } from "@/components/ui/touch-target";
 import { scoreText } from "@/lib/assessments/format";
@@ -30,6 +31,9 @@ import {
 
 /** The check whose rounds show the row. */
 const DYNAMICS = "team-dynamics";
+
+/** Psych Safety scores from 1 to 5. */
+const PSYCH_SAFETY_RANGE = { min: 1, max: 5 };
 
 export type PsychSafetyState =
   | { status: "off" }
@@ -88,13 +92,20 @@ export function PsychSafetyRow({ state }: { state: PsychSafetyState }) {
       {state.status === "failed" ? (
         <p className="text-sub">Couldn&apos;t read Psych Safety&apos;s rounds.</p>
       ) : state.near ? (
-        <p className="break-words">
-          Psychological safety, from{" "}
-          <Link href="/psych-safety" className={LINK_CLASS}>
-            Psych Safety
-          </Link>
-          : {scoreText(state.near.score)} of 5 ({state.near.name}, {dayText(state.near.date)})
-        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4">
+          <p className="min-w-0 break-words">
+            Psychological safety, from{" "}
+            <Link href="/psych-safety" className={LINK_CLASS}>
+              Psych Safety
+            </Link>
+            : {scoreText(state.near.score)} of 5 ({state.near.name}, {dayText(state.near.date)})
+          </p>
+          <ScoreTrack
+            score={state.near.score}
+            range={PSYCH_SAFETY_RANGE}
+            className="my-1 min-w-32 max-w-56 flex-1"
+          />
+        </div>
       ) : (
         <p className="break-words">
           {PSYCH_SAFETY_MISSING}{" "}

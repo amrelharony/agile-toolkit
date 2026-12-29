@@ -2,17 +2,12 @@
 
 // Recharts lives here so the page loads it only when the follow-through
 // chart mounts. Import this module through next/dynamic.
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, YAxis } from "recharts";
+import { Legend } from "@/components/charts/chart-legend";
+import { asDrawn, chartLegend, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { ColumnNames } from "@/components/charts/column-names";
+import { columnMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { FollowThroughPoint } from "./follow-through";
 
@@ -42,34 +37,25 @@ export function FollowThroughChart({ data }: { data: FollowThroughPoint[] }) {
           mustn't be a tab stop. */}
       <BarChart
         data={data}
-        margin={{ top: 10, right: 12, left: -20, bottom: 0 }}
+        margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="name"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          interval="preserveStartEnd"
-        />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={false}
-          tickLine={false}
-          allowDecimals={false}
-        />
+        <CartesianGrid {...ruledRows} />
+        <ColumnNames columns={data.length} />
+        <YAxis {...valueAxis} allowDecimals={false} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           labelFormatter={(label, payload) => {
             const rate = (payload?.[0]?.payload as FollowThroughPoint | undefined)?.rate;
             return rate ? `${label} · ${rate} done` : String(label);
           }}
+          itemSorter={asDrawn}
         />
-        <Legend wrapperStyle={chartTheme.legendStyle} />
+        <Legend {...chartLegend} />
         {SERIES.map((s) => (
           <Bar
             {...chartMotion}
+            maxBarSize={columnMark.maxBarSize}
             key={s.key}
             dataKey={s.key}
             name={s.name}
@@ -78,7 +64,6 @@ export function FollowThroughChart({ data }: { data: FollowThroughPoint[] }) {
             // A thin gap in the surface colour keeps the stacked segments apart.
             stroke={chartTheme.cardBackground}
             strokeWidth={2}
-            maxBarSize={48}
           />
         ))}
       </BarChart>

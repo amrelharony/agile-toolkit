@@ -674,7 +674,7 @@ function BoardView({
             <p className="mt-1 text-xs text-sub">
               Picks spanned three levels or more, the widest first.
             </p>
-            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-text">
+            <ol className="ink-steps mt-2 space-y-2 text-sm text-text">
               {talk.map((a) => (
                 <li key={a.id} className="break-words">
                   {a.text}
@@ -692,7 +692,7 @@ function BoardView({
           </p>
         </AmrBeside>
       ) : (
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 space-y-2 @container">
           <LevelHeader />
           <ol aria-label="Decision areas" className="space-y-2">
             {board.areas.map((a, at) =>

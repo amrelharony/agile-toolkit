@@ -2,7 +2,10 @@
 
 import { useId } from "react";
 import { ChevronDown } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { INVEST_ART, SPLIT_ART } from "@/lib/ink/drawings/options/refinement";
 import { cn } from "@/lib/utils";
+import { DrawnCheckbox } from "./drawn-checkbox";
 import { INVEST_QUESTIONS, SPLIT_PATTERNS, investResult } from "./invest";
 
 /**
@@ -66,12 +69,16 @@ export function StoryCheck({
             <ul className="mt-2 space-y-1">
               {INVEST_QUESTIONS.map((q) => (
                 <li key={q.id}>
-                  <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-card-hover pointer-coarse:min-h-11 pointer-coarse:items-center">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)] pointer-coarse:mt-0"
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1.5 sm:gap-3 sm:px-2 hover:bg-card-hover pointer-coarse:min-h-11">
+                    <DrawnCheckbox
                       checked={ticked.has(q.id)}
                       onChange={(e) => toggle(q.id, e.target.checked)}
+                    />
+                    <InkArt
+                      drawing={INVEST_ART[q.id]}
+                      still
+                      rich
+                      className="h-9 w-9 shrink-0 sm:h-11 sm:w-11"
                     />
                     <span className="min-w-0 text-sm text-text">
                       <span className="font-medium">{q.word}.</span> {q.question}
@@ -86,11 +93,19 @@ export function StoryCheck({
           </p>
           <div>
             <h4 className="text-sm font-medium text-text">Too big? Five ways to split it</h4>
-            <dl className="mt-1.5 space-y-1.5">
+            <dl className="mt-2 space-y-2.5">
               {SPLIT_PATTERNS.map((p) => (
-                <div key={p.id} className="text-sm">
-                  <dt className="inline font-medium text-text">{p.name}. </dt>
-                  <dd className="inline text-sub">{p.how}</dd>
+                <div key={p.id} className="relative flex min-h-11 flex-col justify-center pl-14">
+                  <InkArt
+                    drawing={SPLIT_ART[p.id]}
+                    still
+                    rich
+                    className="absolute left-0 top-0 h-11 w-11"
+                  />
+                  <div className="text-sm">
+                    <dt className="inline font-medium text-text">{p.name}. </dt>
+                    <dd className="inline text-sub">{p.how}</dd>
+                  </div>
                 </div>
               ))}
             </dl>

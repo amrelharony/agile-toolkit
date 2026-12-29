@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { byFocusKey, focusSoon } from "./focus";
+import { MemberBadge } from "./marks";
 import { personKey } from "./model";
 
 /**
@@ -80,8 +81,9 @@ export function AwayList({
         {away.map((name) => (
           <li
             key={name}
-            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-3 pr-1 text-sm text-sub [overflow-wrap:anywhere]"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-1 pr-1 text-sm text-sub [overflow-wrap:anywhere]"
           >
+            <MemberBadge name={name} away className="mr-1" />
             {name}
             <Button
               type="button"
@@ -156,10 +158,11 @@ export function NotPostedPanel({
           {notYet.map((name) => (
             <li
               key={name}
-              className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-md border border-border bg-card px-3 py-1.5"
+              className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-md border border-border bg-card py-1.5 pl-2 pr-2"
             >
+              <MemberBadge name={name} />
               {/* Beside the buttons a narrow panel cut "Mona Hassan": they go under a name with no room. */}
-              <span className="min-w-0 flex-1 basis-24 text-sm text-text [overflow-wrap:anywhere]">
+              <span className="min-w-0 flex-1 basis-20 text-sm text-text [overflow-wrap:anywhere]">
                 {name}
               </span>
               <span className="ml-auto flex shrink-0 items-center gap-2">

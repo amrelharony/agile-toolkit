@@ -6,6 +6,7 @@ import { Pencil, PenLine, Plus, Trash2, WalletCards } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ShowRoomHost } from "@/components/collab/show-room";
+import { ChosenTick } from "@/components/ink/choice-picture";
 import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -52,6 +53,7 @@ import { cheer } from "@/lib/celebrate/cheer";
 import { CARD_DECKS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AMR_CARD_FAN } from "@/lib/mascot/pictures/card-fan";
+import { deckArt } from "@/lib/realtime/show-room/renderers/card-decks-face";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { MoodPick, ThemeDeck, type AcceptedCards } from "./components/ask-amr";
@@ -59,6 +61,7 @@ import { DeckBrowser } from "./components/deck-browser";
 import { DeckForm } from "./components/deck-form";
 import { DeckTable } from "./components/deck-table";
 import { RoomDeal, type RoomDealResult } from "./components/room-deal";
+import { TuckBox } from "./components/tuck-box";
 import { EXAMPLE_DECK_ID, buildExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { teamMood } from "./mood";
@@ -619,7 +622,7 @@ export function CardDecksClient() {
       </ActionRow>
 
       {/* ── The deck ────────────────────────────────────── */}
-      <section aria-labelledby="card-decks-deck" className="space-y-2">
+      <section aria-labelledby="card-decks-deck" className="@container space-y-2">
         <h2 id="card-decks-deck" className="font-display text-lg font-bold text-text">
           Deck
         </h2>
@@ -627,9 +630,24 @@ export function CardDecksClient() {
           label="Deck"
           options={decks.map((d) => ({
             value: d.id,
-            label: d.name,
+            label: (
+              <span className="flex h-full min-w-0 max-w-full flex-col items-center gap-1.5 py-2">
+                <span className="relative">
+                  <TuckBox
+                    deckId={d.id}
+                    cards={d.cards.length}
+                    art={deckArt(d.name)}
+                    open={d.id === deck.id}
+                  />
+                  {d.id === deck.id && <ChosenTick className="absolute -right-3 top-0" />}
+                </span>
+                <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">{d.name}</span>
+              </span>
+            ),
+            ariaLabel: d.name,
             description: d.blurb,
           }))}
+          className="grid w-full grid-cols-3 gap-2 @md:grid-cols-4 @4xl:grid-cols-8 [&>button]:min-w-0 [&>button]:items-start [&>button]:px-1.5"
           value={deck.id}
           onValueChange={selectDeck}
         />
@@ -772,6 +790,14 @@ export function CardDecksClient() {
                 key={d.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2"
               >
+                <TuckBox
+                  deckId={d.id}
+                  cards={d.cards.length}
+                  art={deckArt(d.name)}
+                  open={d.id === deck.id}
+                  className="h-[3.4rem] w-[2.7rem]"
+                  emblem="h-7 w-7"
+                />
                 <div className="min-w-0 flex-1 basis-40 break-words">
                   <p className="text-sm font-semibold text-text">
                     {d.name}

@@ -65,7 +65,8 @@ const fullRuns = (cases?: number): LLMEval[] =>
   }));
 
 const evals = () => useWorkspaceStore.getState().llmEvals ?? [];
-const tile = (label: string) => screen.getByText(label).nextElementSibling!.textContent;
+const tile = (label: string) =>
+  screen.getByText(label).parentElement!.nextElementSibling!.textContent;
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const live = (dataset = "refunds-v2", version = "refund@1.2.0") => {

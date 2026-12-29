@@ -9,7 +9,6 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   ReferenceLine,
   ReferenceDot,
   ResponsiveContainer,
@@ -17,8 +16,11 @@ import {
   Line,
   useYAxisScale,
 } from "recharts";
+import { Legend } from "@/components/charts/chart-legend";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, onPlot, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark, legendWithPale } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { liftSideLabels } from "@/components/charts/side-labels";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { isoDayNumber } from "@/lib/sprints/calendar";
@@ -28,6 +30,10 @@ import { CFDTooltip } from "./components/cfd-tooltip";
 import { shortDay, stageColors } from "./stage-colors";
 
 const { colors } = chartTheme;
+
+/** The bands are pale, each with its own line on top; so are their keys. */
+const BAND_OPACITY = 0.55;
+const bandLegend = legendWithPale(BAND_OPACITY);
 
 /**
  * The stacked cumulative-flow area chart: one band per stage, keyed by
@@ -63,25 +69,19 @@ export function CumulativeFlowAreaChart({
         margin={{ top: 10, right: 20, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="x"
           type="number"
           domain={["dataMin", "dataMax"]}
           allowDecimals={false}
           tickFormatter={shortDay}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
         />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          allowDecimals={false}
-        />
+        <YAxis {...valueAxis} allowDecimals={false} />
         <Tooltip content={<CFDTooltip formatLabel={shortDay} />} />
         <Legend
+          content={bandLegend}
           wrapperStyle={{ ...chartTheme.legendStyle, paddingTop: 12 }}
           itemSorter={(item) => workflowIndex(item.value)}
           // A long name on one line: wrapped, a few of them took the plot's height on a phone.
@@ -105,7 +105,7 @@ export function CumulativeFlowAreaChart({
             stackId="1"
             stroke={fill}
             fill={fill}
-            fillOpacity={0.55}
+            fillOpacity={BAND_OPACITY}
             strokeWidth={2}
           />
         ))}
@@ -174,21 +174,14 @@ export function WipControlLineChart({
         margin={{ top: 10, right: limitNamesWidth(wipLimits), left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           dataKey="date"
           // The dates print wider than Recharts measures them: without a gap they ran together.
           minTickGap={24}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
         />
-        <YAxis
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          allowDecimals={false}
-        />
+        <YAxis {...valueAxis} allowDecimals={false} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           labelStyle={{ color: chartTheme.axisColor }}
@@ -203,7 +196,7 @@ export function WipControlLineChart({
             label={{
               value: `WIP limit ${wipLimit}`,
               fill: colors.amber,
-              fontSize: 12,
+              ...onPlot,
               position: "insideTopLeft",
             }}
           />
@@ -236,7 +229,7 @@ export function WipControlLineChart({
           dataKey="value"
           stroke={colors.cyan}
           strokeWidth={2}
-          dot={{ r: 3, fill: colors.cyan }}
+          dot={dotMark(colors.cyan)}
           activeDot={{ r: 5 }}
           name="WIP"
         />

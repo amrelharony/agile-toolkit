@@ -15,6 +15,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { part } from "@/components/shared/page-part";
+import { InkArt } from "@/components/ink/ink-art";
 import { SectionCard } from "@/components/shared/section-card";
 import { VE_LABEL, VE_MEANING, VE_QUADRANTS } from "@/lib/prioritization/methods/value-effort";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ import { TONE_CLASS, quadrantTone } from "../constants";
 import { matrixPoints, matrixText } from "../matrix";
 import { NAME_MAX } from "../hub-form";
 import { itemName } from "../method-text";
+import { QUADRANT_ART } from "../quadrant-art";
 
 const NO_ROWS: readonly PrioritizationItem[] = [];
 
@@ -62,37 +64,43 @@ export function MatrixTab({
         )}
       </ChartFigure>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {VE_QUADRANTS.map((q) => {
-          const tone = TONE_CLASS[quadrantTone(q)];
-          const inQ = points.filter((p) => p.quadrant === q);
-          return (
-            <section
-              key={q}
-              aria-label={VE_LABEL[q]}
-              className={cn("rounded-lg border p-3", tone.border, tone.bg)}
-            >
-              <h3 className={cn("text-xs font-semibold", tone.text)}>
-                {VE_LABEL[q]} ({inQ.length})
-              </h3>
-              <p className="mt-0.5 text-xs text-sub">{VE_MEANING[q]}</p>
-              {inQ.length > 0 && (
-                <ul className="mt-2 space-y-1 text-sm">
-                  {inQ.map((p) => (
-                    <li key={p.id} className="flex flex-wrap justify-between gap-x-3">
-                      <span className="min-w-0 break-words text-text">
-                        {itemName(p.name, NAME_MAX)}
-                      </span>
-                      <span className="font-data text-xs text-sub">
-                        value {p.value} · effort {p.effort}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
+      <div className="mt-4 @container">
+        <div className="grid grid-cols-1 gap-3 @[34rem]:grid-cols-2">
+          {VE_QUADRANTS.map((q) => {
+            const tone = TONE_CLASS[quadrantTone(q)];
+            const inQ = points.filter((p) => p.quadrant === q);
+            return (
+              <section key={q} aria-label={VE_LABEL[q]} className="ink-box p-3">
+                <div className="flex items-center gap-3">
+                  <InkArt drawing={QUADRANT_ART[q]} still rich className="h-12 w-12 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className={cn("text-sm font-semibold", tone.text)}>
+                      {VE_LABEL[q]} ({inQ.length})
+                    </h3>
+                    <p className="mt-0.5 text-xs text-sub">{VE_MEANING[q]}</p>
+                  </div>
+                </div>
+                {inQ.length > 0 && (
+                  <ul className="mt-2 space-y-1.5 border-t border-border pt-2 text-sm">
+                    {inQ.map((p) => (
+                      <li
+                        key={p.id}
+                        className="flex flex-wrap items-baseline justify-between gap-x-3"
+                      >
+                        <span className="min-w-0 break-words text-text">
+                          {itemName(p.name, NAME_MAX)}
+                        </span>
+                        <span className="font-data text-xs text-sub">
+                          value {p.value} · effort {p.effort}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
       </div>
 
       {unplaced.length > 0 && (

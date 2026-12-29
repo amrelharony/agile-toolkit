@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { Gauge, type GaugeBand } from "@/components/ink/gauge";
 import Link from "@/components/motion/transition-link";
 import { nanoid } from "nanoid";
 import { ArrowRight, Copy, GitCompareArrows, Plus, Waves } from "lucide-react";
@@ -39,6 +41,7 @@ import { fmt, plural } from "@/lib/charts/chart-text";
 import { ragTone } from "@/lib/utils/rag-tone";
 import { undoable, removeWithUndo } from "@/lib/utils/undoable";
 import type { HandoffLink } from "@/lib/handoffs/types";
+import { STATE_NOW, STATE_WANTED } from "@/lib/ink/drawings/options/value-stream";
 import { AMR_CONVEYOR } from "@/lib/mascot/pictures/conveyor";
 import { AMR_NEXT_STEP } from "@/lib/mascot/pictures/next-step";
 import {
@@ -62,8 +65,11 @@ import {
   waitOf,
   type ValueStreamState,
 } from "@/lib/value-stream/summary";
+import { cn } from "@/lib/utils";
 import { AddStageForm } from "./add-stage-form";
+import { Comparison } from "./comparison";
 import { StageCard } from "./stage-card";
+import { LeadPicture, Queue, StreamEnd, WorkPicture, WorkStep, folderDays } from "./stream-art";
 import { buildExample } from "./example";
 import { comparisonRows, stageBars, stageChartText, type ComparisonRow } from "./chart-text";
 import { valueStreamToMarkdown } from "./markdown";
@@ -79,6 +85,19 @@ const StageTimesChart = dynamic(
     loading: () => <ChartSketch className="h-40" />,
   }
 );
+
+/** How the page reads the two shares: the limits their numbers are coloured by. */
+const FLOW = { good: 40, warn: 15 };
+const CLEAN = { good: 80, warn: 60 };
+const bandsOf = ({ good, warn }: { good: number; warn: number }): GaugeBand[] => [
+  { to: warn, color: "var(--danger)" },
+  { to: good, color: "var(--warning)" },
+  { to: 100, color: "var(--accent)" },
+];
+const FLOW_BANDS = bandsOf(FLOW);
+const CLEAN_BANDS = bandsOf(CLEAN);
+
+const STATE_ART = { current: STATE_NOW, future: STATE_WANTED };
 
 const NO_STAGES: ValueStreamStage[] = [];
 const NO_RETROS: RetroBoard[] = [];
@@ -110,6 +129,16 @@ function MapCount({ n }: { n: number }) {
       </span>
       <span className="sr-only">, {n === 1 ? "1 stage" : `${n} stages`}</span>
     </>
+  );
+}
+
+/** A tile's number with its picture beside it, or under it where the tile is narrow. */
+function Figure({ children, picture }: { children: ReactNode; picture: ReactNode }) {
+  return (
+    <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <span>{children}</span>
+      {picture}
+    </span>
   );
 }
 
@@ -224,6 +253,8 @@ export function ValueStreamClient() {
   const verdict = headlineVerdict(current, future);
   const mapLabel = STATE_LABEL[view].toLowerCase();
   const chart = stageChartText(shown, STATE_LABEL[view]);
+  // One scale for both maps, so the piles shrink when you look at the future one.
+  const perFolder = folderDays(Math.max(0, ...current.map(waitOf), ...future.map(waitOf)));
   const markdown = valueStreamToMarkdown(stages, today);
 
   // Board activity since the stage times were typed: read after hydration
@@ -453,18 +484,30 @@ export function ValueStreamClient() {
       {!empty && (
         // Toggle buttons, not tabs: the cards, chart and form below all
         // follow the map picked, so there is no one panel a tab could own.
-        <div role="group" aria-label="Which map" className="mt-4 flex flex-wrap gap-1">
+        <div role="group" aria-label="Which map" className="mt-4 flex flex-wrap gap-2">
           {VALUE_STREAM_STATES.map((state) => (
             <Button
               key={state}
               type="button"
               size="sm"
-              variant={view === state ? "default" : "outline"}
+              variant="outline"
               aria-pressed={view === state}
               onClick={() => setView(state)}
+              className={cn(
+                "gap-2.5 py-1.5 pl-2.5 pr-3 md-fine:h-auto [&_svg]:size-5",
+                "[&_svg:first-child]:size-9 sm:gap-3 sm:pr-4 sm:[&_svg:first-child]:size-11",
+                view === state && "border-accent bg-accent/15 hover:bg-accent/15"
+              )}
             >
-              {STATE_LABEL[state]}
-              <MapCount n={state === "current" ? current.length : future.length} />
+              <ChoicePicture
+                drawing={STATE_ART[state]}
+                chosen={view === state}
+                className="h-9 w-9 sm:h-11 sm:w-11"
+              />
+              <span>
+                {STATE_LABEL[state]}
+                <MapCount n={state === "current" ? current.length : future.length} />
+              </span>
             </Button>
           ))}
         </div>
@@ -493,31 +536,53 @@ export function ValueStreamClient() {
       {shown.length > 0 && (
         <div className="mt-4 space-y-4">
           <KpiGrid cols={4} gap="lg">
-            <StatCard variant="compact" label="Lead time" value={`${fmt(summary.totalLead)}d`} />
+            <StatCard
+              variant="compact"
+              label="Lead time"
+              value={
+                <Figure picture={<LeadPicture stages={shown} />}>{`${fmt(
+                  summary.totalLead
+                )}d`}</Figure>
+              }
+            />
             <StatCard
               variant="compact"
               label="Process time"
-              value={`${fmt(summary.totalProcess)}d`}
+              value={
+                <Figure picture={<WorkPicture stages={shown} />}>{`${fmt(
+                  summary.totalProcess
+                )}d`}</Figure>
+              }
             />
             <StatCard
               variant="compact"
               label="Flow efficiency"
-              value={summary.flowEfficiency === null ? "—" : `${fmt(summary.flowEfficiency, 0)}%`}
+              value={
+                <Figure
+                  picture={
+                    <Gauge value={summary.flowEfficiency} bands={FLOW_BANDS} className="h-12" />
+                  }
+                >
+                  {summary.flowEfficiency === null ? "—" : `${fmt(summary.flowEfficiency, 0)}%`}
+                </Figure>
+              }
               valueClassName={
-                summary.flowEfficiency === null
-                  ? undefined
-                  : ragTone(summary.flowEfficiency, { good: 40, warn: 15 })
+                summary.flowEfficiency === null ? undefined : ragTone(summary.flowEfficiency, FLOW)
               }
             />
             <StatCard
               variant="compact"
               label="Rolled %C/A"
-              value={summary.rolledCA === null ? "—" : `${fmt(summary.rolledCA, 0)}%`}
+              value={
+                <Figure
+                  picture={<Gauge value={summary.rolledCA} bands={CLEAN_BANDS} className="h-12" />}
+                >
+                  {summary.rolledCA === null ? "—" : `${fmt(summary.rolledCA, 0)}%`}
+                </Figure>
+              }
               hint="Each stage's %C/A multiplied: the share of work that gets through every stage without rework"
               valueClassName={
-                summary.rolledCA === null
-                  ? undefined
-                  : ragTone(summary.rolledCA, { good: 80, warn: 60 })
+                summary.rolledCA === null ? undefined : ragTone(summary.rolledCA, CLEAN)
               }
             />
           </KpiGrid>
@@ -537,11 +602,18 @@ export function ValueStreamClient() {
           <ul
             ref={listRef}
             aria-label={`${STATE_LABEL[view]} stages, in order`}
-            className="scroll-x-snap items-stretch pb-4"
+            className={cn(
+              "scroll-x-snap items-stretch gap-0 pb-4 print:flex-wrap print:gap-y-5 print:[&>li]:pt-1",
+              // On paper the map runs on in rows of three stages, each with its queue.
+              shown.length > 2 && "print:w-[58rem]"
+            )}
           >
             {shown.map((s, i) => (
               <Fragment key={s.id}>
-                <li className="w-[80vw] max-w-[16rem] md:w-56">
+                <li aria-hidden="true">
+                  <Queue wait={waitOf(s)} perFolder={perFolder} index={i} />
+                </li>
+                <li className="flex w-[80vw] max-w-[16rem] flex-col md:w-56 print:w-56">
                   <StageCard
                     stage={s}
                     index={i}
@@ -553,14 +625,13 @@ export function ValueStreamClient() {
                     onMove={(delta) => move(s, i, delta)}
                     onDelete={() => remove(s)}
                   />
+                  <WorkStep days={processOf(s)} index={i} />
                 </li>
-                {i < shown.length - 1 && (
-                  <li aria-hidden="true" className="flex items-center text-accent">
-                    <ArrowRight className="h-4 w-4" />
-                  </li>
-                )}
               </Fragment>
             ))}
+            <li aria-hidden="true">
+              <StreamEnd lead={summary.totalLead} work={summary.totalProcess} />
+            </li>
           </ul>
 
           {view === "current" && currentNeck && !preview && (
@@ -601,7 +672,12 @@ export function ValueStreamClient() {
       )}
 
       {comparison && current.length > 0 && (
-        <SectionCard title="Current vs future" icon={GitCompareArrows} className="mt-4">
+        <SectionCard
+          title="Current vs future"
+          icon={GitCompareArrows}
+          className="mt-4 print:break-inside-avoid"
+        >
+          <Comparison current={current} future={future} comparison={comparison} />
           <DataTable
             columns={COMPARISON_COLUMNS}
             rows={comparisonRows(comparison)}

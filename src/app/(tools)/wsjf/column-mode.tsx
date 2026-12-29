@@ -17,6 +17,8 @@ import {
   type WsjfKey,
 } from "@/lib/prioritization/methods/wsjf";
 import { rankMethodRows, type RankedRow } from "@/lib/prioritization/rank";
+import { cn } from "@/lib/utils";
+import { FILLED, WSJF_PICTURE } from "./fraction";
 import { relativeHint } from "./verdict";
 import { WSJF_SHORT, keptAfterClear, keptText } from "./wsjf-inputs";
 
@@ -192,11 +194,12 @@ export const ColumnScoring = forwardRef<
         <ToggleGroup
           label="Column to score"
           size="sm"
-          className="flex-wrap"
+          className="grid w-full max-w-md grid-cols-4"
           options={WSJF_KEYS.map((k) => ({
             value: k,
             label: WSJF_SHORT[k],
             description: WSJF_LABEL[k],
+            art: WSJF_PICTURE[k],
           }))}
           value={column}
           // Arrowing through the columns keeps focus in the group (the
@@ -250,7 +253,7 @@ export const ColumnScoring = forwardRef<
                   custom={custom}
                   size="sm"
                   // Seven steps (and a Custom) wrap as even rows of four on a phone.
-                  optionsClassName="grid grid-cols-4 sm:inline-flex"
+                  optionsClassName={cn("grid grid-cols-4 sm:inline-flex", FILLED)}
                   onValueChange={(v) => pick(r, v)}
                   onClear={() => commit(r.row, column, undefined)}
                   hint={standing(r)}

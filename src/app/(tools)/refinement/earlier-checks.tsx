@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type Ref } from "react";
 import Link from "@/components/motion/transition-link";
 import { ListChecks, ListPlus, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useInlineEdit } from "@/components/shared/inline-item-editor";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -250,9 +251,21 @@ function CheckRow({
           {check.date} · {check.metCount}/{check.totalCriteria} criteria met
         </p>
       </div>
-      <span className={cn("font-data text-sm font-semibold", pctClass(check.passRate))}>
+      <div
+        className={cn(
+          "inline-flex items-center gap-2 font-data text-sm font-semibold",
+          pctClass(check.passRate)
+        )}
+      >
+        <Meter
+          value={check.metCount}
+          max={check.totalCriteria}
+          fill={check.passRate === 100 ? "bg-accent-green" : "bg-warning"}
+          small
+          className="w-14"
+        />
         {check.passRate}%
-      </span>
+      </div>
       <span className="flex shrink-0 items-center gap-1">
         {backlogStory?.inSession ? (
           <Button

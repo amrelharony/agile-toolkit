@@ -11,6 +11,7 @@ import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import {
+  HIGH,
   QUADRANTS,
   QUADRANT_CENTRE,
   QUADRANT_LABEL,
@@ -26,6 +27,7 @@ import {
   type Stakeholder,
   type TouchStatus,
 } from "./model";
+import { SentimentRail, StakeholderDot } from "./sentiment";
 
 const SELECT_CLASS =
   "h-8 rounded-md border border-input bg-background px-2 text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -114,6 +116,10 @@ function DayField({
   );
 }
 
+/** The slider's ten steps as notches, and the one where a score turns high. */
+const NOTCHES = Array.from({ length: 11 }, (_, i) => `M${i} 0V3.6`).join("");
+const TURNS_HIGH = `M${HIGH} 0V8`;
+
 /** A 0–10 slider that saves once, when it's let go (not per step). */
 function ScoreSlider({
   value,
@@ -145,6 +151,27 @@ function ScoreSlider({
         aria-label={`${label} for ${name}`}
         thumbProps={{ "aria-valuetext": `${draft} of 10` }}
       />
+      {/* Half a thumb in from each end: where the thumb's middle stands at 0 and at 10. */}
+      <svg
+        viewBox="0 0 10 8"
+        preserveAspectRatio="none"
+        className="pointer-events-none mx-2 mt-1 block h-2.5 w-[calc(100%-1rem)] overflow-visible [@media(pointer:coarse)]:mx-3 [@media(pointer:coarse)]:-mt-1.5 [@media(pointer:coarse)]:w-[calc(100%-1.5rem)]"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          className="ink-rule ink-tone-sub"
+          d={NOTCHES}
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          className="ink-rule ink-tone-ink"
+          d={TURNS_HIGH}
+          strokeWidth={2.5}
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
     </div>
   );
 }
@@ -208,9 +235,10 @@ export function StakeholderRow({
     slidersRef.current?.querySelector<HTMLElement>('[role="slider"]')?.focus();
   }, [placed]);
   return (
-    <Card className="bg-surface border-border">
+    <Card className="bg-surface border-border print:break-inside-avoid">
       <CardContent className="p-3 space-y-3">
-        <div className="flex flex-col xs:flex-row xs:items-start xs:justify-between gap-2">
+        <div className="flex items-start gap-2">
+          <StakeholderDot stakeholder={s} className="mt-1" />
           <div className="min-w-0 flex-1 space-y-1">
             <NameField
               value={s.name}
@@ -272,32 +300,37 @@ export function StakeholderRow({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
-          <span>Now</span>
-          <SentimentSelect
-            label={`Current sentiment for ${s.name}`}
-            value={s.currentSentiment}
-            onChange={(currentSentiment) => onPatch({ currentSentiment })}
-          />
-          <span aria-hidden="true">→</span>
-          <span>Need</span>
-          <SentimentSelect
-            label={`Desired sentiment for ${s.name}`}
-            value={s.desiredSentiment}
-            onChange={(desiredSentiment) => onPatch({ desiredSentiment })}
-          />
-          {gap !== null && (
-            <span
-              className={cn(
-                "rounded-full border px-2 py-0.5",
-                gap > 0
-                  ? "border-warning/40 bg-warning/10 text-warning"
-                  : "border-success/40 bg-success/10 text-success"
-              )}
-            >
-              {gapText(gap)}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-sub">
+          <SentimentRail now={s.currentSentiment} need={s.desiredSentiment} />
+          <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-2">
+            <span>Now</span>
+            <SentimentSelect
+              label={`Current sentiment for ${s.name}`}
+              value={s.currentSentiment}
+              onChange={(currentSentiment) => onPatch({ currentSentiment })}
+            />
+            <span aria-hidden="true">→</span>
+            <span className="inline-flex items-center gap-2">
+              <span>Need</span>
+              <SentimentSelect
+                label={`Desired sentiment for ${s.name}`}
+                value={s.desiredSentiment}
+                onChange={(desiredSentiment) => onPatch({ desiredSentiment })}
+              />
             </span>
-          )}
+            {gap !== null && (
+              <span
+                className={cn(
+                  "rounded-full border px-2 py-0.5",
+                  gap > 0
+                    ? "border-warning/40 bg-warning/10 text-warning"
+                    : "border-success/40 bg-success/10 text-success"
+                )}
+              >
+                {gapText(gap)}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-sub">

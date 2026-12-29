@@ -97,7 +97,7 @@ export function BoardDialogFrame({
     // had its close button under the bar, where a click hit the bar.
     <div
       role="presentation"
-      className={`fixed inset-0 ${layer} flex items-center justify-center bg-bg/80 backdrop-blur-sm p-3`}
+      className={`fixed inset-0 ${layer} flex items-center justify-center bg-bg/85 p-3`}
       style={{ top: HEADER_END }}
       {...backdrop}
     >

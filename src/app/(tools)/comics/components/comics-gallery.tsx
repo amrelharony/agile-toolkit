@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, HeartHandshake, SearchX } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -25,10 +26,13 @@ import { themeLabel } from "@/lib/comics/themes";
 import { whenSeen } from "@/lib/motion/when-seen";
 import type { StoryCover, StorySummary } from "@/lib/comics/types";
 import { CountDisclosure, VisitRecorder } from "@/components/visits/visit-recorder";
+import { BlankPanel } from "./blank-panel";
 import { ComicCard, ComicCover } from "./comic-card";
+import { PrintSeal } from "./print-seal";
 import { PrintThemeChip } from "./print-theme-chip";
 import { ReplayIntro } from "./intro/replay-intro";
 import { ReaderProgress } from "./reader-progress";
+import { FLOURISH, HEART } from "@/lib/ink/drawings/marks";
 import { comicsArt } from "@/lib/ink/drawings/pages/comics";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 
@@ -78,15 +82,31 @@ function OwnerPortalLink() {
 
 function ThisWeek({ story }: { story: StorySummary }) {
   return (
-    <section aria-labelledby="this-week-heading">
-      <Card className="grid overflow-hidden md:grid-cols-2">
-        {/* What /comics opens on, and the book intro's window shares the file. */}
-        {story.cover ? <ComicCover cover={story.cover} priority card /> : null}
+    <section aria-labelledby="this-week-heading" className="@container">
+      <Card className="grid @[40rem]:grid-cols-2 @[52rem]:grid-cols-[minmax(0,1.14fr)_minmax(0,1fr)]">
+        {/* A panel cut from the page, the next sheet under it. */}
+        <div className="p-4 pb-2 pr-6 sm:p-6 sm:pb-2 sm:pr-8 @[40rem]:pb-8 @[40rem]:pr-3">
+          <div className="relative">
+            <span
+              aria-hidden="true"
+              className="ink-slot absolute inset-0 translate-x-2 translate-y-2 rounded-[6px_4px_7px_5px] border-[1.5px] border-sub bg-surface-deep"
+            />
+            <div className="relative overflow-hidden rounded-[5px_7px_4px_6px] border-2 border-text">
+              {/* What /comics opens on, and the book intro's window shares the file. */}
+              {story.cover ? <ComicCover cover={story.cover} priority card /> : <BlankPanel />}
+            </div>
+          </div>
+        </div>
         <div className="space-y-3 p-4 sm:p-6">
-          <Eyebrow>This week&apos;s story</Eyebrow>
-          <h2 id="this-week-heading" className="font-display text-xl font-semibold text-text">
-            {story.title}
-          </h2>
+          <Eyebrow className="comic-caption w-fit px-2.5 py-1 text-text">
+            This week&apos;s story
+          </Eyebrow>
+          <div>
+            <h2 id="this-week-heading" className="font-display text-xl font-semibold text-text">
+              {story.title}
+            </h2>
+            <InkArt drawing={FLOURISH} still className="mt-1 h-4 w-24" />
+          </div>
           <p className="line-clamp-3 text-sub">{story.lesson}</p>
           <div className={`flex flex-nowrap items-center gap-x-4 ${PORTAL_ROW_HEIGHT}`}>
             <Button asChild variant="toolkit" className="shrink-0">
@@ -180,19 +200,14 @@ function BookIndex({ episodes }: { episodes: readonly IndexEpisode[] }) {
         }
       >
         {episodes.map((e) => {
-          const { colour, ink } = printTheme(e.theme);
+          // The book's spine, in the colour its poster is printed in.
+          const spine = { borderLeftColor: printTheme(e.theme).colour };
           const number = (
-            <span
-              aria-hidden="true"
-              className={
-                e.cover
-                  ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                  : "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-              }
-              style={{ backgroundColor: colour, color: ink }}
-            >
-              {String(e.ep).padStart(2, "0")}
-            </span>
+            <PrintSeal
+              ep={e.ep}
+              theme={e.theme}
+              className={e.cover ? "h-7 w-7 text-xs lg:h-8 lg:w-8" : undefined}
+            />
           );
           const words = (
             <span className="min-w-0">
@@ -207,10 +222,11 @@ function BookIndex({ episodes }: { episodes: readonly IndexEpisode[] }) {
                 <Link
                   href={comicHref(e.ep)}
                   prefetch={false}
-                  className="block h-full overflow-hidden rounded-xl border border-[var(--rule)] bg-card hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="block h-full overflow-hidden rounded-xl rounded-l border border-l-[6px] border-[var(--rule)] bg-card hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  style={spine}
                 >
                   <BookCover cover={e.cover} />
-                  <span className="flex items-start gap-2 p-2 text-sm sm:p-3">
+                  <span className="flex items-start gap-1.5 p-2 pl-1.5 text-sm lg:gap-2 lg:p-3">
                     {number}
                     {words}
                   </span>
@@ -219,7 +235,8 @@ function BookIndex({ episodes }: { episodes: readonly IndexEpisode[] }) {
                 <Link
                   href={comicHref(e.ep)}
                   prefetch={false}
-                  className="flex h-full items-center gap-3 rounded-lg border-2 border-border bg-card p-3 hover:border-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="flex h-full items-center gap-3 rounded-lg rounded-l border-2 border-l-[6px] border-border bg-card p-3 hover:border-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  style={spine}
                 >
                   {number}
                   {words}
@@ -282,6 +299,15 @@ function FilterSelect({
   );
 }
 
+/** First, second or third by its loves: stories loved alike share a place, whichever is newer. */
+export function favouritePlace(
+  loves: number,
+  stories: readonly { loves: number }[]
+): 1 | 2 | 3 | undefined {
+  const ahead = stories.filter((s) => s.loves > loves).length;
+  return ahead < 3 ? ((ahead + 1) as 1 | 2 | 3) : undefined;
+}
+
 /** The most-loved stories so far (lib/comics/stats pickFavourites), counted anonymously. */
 function ReadersFavourites({
   stories,
@@ -299,6 +325,8 @@ function ReadersFavourites({
             key={story.ep}
             story={story}
             note={`Loved by ${story.loves} ${story.loves === 1 ? "reader" : "readers"}`}
+            mark={<InkArt drawing={HEART} still className="h-4 w-4 shrink-0" />}
+            place={favouritePlace(story.loves, stories)}
           />
         ))}
       </ul>

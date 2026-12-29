@@ -12,13 +12,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { chartTheme, nameTooltipStyle, valueAxis } from "@/components/charts/chart-theme";
+import { BarValues, barMark } from "@/components/charts/marks";
+import { useNameAxis } from "@/components/charts/name-axis";
+import { ruledColumns } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { axisName } from "@/lib/charts/chart-text";
 
 export interface ClusterBar {
-  /** The cluster's name, in full: the axis cuts it to fit (the tooltip shows it whole). */
+  /** The cluster's name, in full: the axis cuts it to fit, the tooltip shows it whole. */
   name: string;
   value: number;
   /** One of the vital few. */
@@ -27,8 +28,9 @@ export interface ClusterBar {
 
 const { colors } = chartTheme;
 
-/** A tooltip no wider than a phone's chart, whatever the name in it. */
-const WRAPPED = { maxWidth: 190, whiteSpace: "normal", overflowWrap: "anywhere" } as const;
+/** The vital few are solid; the rest are pale, in an outline that still shows on the page. */
+const VITAL = { fill: colors.amber };
+const REST = { fill: colors.cyan, fillOpacity: 0.35, stroke: colors.cyan, strokeWidth: 1.5 };
 
 /**
  * The clusters as bars, most first: the measure (blocked days or
@@ -38,47 +40,25 @@ const WRAPPED = { maxWidth: 190, whiteSpace: "normal", overflowWrap: "anywhere" 
 export function BlockersParetoChart({ data, unit }: { data: ClusterBar[]; unit: string }) {
   const chartMotion = useChartMotion();
   const height = Math.max(160, data.length * 34 + 40);
-  // A wider axis, and more of each name, from sm.
-  const nameWidth = useMediaQuery("(min-width: 640px)") ? 220 : 116;
+  const nameAxis = useNameAxis(data.map((d) => d.name));
   return (
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart
         layout="vertical"
         data={data}
         // 8 on the left is what the axis keeps free between a name and its line.
-        margin={{ top: 4, right: 12, left: 8, bottom: 0 }}
+        margin={{ top: 4, right: 40, left: 8, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" horizontal={false} />
-        <XAxis
-          type="number"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
-          allowDecimals={false}
-        />
-        <YAxis
-          type="category"
-          dataKey="name"
-          width={nameWidth}
-          tickFormatter={(name: string) => axisName(name, nameWidth)}
-          // As a style: the axis measures its lines by that alone, else as if at 16 px.
-          tick={{ fill: chartTheme.axisColor, style: { fontSize: "12px" } }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <Tooltip
-          contentStyle={{ ...chartTheme.tooltipStyle, ...WRAPPED }}
-          formatter={(v) => [`${v} ${unit}`, ""]}
-        />
-        <Bar {...chartMotion} dataKey="value" name={unit} radius={[0, 3, 3, 0]}>
+        <CartesianGrid {...ruledColumns} />
+        <XAxis {...valueAxis} type="number" allowDecimals={false} />
+        <YAxis dataKey="name" {...nameAxis} />
+        <Tooltip contentStyle={nameTooltipStyle} formatter={(v) => [`${v} ${unit}`, ""]} />
+        <Bar {...chartMotion} {...barMark} dataKey="value" name={unit}>
           {data.map((d) => (
-            <Cell
-              key={d.name}
-              fill={d.vital ? colors.amber : colors.cyan}
-              fillOpacity={d.vital ? 1 : 0.5}
-            />
+            <Cell key={d.name} {...(d.vital ? VITAL : REST)} />
           ))}
+          <BarValues lying />
         </Bar>
       </ComposedChart>
     </ResponsiveContainer>

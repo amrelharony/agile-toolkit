@@ -24,11 +24,13 @@ import type {
   CharterRuleCategory,
   CharterTemplateId,
 } from "@/lib/stores/workspace-types";
+import { findRosterMember, nameKey } from "@/lib/team/names";
 import { templateName } from "@/lib/working-agreement/templates";
 import {
   RULE_DESCRIPTION_MAX,
   RULE_TEXT_MAX,
   WA_ID,
+  consentEntries,
   consentLine,
   consentOf,
   isCheckInMark,
@@ -36,9 +38,11 @@ import {
   resultOfMark,
   type CheckInMark,
 } from "@/lib/working-agreement/model";
+import { seedFrom } from "@/lib/ink/rng";
 import { cn } from "@/lib/utils";
 import { CATEGORIES, CATEGORY_CLASS, CATEGORY_LABEL } from "./catalog";
 import { ConsentPanel } from "./consent-panel";
+import { RoundMark, RuledLine, SignMark } from "./marks";
 
 type Mark = "unset" | CharterCheckInResult;
 
@@ -56,7 +60,8 @@ const MARK_OPTIONS: ToggleOption<Mark>[] = [
 /** How each card's "This round" choice is named; the save form finds the first by it. */
 export const MARK_GROUP_PREFIX = "This round: ";
 
-const markOf = (r: Pick<CharterRule, "stillWorking">): Mark =>
+/** What the round in progress says about a rule so far. */
+export const markOf = (r: Pick<CharterRule, "stillWorking">): Mark =>
   isCheckInMark(r.stillWorking) ? resultOfMark(r.stillWorking) : "unset";
 
 type Slipping = Exclude<CharterCheckInResult, "working">;
@@ -111,7 +116,7 @@ function RuleOrigin({
   const href = sourceHref(rule.sourceRef);
   if (!template && !from) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub sm:pl-9">
       {template && (
         <>
           {template.id === "ai-use" && (
@@ -149,6 +154,19 @@ function RuleOrigin({
   );
 }
 
+/** As many answers as stand before the consent line; its words carry the rest. */
+const SIGNS_MAX = 10;
+
+/** Everybody's answer to a rule in the team's order, so a person has the same place in each. */
+function answersInOrder(rule: CharterRule, roster: readonly { name: string }[]) {
+  const entries = consentEntries(rule);
+  const byKey = new Map(entries.map((e) => [nameKey(e.name), e.vote]));
+  return [
+    ...roster.map((m) => byKey.get(nameKey(m.name))),
+    ...entries.filter((e) => !findRosterMember(roster, e.name)).map((e) => e.vote),
+  ];
+}
+
 /**
  * One rule: its text and description (click to edit in place; an emptied
  * text reverts), its category, this round's check-in mark, everyone's
@@ -176,10 +194,12 @@ export function RuleCard({
       ? `${consentLine(consent)} · reworded since the last answers`
       : consentLine(consent);
   const slip = slipping.length > 0 ? slippingWords(slipping) : null;
+  const answers = answersInOrder(rule, roster);
 
   return (
-    <li className="space-y-2 rounded-lg border border-border bg-surface p-3">
+    <li className="group/rule space-y-2 pt-3">
       <div className="flex items-start gap-2">
+        <RoundMark result={markOf(rule)} className="-mt-0.5 h-7 w-7" />
         <div className="min-w-0 flex-1">
           {edit.editing ? (
             <InlineItemEditor
@@ -226,7 +246,7 @@ export function RuleCard({
 
       <RuleOrigin rule={rule} onEditTemplate={onEditTemplate} />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 @container sm:pl-9">
         <Select
           value={rule.category}
           onValueChange={(v) => onCategory(rule, v as CharterRuleCategory)}
@@ -255,13 +275,18 @@ export function RuleCard({
           size="sm"
           value={markOf(rule)}
           options={MARK_OPTIONS}
+          // Two by two where the four would leave the last one alone on a line.
+          className="grid w-full grid-cols-2 @[22rem]:inline-flex @[22rem]:w-auto"
           onValueChange={(m) => onMark(rule, m === "unset" ? undefined : markOfResult(m))}
         />
       </div>
 
       {slip && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-medium text-warning">{slip.label}</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:pl-9">
+          <span className="flex items-center gap-1.5 font-medium text-warning">
+            <RoundMark result={slipping[0]} className="h-5 w-5" />
+            {slip.label}
+          </span>
           <SendToMenu
             routes={["retro-topic"]}
             disabled={preview}
@@ -279,11 +304,18 @@ export function RuleCard({
         </div>
       )}
 
-      <details className="group rounded-md border border-border bg-card">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs [&::-webkit-details-marker]:hidden">
+      <details className="group rounded-md border border-border bg-card sm:ml-9">
+        <summary className="flex min-h-10 relative cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-3 pr-9 text-xs [&::-webkit-details-marker]:hidden">
+          {answers.length > 0 && answers.length <= SIGNS_MAX && (
+            <span className="flex shrink-0 gap-1" aria-hidden="true">
+              {answers.map((vote, i) => (
+                <SignMark key={i} vote={vote} />
+              ))}
+            </span>
+          )}
           <span
             className={cn(
-              "min-w-0 flex-1",
+              "min-w-0 flex-1 basis-40",
               consent.objections.length > 0
                 ? "text-danger"
                 : consent.full
@@ -295,7 +327,7 @@ export function RuleCard({
             {line}
           </span>
           <ChevronDown
-            className="h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+            className="absolute right-3 top-3 h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
         </summary>
@@ -308,6 +340,11 @@ export function RuleCard({
           />
         </div>
       </details>
+      <RuledLine
+        quiet
+        seed={seedFrom(rule.id)}
+        className="pt-1 group-last/rule:invisible group-last/rule:h-0"
+      />
     </li>
   );
 }

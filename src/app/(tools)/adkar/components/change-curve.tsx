@@ -11,6 +11,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Plus, Radio, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -41,87 +42,11 @@ import {
   withoutReading,
 } from "@/lib/adkar/curve";
 import { dayText } from "@/lib/adkar/read";
+import { CURVE_ART } from "@/lib/ink/drawings/options/adkar";
 import { undoable } from "@/lib/utils/undoable";
-import { cn } from "@/lib/utils";
 import { SELECT_CLASS } from "../../dependency-map/fields";
+import { CurvePicture } from "./curve-picture";
 import type { CurveAsk, Lens } from "./lens";
-
-/** Where each stage sits on the drawing (a 700 × 210 view box): down to the low point, then up. */
-const POINT: Record<ChangeCurveStage, readonly [number, number]> = {
-  surprised: [50, 60],
-  resisting: [150, 100],
-  frustrated: [250, 138],
-  low: [350, 165],
-  trying: [450, 128],
-  deciding: [550, 85],
-  owning: [650, 45],
-};
-
-/** A smooth path through the stages (Catmull-Rom as cubic Béziers). */
-function curvePath(): string {
-  const pts = CHANGE_CURVE_STAGES.map((s) => POINT[s]);
-  let d = `M${pts[0][0]},${pts[0][1]}`;
-  for (let k = 0; k < pts.length - 1; k++) {
-    const p0 = pts[Math.max(0, k - 1)];
-    const p1 = pts[k];
-    const p2 = pts[k + 1];
-    const p3 = pts[Math.min(pts.length - 1, k + 2)];
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
-  }
-  return d;
-}
-const CURVE_PATH = curvePath();
-
-/** Our own drawing of the curve, a numbered spot per stage and a dot per reading. */
-function CurvePicture({ curve }: { curve: readonly ChangeCurveReading[] }) {
-  const latest = curve[curve.length - 1];
-  const atStage = new Map<ChangeCurveStage, number>();
-  return (
-    <svg viewBox="0 0 700 210" className="h-auto w-full" aria-hidden="true">
-      <path
-        d={CURVE_PATH}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={3}
-        strokeLinecap="round"
-        className="text-sub"
-      />
-      {CHANGE_CURVE_STAGES.map((s) => (
-        <text
-          key={s}
-          x={POINT[s][0]}
-          y={200}
-          textAnchor="middle"
-          className="fill-current text-sub"
-          fontSize={22}
-        >
-          {stageNumber(s)}
-        </text>
-      ))}
-      {curve.map((r) => {
-        const n = atStage.get(r.stage) ?? 0;
-        atStage.set(r.stage, n + 1);
-        const [x, y] = POINT[r.stage];
-        const dx = ((n % 5) - 2) * 9;
-        const dy = -Math.floor(n / 5) * 9;
-        const isLatest = r === latest;
-        return (
-          <circle
-            key={r.id}
-            cx={x + dx}
-            cy={y + dy}
-            r={isLatest ? 11 : 6}
-            stroke="currentColor"
-            strokeWidth={isLatest ? 3 : 2}
-            className={cn("text-accent", isLatest ? "fill-current" : "fill-transparent")}
-          />
-        );
-      })}
-    </svg>
-  );
-}
 
 function GroupCurve({ group: g, lens, ask }: { group: AdkarGroup; lens: Lens; ask: CurveAsk }) {
   const today = useClientToday();
@@ -349,16 +274,23 @@ export function ChangeCurve({
         Where is each group with the change? Each group keeps its latest {CURVE_KEPT} readings; the
         oldest goes when a new one comes.
       </p>
-      <ol
-        aria-label="The change curve's stages"
-        className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-sub"
-      >
-        {CHANGE_CURVE_STAGES.map((s) => (
-          <li key={s} className="min-w-0">
-            {stageNumber(s)}. {CURVE_LABEL[s]}
-          </li>
-        ))}
-      </ol>
+      <div className="@container">
+        <ol
+          aria-label="The change curve's stages"
+          className="grid grid-cols-4 gap-x-2 gap-y-3 text-xs text-sub @xl:grid-cols-7"
+        >
+          {CHANGE_CURVE_STAGES.map((s) => (
+            <li key={s} className="flex min-w-0 flex-col items-center gap-1 text-center">
+              <span className="ink-slot">
+                <InkArt drawing={CURVE_ART[s]} still rich className="h-14 w-14" />
+              </span>
+              <span className="min-w-0">
+                {stageNumber(s)}. {CURVE_LABEL[s]}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
       {ask.reason && <p className="text-xs text-sub">{ask.reason}</p>}
       <ul className="space-y-3">
         {groups.map((g) => (

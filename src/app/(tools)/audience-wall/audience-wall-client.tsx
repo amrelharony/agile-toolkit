@@ -19,6 +19,8 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { SectionCard } from "@/components/shared/section-card";
+import { pictureTile } from "@/components/collab/wall-room/wall-art";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -37,6 +39,7 @@ import { hydrateAudienceWall, updateWalls, useAudienceWallStore } from "@/lib/au
 import { plural } from "@/lib/charts/chart-text";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { WALL_KIND_ART } from "@/lib/ink/drawings/options/audience-wall";
 import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
 import { useVoteRoomsAvailable } from "@/lib/realtime/vote-room/use-vote-room";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
@@ -144,24 +147,25 @@ export function AudienceWallClient() {
                 the kind.
               </p>
             )}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {WALL_KINDS.map((k) => (
                 <label
                   key={k}
-                  className={cn(
-                    "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface-deep px-3 py-2",
-                    kind === k && "border-accent",
-                    live && "cursor-not-allowed opacity-70"
-                  )}
+                  className={cn(pictureTile(kind === k), live && "cursor-not-allowed opacity-70")}
                 >
                   <input
                     type="radio"
                     name={kindName}
-                    className="mt-1 h-4 w-4 shrink-0"
+                    className="sr-only"
                     checked={kind === k}
                     onChange={() => setKind(k)}
                   />
-                  <span className="min-w-0">
+                  <ChoicePicture
+                    drawing={WALL_KIND_ART[k]}
+                    chosen={kind === k}
+                    className="h-14 w-14"
+                  />
+                  <span className="min-w-0 flex-1">
                     <span className="block text-sm text-text">{WALL_KIND_LABEL[k]}</span>
                     <span className="block text-xs text-sub">{WALL_KIND_HINT[k]}</span>
                   </span>

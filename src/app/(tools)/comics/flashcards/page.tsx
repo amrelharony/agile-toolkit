@@ -40,7 +40,10 @@ export default async function FlashcardsPage() {
       title="Flashcards"
       description="Each story's lesson and one thing to take to your team, one card at a time"
     >
-      <FlashcardDeck cards={cards} />
+      <FlashcardDeck
+        cards={cards}
+        themes={Object.fromEntries(BOOK_EPISODES.map(({ ep, theme }) => [ep, theme]))}
+      />
     </ToolPageWrapper>
   );
 }

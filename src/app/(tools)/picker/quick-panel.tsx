@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { DICE } from "@/lib/ink/drawings/options/picker";
 import type { PickKind } from "@/lib/picker/model";
 import {
   DICE_SIDES,
@@ -29,6 +30,8 @@ import {
   type DiceSides,
   type NumberRangeDraft,
 } from "@/lib/picker/randomizers";
+import { cn } from "@/lib/utils";
+import { AnswerPicture, AnswerPlace, WOODEN } from "./pictures";
 
 export interface QuickPick {
   kind: PickKind;
@@ -49,7 +52,43 @@ const COUNT_OPTIONS = Array.from({ length: MAX_DICE }, (_, i) => ({
   label: String(i + 1),
   ariaLabel: `${i + 1} ${i === 0 ? "die" : "dice"}`,
 }));
-const SIDE_OPTIONS = DICE_SIDES.map((s) => ({ value: s, label: `d${s}`, ariaLabel: `${s} sides` }));
+const SIDE_OPTIONS = DICE_SIDES.map((s) => ({
+  value: s,
+  label: `d${s}`,
+  ariaLabel: `${s} sides`,
+  art: DICE[s],
+}));
+
+/** The answer itself: a number on a ticket, a letter on a wooden tile, any other in plain words. */
+function Answer({ pick }: { pick: QuickPick }) {
+  const words = (
+    <p
+      className={cn(
+        "min-w-0 break-words font-display font-bold text-text",
+        pick.kind === "letter" ? "text-5xl" : "text-3xl"
+      )}
+    >
+      {pick.result}
+    </p>
+  );
+  if (pick.kind === "letter")
+    return (
+      <div className="ink-note mb-1 flex h-24 w-24 items-center justify-center" style={WOODEN}>
+        {words}
+      </div>
+    );
+  if (pick.kind === "number")
+    return (
+      <div className="ink-box mb-1 flex min-h-20 min-w-40 max-w-full items-stretch overflow-hidden">
+        <span
+          className="w-7 shrink-0 border-r-2 border-dashed border-text bg-info/20"
+          aria-hidden="true"
+        />
+        <div className="flex min-w-0 flex-1 items-center justify-center px-5">{words}</div>
+      </div>
+    );
+  return words;
+}
 
 export function QuickPanel({ last, roomLive, onResult, onShow }: QuickPanelProps) {
   const [count, setCount] = useState(1);
@@ -73,12 +112,14 @@ export function QuickPanel({ last, roomLive, onResult, onShow }: QuickPanelProps
       </h2>
 
       <div
-        className="rounded-lg border border-border bg-card p-4 text-center"
+        // The tallest answer's height from the start: the dice under it stay put.
+        className="flex min-h-48 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-card p-4 text-center"
         data-testid="picker-quick-result"
       >
         {last ? (
           <>
-            <p className="break-words font-display text-3xl font-bold text-text">{last.result}</p>
+            <AnswerPicture pick={last} />
+            <Answer pick={last} />
             {last.detail && <p className="text-sm text-sub">{last.detail}</p>}
             {roomLive && (
               <Button
@@ -94,13 +135,16 @@ export function QuickPanel({ last, roomLive, onResult, onShow }: QuickPanelProps
             )}
           </>
         ) : (
-          <p className="text-sm text-sub">Roll, flip or pick: the answer shows here.</p>
+          <>
+            <AnswerPlace />
+            <p className="text-sm text-sub">Roll, flip or pick: the answer shows here.</p>
+          </>
         )}
       </div>
 
       <div className="space-y-3 rounded-lg border border-border bg-card p-3 sm:p-4">
         <h3 className="text-sm font-semibold text-text">Dice</h3>
-        <div className="space-y-2">
+        <div className="flex flex-col items-start gap-2">
           <ToggleGroup
             label="How many dice"
             options={COUNT_OPTIONS}

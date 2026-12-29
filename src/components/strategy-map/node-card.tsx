@@ -13,6 +13,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { StrategyMapFormat, StrategyMapNode } from "@/lib/stores/workspace-types";
@@ -27,24 +28,49 @@ import {
   type NodeField,
   type NodeValues,
 } from "@/lib/strategy-map/model";
+import { dot, ring } from "@/lib/ink/pen";
 import { cn } from "@/lib/utils";
 import { EXPORT_SKIP } from "@/lib/utils/export-skip";
+import { levelArt } from "./level-art";
 import { NodeForm, type NodeFormState } from "./node-form";
 
-/** Theme tones per level: the card's edge and its chip. The chip's text names the level too. */
-export const LEVEL_TONE = [
-  { edge: "border-l-accent", chip: "bg-accent/10 text-accent" },
-  { edge: "border-l-info", chip: "bg-info/10 text-info" },
-  { edge: "border-l-success", chip: "bg-success/10 text-success" },
-  { edge: "border-l-warning", chip: "bg-warning/10 text-warning" },
+/** Theme tones per level, for its chip. The chip's text names the level too. */
+const LEVEL_TONE = [
+  "bg-accent/10 text-accent",
+  "bg-info/10 text-info",
+  "bg-success/10 text-success",
+  "bg-warning/10 text-warning",
 ] as const;
 
+/**
+ * A part is proposed in plain words; what was decided about it is stamped on. The plain
+ * word stands on a line as tall as a stamp, so the card keeps its height. A stamp's rim
+ * reaches past its box: the note after it, and that note's next line, start clear of it.
+ */
 const STATUS_TONE = {
-  proposed: "text-sub",
-  agreed: "text-success",
-  questioned: "text-warning",
-  dropped: "text-sub line-through",
+  proposed: "mb-1.5 mt-1 inline-block border-y-2 border-transparent py-px leading-5",
+  agreed: "ink-stamp mb-1.5 mr-1.5 text-success",
+  questioned: "ink-stamp mb-1.5 mr-1.5 text-warning",
+  dropped: "ink-stamp mb-1.5 mr-1.5 text-sub",
 } as const;
+
+const TARGET = ring(7.2, 8.8, 5.8, 5.8, -2.2, 0.3);
+
+/** The little target in front of a part's measure. */
+function MeasureMark() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="mr-1 inline-block h-3.5 w-3.5 align-[-0.1875rem]"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="ink-rule ink-tone-ink" d={TARGET} strokeWidth={1.5} />
+      <path className="ink-rule ink-tone-danger" d={dot(7, 8.8)} strokeWidth={4.4} />
+      <path className="ink-rule ink-tone-ink" d="M7.6 8.4L14.4 1.8" strokeWidth={1.5} />
+    </svg>
+  );
+}
 
 export interface NodeCardProps {
   format: StrategyMapFormat;
@@ -115,6 +141,7 @@ export function NodeCard({
   const nextLabel = next !== null ? levelOf(format, next).label : "";
   const title = nodeTitle(node, format);
   const tone = LEVEL_TONE[Math.min(Math.max(node.level, 0), 3)];
+  const stamped = (node.status ?? "proposed") !== "proposed";
 
   // Back to the control that opened the editor or the add form.
   useEffect(() => {
@@ -167,29 +194,45 @@ export function NodeCard({
         aria-labelledby={titleId}
         data-node={node.id}
         className={cn(
-          "min-w-0 space-y-2 rounded-lg border border-l-4 border-border bg-card p-3",
-          tone.edge,
-          highlight && "ring-1 ring-accent/40"
+          "ink-box relative min-w-0 space-y-2 p-3",
+          highlight && "border-[2.5px] border-accent"
         )}
       >
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
+        {/* The drawing and the level's chip stand on the first line, with Edit and Delete
+            at its other end; the words follow under them, or beside the drawing in a wide
+            card. @4xl: the map has its four columns (level-tree), so a card is narrow.
+            On paper the drawing stays off, and so does the column it stood in. */}
+        <div className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2.5 @4xl:grid-cols-1 print:block">
+          <InkArt
+            drawing={levelArt(format, node.level)}
+            still
+            rich
+            className="h-12 w-12 @md:row-span-2 @4xl:row-span-1"
+          />
+          <div className="min-w-0 self-center pr-20 @4xl:mt-1.5 @4xl:pr-0">
             {/* The level's chip sits on its own line above the title: beside it, a long
                 level ("Improvement priority") left the title a few characters wide on a phone. */}
             <span
               className={cn(
                 "inline-block max-w-full break-words rounded px-1.5 py-0.5 font-data text-xs uppercase",
-                tone.chip
+                tone
               )}
             >
               {lvl.label}
             </span>
-            <h3 id={titleId} className="mt-1 break-words text-sm font-medium text-text">
-              {title}
+          </div>
+          <div className="col-span-2 mt-1 min-w-0 @md:col-span-1 @md:pr-20 @4xl:pr-0">
+            <h3 id={titleId} className="break-words text-sm font-medium text-text">
+              {node.status === "dropped" && hasStatus(format) ? (
+                <span className="text-sub line-through">{title}</span>
+              ) : (
+                title
+              )}
               {badges}
             </h3>
             {node.measure && (
               <p className="mt-0.5 break-words text-xs text-sub">
+                <MeasureMark />
                 <span className="text-text">Measure: </span>
                 {node.measure}
               </p>
@@ -206,14 +249,22 @@ export function NodeCard({
               </p>
             )}
             {hasStatus(format) && (
-              <p className={cn("mt-0.5 text-xs", STATUS_TONE[node.status ?? "proposed"])}>
-                {STATUS_LABEL[node.status ?? "proposed"]}
-                {node.note && <span className="text-sub no-underline">: {node.note}</span>}
+              <p className="mt-1 break-words text-xs text-sub">
+                <span className={STATUS_TONE[node.status ?? "proposed"]}>
+                  {STATUS_LABEL[node.status ?? "proposed"]}
+                </span>
+                {/* After a stamp the note starts its own line: a colon there hangs loose. */}
+                {node.note && (
+                  <span className={stamped ? "block" : undefined}>
+                    <span className={stamped ? "sr-only" : undefined}>: </span>
+                    {node.note}
+                  </span>
+                )}
               </p>
             )}
             {footer}
           </div>
-          <div {...EXPORT_SKIP} className="flex shrink-0 items-center">
+          <div {...EXPORT_SKIP} className="absolute right-1.5 top-1.5 flex items-center">
             <IconButton
               ref={editRef}
               label={`Edit ${title}`}

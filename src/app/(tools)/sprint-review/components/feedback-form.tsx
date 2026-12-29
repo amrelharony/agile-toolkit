@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { useTeamRoster } from "@/lib/team/use-team-roster";
+import { SAID } from "@/lib/ink/drawings/options/sprint-review";
 import type { Validation } from "@/lib/utils/form";
 import { CATEGORY_LABELS, CATEGORY_MEANING, FEEDBACK_CATEGORIES } from "../constants";
 import { isFeedbackCategory } from "../doc";
@@ -97,9 +98,12 @@ function CategoryPicker({
           value: c,
           label: CATEGORY_LABELS[c],
           description: CATEGORY_MEANING[c],
+          art: SAID[c],
         }))}
         value={value}
         onValueChange={onChange}
+        showDescriptions
+        className="grid w-full grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]"
       />
       {error && (
         <p id={errorId} className="text-xs text-danger" role="alert">
@@ -160,33 +164,38 @@ function FeedbackFields({
   errors: Partial<Record<FeedbackField, string>>;
 }) {
   return (
-    <>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    // The kinds stand beside the two boxes where there is width, in between them where there isn't.
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @xl:grid-rows-[auto_1fr]">
         <StakeholderField
           value={draft.stakeholder}
           onChange={(stakeholder) => update({ stakeholder })}
           error={errors.stakeholder}
         />
-        <CategoryPicker
-          value={draft.category}
-          onChange={(category) => update({ category })}
-          error={errors.category}
-        />
-      </div>
-      <Field label="What they said" error={errors.feedback} required>
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={2}
-            maxLength={FEEDBACK_MAX}
-            value={draft.feedback}
-            onChange={(e) => update({ feedback: e.target.value })}
-            placeholder="In their words, as far as you can"
-            className="resize-none"
+        <div className="min-w-0 @xl:col-start-2 @xl:row-span-2 @xl:row-start-1">
+          <CategoryPicker
+            value={draft.category}
+            onChange={(category) => update({ category })}
+            error={errors.category}
           />
-        )}
-      </Field>
-    </>
+        </div>
+        <div className="min-w-0 @xl:col-start-1 @xl:row-start-2">
+          <Field label="What they said" error={errors.feedback} required>
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={2}
+                maxLength={FEEDBACK_MAX}
+                value={draft.feedback}
+                onChange={(e) => update({ feedback: e.target.value })}
+                placeholder="In their words, as far as you can"
+                className="resize-none"
+              />
+            )}
+          </Field>
+        </div>
+      </div>
+    </div>
   );
 }
 

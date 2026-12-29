@@ -10,6 +10,7 @@ import { InkArt } from "./ink-art";
  * A page header's drawing (DNA-SPEC §9). It inks in as the page loads, leans a
  * little while a mouse is over its `.ink-host`, and inks in again when it is
  * clicked or tapped, except in a quiet context (a ceremony, presenting, Focus).
+ * The one drawing that prints: as pen lines, beside the page's title.
  *
  * A play thing, not a control: the listener is a native one on the picture's
  * own box, which has no role, no tab stop and no words.
@@ -29,7 +30,7 @@ export function InkPlay({ drawing, className }: { drawing: InkDrawing; className
   }, []);
 
   return (
-    <div ref={box} aria-hidden="true" className={cn("ink-lean", className)}>
+    <div ref={box} aria-hidden="true" data-paper="lines" className={cn("ink-lean", className)}>
       <InkArt key={take} drawing={drawing} rich boil className="h-full w-full" />
     </div>
   );

@@ -21,6 +21,7 @@ import {
   kotterSummaryText,
   withKotterStep,
 } from "@/lib/adkar/kotter";
+import { KotterStairs } from "./kotter-stairs";
 import type { Lens } from "./lens";
 import { NoteInput } from "./note-input";
 
@@ -42,6 +43,7 @@ export function KotterCheck({ initiative: i, lens }: { initiative: AdkarInitiati
     <div className="space-y-3">
       <p className="text-sm text-sub">{KOTTER_INTRO}</p>
       <p className="text-sm font-medium text-text">{kotterSummaryText(i.kotter)}</p>
+      <KotterStairs kotter={i.kotter} />
       <ol className="space-y-2">
         {KOTTER_STEPS.map((step, k) => {
           const label = KOTTER_LABEL[step];

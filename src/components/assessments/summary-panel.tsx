@@ -546,7 +546,7 @@ export function AssessmentSummaryPanel({
                   return (
                     <li
                       key={f.dimensionId}
-                      className="flex min-w-0 flex-wrap items-start justify-between gap-2"
+                      className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1"
                     >
                       <p className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
                         {name}

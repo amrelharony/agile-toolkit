@@ -40,7 +40,7 @@ const LAYOUTS: [name: string, file: string, columns: string, byScreen: RegExp][]
   [
     "a health check's row",
     "app/(tools)/health-check/dimension-row.tsx",
-    "@[37.5rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)]",
+    "@[46rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)]",
     /md:grid-cols/,
   ],
   [

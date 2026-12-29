@@ -16,6 +16,7 @@ import {
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { CadenceForm } from "@/components/sprints/cadence-form";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 
 /**
  * "Next ceremony": the next one or two events from the team's cadence, the
@@ -59,9 +60,13 @@ export function NextCeremony({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+          {first ? (
+            <CalendarLeaf date={first.at} />
+          ) : (
+            <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+          )}
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-sub">Next ceremony</p>
+            <p className="text-xs font-medium text-sub">Next ceremony</p>
             {first ? (
               <>
                 <p className="text-base font-semibold text-text">

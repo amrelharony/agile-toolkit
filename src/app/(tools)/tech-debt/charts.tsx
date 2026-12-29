@@ -11,7 +11,8 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { ruledRows } from "@/components/charts/ruled-grid";
 
 /** Kaplan-Meier step curve: share of debt items still open after `t` days. */
 export function ResolutionSurvivalChart({ data }: { data: { t: number; survival: number }[] }) {
@@ -24,15 +25,14 @@ export function ResolutionSurvivalChart({ data }: { data: { t: number; survival:
         margin={{ top: 8, right: 16, left: 0, bottom: 16 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
+        <CartesianGrid {...ruledRows} />
         {/* A number axis: steps are as far apart as their days, and day 0 is named once. */}
         <XAxis
+          {...baseAxis}
           dataKey="t"
           type="number"
           domain={[0, (last: number) => Math.max(1, last)]}
           allowDecimals={false}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
           label={{
             value: "days",
             fill: chartTheme.axisColor,
@@ -41,12 +41,7 @@ export function ResolutionSurvivalChart({ data }: { data: { t: number; survival:
             offset: -10,
           }}
         />
-        <YAxis
-          domain={[0, 1]}
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickFormatter={(v) => `${Math.round(v * 100)}%`}
-        />
+        <YAxis {...valueAxis} domain={[0, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${(Number(v) * 100).toFixed(1)}%`, "still open"]}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { History } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -31,6 +31,7 @@ import type { Validation } from "@/lib/utils/form";
 import { blockedShareIn, type BlockRows, type CompareBlocked } from "./blocked-share";
 import { TextField } from "./fields";
 import type { WorkflowController } from "./use-workflow";
+import { BeforeAfter } from "./workflow-art";
 
 interface VersionDraft {
   note: string;
@@ -151,27 +152,43 @@ export function Versions({
       )}
 
       {versions.length > 0 && (
-        <ol className="space-y-3" aria-label="Saved versions">
+        <ol className="space-y-3 @container" aria-label="Saved versions">
           {[...versions].reverse().map((v) => {
             const i = versions.indexOf(v);
             const changes = versionChanges(versions[i - 1]?.snapshot, v.snapshot);
             return (
-              <li key={v.version} className="rounded-lg border border-border p-3">
-                <VersionRow
-                  version={v}
-                  changes={changes}
-                  open={comparing === v.version}
-                  onToggle={() => setComparing((c) => (c === v.version ? null : v.version))}
+              <li key={v.version} className="group relative @md:pl-11">
+                {/* The versions hang on one line, the newest on top in the tool's paint.
+                    A phone has no room beside them. */}
+                <span
+                  className="absolute bottom-[-1.25rem] left-4 top-9 hidden w-0 border-l-2 border-sub @md:block group-last:!hidden"
+                  aria-hidden="true"
                 />
-                {comparing === v.version && (
-                  <Compare
-                    controller={controller}
-                    version={v.version}
-                    itemsFor={itemsFor}
-                    rows={rows}
-                    view={view}
+                <InkCircle
+                  decorative
+                  seed={v.version}
+                  paint={i === versions.length - 1 ? "tool" : undefined}
+                  className="absolute left-0 top-1.5 hidden h-[2.125rem] w-[2.125rem] font-data @md:inline-flex"
+                >
+                  {v.version}
+                </InkCircle>
+                <div className="rounded-lg border border-border p-3">
+                  <VersionRow
+                    version={v}
+                    changes={changes}
+                    open={comparing === v.version}
+                    onToggle={() => setComparing((c) => (c === v.version ? null : v.version))}
                   />
-                )}
+                  {comparing === v.version && (
+                    <Compare
+                      controller={controller}
+                      version={v.version}
+                      itemsFor={itemsFor}
+                      rows={rows}
+                      view={view}
+                    />
+                  )}
+                </div>
               </li>
             );
           })}
@@ -195,7 +212,6 @@ function VersionRow({
   return (
     <div className="space-y-1.5">
       <p className="flex flex-wrap items-center gap-x-2 text-sm">
-        <History className="h-4 w-4 text-sub" aria-hidden="true" />
         <span className="font-medium text-text">Version {v.version}</span>
         <span className="text-sub">saved {dayText(v.savedAt)}</span>
       </p>
@@ -256,12 +272,21 @@ function Compare({
     cell(result.before),
     cell(result.after),
   ];
-  const rows: [string, [string, string]][] = [
-    ["Median cycle time", sides((s) => days(s.median))],
-    ["85% within", sides((s) => days(s.p85))],
-    ["Finished per week", sides((s) => num(s.throughputPerWeek))],
-    ["Average WIP", sides((s) => num(s.avgWip))],
-    ["Blocked share of cycle time", [pctText(blocked.before), pctText(blocked.after)]],
+  const { before: was, after: is } = result;
+  const rows: [string, [string, string], [number | null, number | null]][] = [
+    ["Median cycle time", sides((s) => days(s.median)), [was.median, is.median]],
+    ["85% within", sides((s) => days(s.p85)), [was.p85, is.p85]],
+    [
+      "Finished per week",
+      sides((s) => num(s.throughputPerWeek)),
+      [was.throughputPerWeek, is.throughputPerWeek],
+    ],
+    ["Average WIP", sides((s) => num(s.avgWip)), [was.avgWip, is.avgWip]],
+    [
+      "Blocked share of cycle time",
+      [pctText(blocked.before), pctText(blocked.after)],
+      [blocked.before.pct, blocked.after.pct],
+    ],
   ];
   const blockedHeld = blocked.before.pct === null || blocked.after.pct === null;
   return (
@@ -274,7 +299,7 @@ function Compare({
         options={WEEK_OPTIONS}
       />
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[18rem] text-sm">
+        <table className="w-full min-w-[15rem] text-sm">
           <caption className="sr-only">
             Flow {weeks} weeks before and after version {version} was saved
           </caption>
@@ -292,13 +317,14 @@ function Compare({
             </tr>
           </thead>
           <tbody>
-            {rows.map(([label, [before, after]]) => (
+            {rows.map(([label, [before, after], [from, to]]) => (
               <tr key={label} className="border-t border-border">
-                <th scope="row" className="py-1.5 pr-2 text-left font-normal text-sub">
+                <th scope="row" className="py-1.5 pr-3 text-left @md:w-1/2 font-normal text-sub">
                   {label}
+                  <BeforeAfter before={from} after={to} />
                 </th>
-                <td className="py-1.5 pr-2 font-data text-text">{before}</td>
-                <td className="py-1.5 font-data text-text">{after}</td>
+                <td className="whitespace-nowrap py-1.5 pr-3 font-data text-text">{before}</td>
+                <td className="whitespace-nowrap py-1.5 font-data text-text">{after}</td>
               </tr>
             ))}
           </tbody>

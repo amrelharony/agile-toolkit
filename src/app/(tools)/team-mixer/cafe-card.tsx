@@ -2,8 +2,14 @@
 
 import { useId } from "react";
 import { AlertTriangle, Coffee, Info } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { SectionCard } from "@/components/shared/section-card";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import {
+  GroupTable,
+  HostStar,
+  tablePaint,
+} from "@/lib/realtime/show-room/renderers/team-mixer-table";
 import { cafeMoves } from "@/lib/team-mixer/cafe";
 import { BROKEN_KINDS, groupLabel } from "@/lib/team-mixer/model";
 import type { MixerCafe } from "@/lib/team-mixer/state";
@@ -12,6 +18,21 @@ import { cn } from "@/lib/utils";
 export interface CafeCardProps {
   cafe: MixerCafe;
   onShowRound: (index: number) => void;
+}
+
+/** A table's number on a coin of its own paint, so a person's way through the rounds reads across. */
+function TableCoin({ table }: { table: number }) {
+  return (
+    <InkCircle
+      decorative
+      seed={table}
+      paint={tablePaint(table)}
+      className="h-6 w-6 font-data text-xs"
+    >
+      {/* Written by CSS: copied or read out, a cell says "Table 2" and no more. */}
+      <span className="before:content-[attr(data-n)]" data-n={table + 1} />
+    </InkCircle>
+  );
 }
 
 /**
@@ -44,20 +65,26 @@ export function CafeCard({ cafe, onShowRound }: CafeCardProps) {
           Round {cafe.current + 1} of {cafe.rounds.length}
         </h3>
         <ul
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3"
           aria-label={`Round ${cafe.current + 1} tables`}
         >
           {round.map((t, i) => (
-            <li key={i} className="min-w-0 rounded-lg border border-border bg-card p-3">
-              <p className="break-words font-semibold text-text">{label(i)}</p>
-              <p className="break-words text-sm text-sub">Host: {t.host}</p>
-              <ul className="mt-1.5 space-y-1" aria-label={`${label(i)} guests`}>
-                {t.guests.map((p) => (
-                  <li key={p} className="break-words text-sm text-text">
-                    {p}
-                  </li>
-                ))}
-              </ul>
+            <li
+              key={i}
+              className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 print:break-inside-avoid"
+            >
+              <div className="min-w-0 flex-1 basis-24">
+                <p className="break-words font-semibold text-text">{label(i)}</p>
+                <p className="break-words text-sm text-sub">Host: {t.host}</p>
+                <ul className="mt-1.5 space-y-1" aria-label={`${label(i)} guests`}>
+                  {t.guests.map((p) => (
+                    <li key={p} className="break-words text-sm text-text">
+                      {p}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <GroupTable cafe people={[t.host, ...t.guests]} number={i + 1} />
             </li>
           ))}
         </ul>
@@ -97,10 +124,20 @@ export function CafeCard({ cafe, onShowRound }: CafeCardProps) {
               const host = hosts.indexOf(name);
               return (
                 <li key={name} className="rounded-md border border-border bg-card px-3 py-2">
-                  <p className="break-words text-sm font-medium text-text">
-                    {name}
-                    {host >= 0 && <span className="ml-1 text-xs font-normal text-sub">(host)</span>}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <p className="min-w-0 break-words text-sm font-medium text-text">
+                      {name}
+                      {host >= 0 && (
+                        <span className="ml-1 text-xs font-normal text-sub">(host)</span>
+                      )}
+                    </p>
+                    <span className="flex flex-wrap items-center gap-1" aria-hidden="true">
+                      {host >= 0 && <HostStar />}
+                      {(host >= 0 ? [host] : tables).map((t, r) =>
+                        t >= 0 ? <TableCoin key={r} table={t} /> : null
+                      )}
+                    </span>
+                  </div>
                   <p className="break-words text-sm text-sub">
                     {host >= 0
                       ? `${tableName(0, host)}, every round.`
@@ -156,7 +193,10 @@ export function CafeCard({ cafe, onShowRound }: CafeCardProps) {
                     >
                       {name}
                       {hosts.includes(name) && (
-                        <span className="ml-1 text-xs text-sub">(host)</span>
+                        <>
+                          <span className="ml-1 text-xs text-sub">(host)</span>
+                          <HostStar className="ml-1 inline-block align-[-2px]" />
+                        </>
                       )}
                     </th>
                     {tables.map((t, r) => (
@@ -167,7 +207,14 @@ export function CafeCard({ cafe, onShowRound }: CafeCardProps) {
                           r === cafe.current && "bg-accent/10"
                         )}
                       >
-                        {t >= 0 ? tableName(r, t) : "-"}
+                        {t >= 0 ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <TableCoin table={t} />
+                            {tableName(r, t)}
+                          </span>
+                        ) : (
+                          "-"
+                        )}
                       </td>
                     ))}
                   </tr>

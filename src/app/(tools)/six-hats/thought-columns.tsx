@@ -16,6 +16,7 @@ import type { SixHatsHat, SixHatsThought } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { cutText } from "@/lib/utils/cut-text";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { HatPicture } from "./hat-picture";
 import { HATS, hatInfo } from "./hats";
 import { THOUGHT_MAX, byHat, hatColumns } from "./session";
 
@@ -26,7 +27,7 @@ export function shortText(text: string, max = 40): string {
 }
 
 /**
- * Thoughts in a column per hat, oldest first, each edited in place, moved to
+ * Thoughts in a column per hat, each on a slip under it, oldest first, each edited in place, moved to
  * another hat from its menu, or deleted (the caller offers Undo). Editing
  * never re-sorts a column: thoughts keep the order they were said in.
  */
@@ -60,77 +61,89 @@ export function ThoughtColumns({
     document.querySelector<HTMLElement>('[data-focus="reopen"], [data-focus="session-topic"]');
 
   return (
-    <div ref={rootRef} className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-      {hatColumns(order, thoughts).map((hat) => {
-        const info = hatInfo(hat);
-        const list = groups[hat];
-        const now = hat === currentHat;
-        return (
-          <section
-            key={hat}
-            aria-label={`${regionPrefix}${info.name} hat`}
-            className={cn(
-              "min-w-0 rounded-md border border-l-4 border-border bg-surface-deep p-3",
-              info.edge,
-              now && "ring-2 ring-accent/40"
-            )}
-          >
-            <div className="mb-2 flex items-center gap-2">
+    // By its own width: a slip needs room for its words beside three buttons.
+    <div ref={rootRef} className="@container">
+      <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+        {hatColumns(order, thoughts).map((hat) => {
+          const info = hatInfo(hat);
+          const list = groups[hat];
+          const now = hat === currentHat;
+          return (
+            <section
+              key={hat}
+              aria-label={`${regionPrefix}${info.name} hat`}
+              className={cn(
+                "min-w-0 rounded-md border border-border bg-surface-deep p-3",
+                info.paint,
+                now && "ring-2 ring-accent/40"
+              )}
+            >
+              <div className="flex items-center gap-2.5">
+                <HatPicture hat={hat} prints className="-mb-1" />
+                <h3 className="min-w-0 flex-1 text-sm">
+                  <span className={cn("text-base font-bold", info.text)}>{info.name}</span>
+                  <span className="text-sub"> · {info.focus}</span>
+                  {now && <span className="ml-2 text-xs font-medium text-accent">Now</span>}
+                </h3>
+                <span className="text-xs text-sub">
+                  {list.length}
+                  <span className="sr-only"> {list.length === 1 ? "thought" : "thoughts"}</span>
+                </span>
+              </div>
+              {/* The hat's ribbon, from edge to edge: a tube of paint would read as a full meter. */}
               <span
-                className={cn("h-3 w-3 shrink-0 rounded-full", info.swatch)}
+                className="-mx-3 mb-2.5 block h-2 border-y-[1.5px] border-text bg-[var(--note)] [.hc_&]:bg-card"
                 aria-hidden="true"
               />
-              <h3 className="min-w-0 flex-1 text-sm">
-                <span className={cn("font-bold uppercase", info.text)}>{info.name}</span>
-                <span className="text-sub"> · {info.focus}</span>
-                {now && <span className="ml-2 text-xs font-medium text-accent">Now</span>}
-              </h3>
-              <span className="text-xs text-sub">
-                {list.length}
-                <span className="sr-only"> {list.length === 1 ? "thought" : "thoughts"}</span>
-              </span>
-            </div>
-            {list.length === 0 ? (
-              <p className="text-xs text-sub">Nothing under this hat yet.</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {list.map((t) => (
-                  <li key={t.id} className="text-sm">
-                    {editingId === t.id ? (
-                      <InlineItemEditor
-                        label="Edit thought"
-                        titleLabel="Thought"
-                        title={t.text}
-                        titleMaxLength={THOUGHT_MAX}
-                        multiline
-                        onDone={(next, { refocus }) => {
-                          setEditingId(null);
-                          if (refocus) returnTo(`edit:${t.id}`);
-                          if (next) onEdit(t, next.title);
-                        }}
-                      />
-                    ) : (
-                      <ThoughtRow
-                        thought={t}
-                        refFor={refFor}
-                        onEdit={() => setEditingId(t.id)}
-                        onMove={(to) => {
-                          // The thought re-renders in its new column; focus follows it there.
-                          returnTo(`move:${t.id}`);
-                          onMove(t, to);
-                        }}
-                        onRemove={(button) =>
-                          removeFocusedRow(button, () => onRemove(t), besideColumn)
-                        }
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
+              {list.length === 0 ? (
+                <p className="text-xs text-sub">Nothing under this hat yet.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {list.map((t) => (
+                    <li
+                      key={t.id}
+                      className={cn(
+                        "ink-note px-2.5 py-1 text-sm",
+                        // Plain paper while it is edited: Save is too faint on a dark theme's paint.
+                        editingId === t.id && "[--note:var(--card)]"
+                      )}
+                    >
+                      {editingId === t.id ? (
+                        <InlineItemEditor
+                          label="Edit thought"
+                          titleLabel="Thought"
+                          title={t.text}
+                          titleMaxLength={THOUGHT_MAX}
+                          multiline
+                          onDone={(next, { refocus }) => {
+                            setEditingId(null);
+                            if (refocus) returnTo(`edit:${t.id}`);
+                            if (next) onEdit(t, next.title);
+                          }}
+                        />
+                      ) : (
+                        <ThoughtRow
+                          thought={t}
+                          refFor={refFor}
+                          onEdit={() => setEditingId(t.id)}
+                          onMove={(to) => {
+                            // The thought re-renders in its new column; focus follows it there.
+                            returnTo(`move:${t.id}`);
+                            onMove(t, to);
+                          }}
+                          onRemove={(button) =>
+                            removeFocusedRow(button, () => onRemove(t), besideColumn)
+                          }
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -150,8 +163,9 @@ function ThoughtRow({
 }) {
   const name = shortText(thought.text);
   return (
-    <div className="flex items-start gap-1">
-      <p className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 text-text">
+    // In a narrow slip the buttons go under the words, not beside a sliver of them.
+    <div className="flex flex-wrap items-start justify-end gap-x-1">
+      <p className="min-w-0 flex-1 basis-40 whitespace-pre-wrap break-words py-1 text-text">
         {thought.text}
       </p>
       <span className="flex shrink-0 items-center">
@@ -182,7 +196,7 @@ function ThoughtRow({
                   aria-label={here ? `${h.name} hat (here now)` : `${h.name} hat`}
                   onSelect={() => onMove(h.id)}
                 >
-                  <span className={cn("h-2.5 w-2.5 rounded-full", h.swatch)} aria-hidden="true" />
+                  <HatPicture hat={h.id} className="h-7 w-7" />
                   <span className={h.text}>{h.name}</span>
                   <span className="text-xs text-sub">{h.focus}</span>
                   {here && <span className="ml-auto text-xs text-sub">here</span>}

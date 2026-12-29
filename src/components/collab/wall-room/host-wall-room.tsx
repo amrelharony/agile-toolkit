@@ -15,6 +15,9 @@ import { Check, Eye, Hand, Lock, MessagesSquare, RefreshCw, Unlock } from "lucid
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { FistOfFive } from "@/components/ink/hand-sign";
+import { paintedIn } from "@/components/ink/heading-icon";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -34,11 +37,13 @@ import {
   type WallRoundResult,
 } from "@/lib/realtime/wall-room/protocol";
 import { useWallRoom, type WallRoundScreen } from "@/lib/realtime/wall-room/use-wall-room";
+import { POSTS_HIDDEN, POSTS_LIVE } from "@/lib/ink/drawings/options/wall-room";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_AUDIENCE_WALL } from "@/lib/mascot/pictures/audience-wall";
 import { AMR_HIDDEN_UNTIL_REVEAL } from "@/lib/mascot/pictures/hidden-until-reveal";
-import { cn } from "@/lib/utils";
 import { focusPastDisabled } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
+import { HiddenPile, pictureTile } from "./wall-art";
 import { WallPostList } from "./wall-post-list";
 import type { WallRoomHostProps } from "./wall-room-host";
 
@@ -63,15 +68,17 @@ function wallRevision(result: WallRoundResult): string {
  */
 type LateChange = "changed" | "unsaved";
 
-const MODES: { value: WallMode; label: string; hint: string }[] = [
+const MODES: { value: WallMode; label: string; hint: string; art: InkDrawing }[] = [
   {
     value: "hidden",
     label: "Hidden until I reveal them",
+    art: POSTS_HIDDEN,
     hint: "Everyone sees only how many have posted, until you press Reveal. Reveal shows them all at once and stops new posts and upvotes.",
   },
   {
     value: "live",
     label: "Show posts as they arrive",
+    art: POSTS_LIVE,
     hint: "Good for questions people upvote as they go. Others could tell who sent a post or an upvote from when it shows, so pick hidden for anything sensitive.",
   },
 ];
@@ -412,27 +419,24 @@ export function HostWallRoom({
           )}
           <fieldset className="min-w-0 space-y-2">
             <legend className="text-sm font-medium text-text">Posts</legend>
-            {MODES.map((m) => (
-              <label
-                key={m.value}
-                className={cn(
-                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface-deep px-3 py-2",
-                  mode === m.value && "border-accent"
-                )}
-              >
-                <input
-                  type="radio"
-                  name={modeName}
-                  className="mt-1 h-4 w-4 shrink-0"
-                  checked={mode === m.value}
-                  onChange={() => setMode(m.value)}
-                />
-                <span className="min-w-0">
-                  <span className="block text-sm text-text">{m.label}</span>
-                  <span className="block text-xs text-sub">{m.hint}</span>
-                </span>
-              </label>
-            ))}
+            <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
+              {MODES.map((m) => (
+                <label key={m.value} className={pictureTile(mode === m.value)}>
+                  <input
+                    type="radio"
+                    name={modeName}
+                    className="sr-only"
+                    checked={mode === m.value}
+                    onChange={() => setMode(m.value)}
+                  />
+                  <ChoicePicture drawing={m.art} chosen={mode === m.value} className="h-14 w-14" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm text-text">{m.label}</span>
+                    <span className="block text-xs text-sub">{m.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -541,11 +545,14 @@ export function HostWallRoom({
 
           {hiddenUntilReveal ? (
             // No post text in this page until Reveal: only the count.
-            <p className="rounded-lg border border-dashed border-border px-3 py-2.5 text-sm text-sub">
-              {round.count === 0
-                ? "No posts yet. They stay hidden, here too, until you reveal them."
-                : `${round.count} ${round.count === 1 ? "post" : "posts"} so far. They stay hidden, here too, until you reveal them.`}
-            </p>
+            <div className="flex items-center gap-4 rounded-lg border border-dashed border-border px-3 py-2.5">
+              <HiddenPile count={round.count} />
+              <p className="min-w-0 text-sm text-sub">
+                {round.count === 0
+                  ? "No posts yet. They stay hidden, here too, until you reveal them."
+                  : `${round.count} ${round.count === 1 ? "post" : "posts"} so far. They stay hidden, here too, until you reveal them.`}
+              </p>
+            </div>
           ) : (
             <WallPostList
               posts={round.posts ?? []}
@@ -612,8 +619,14 @@ export function HostWallRoom({
           <ol className="space-y-1">
             {room.hands.map((h, i) => (
               <li key={h.id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="min-w-0 truncate text-text">
-                  {i + 1}. {h.name}
+                <span className="flex min-w-0 items-center gap-2">
+                  {/* The first in line is painted. */}
+                  <span className="shrink-0" style={paintedIn(i === 0 ? "warning" : "paper")}>
+                    <FistOfFive fingers={5} className="h-8 w-8" />
+                  </span>
+                  <span className="min-w-0 truncate text-text">
+                    {i + 1}. {h.name}
+                  </span>
                 </span>
                 <Button
                   type="button"
@@ -714,10 +727,13 @@ export function WallBigScreenRound({ round }: { round: WallRoundScreen | null })
       <h2 className="break-words text-2xl font-semibold">{round.prompt}</h2>
       {round.posts === null ? (
         <AmrBeside picture={AMR_HIDDEN_UNTIL_REVEAL} size="md">
-          <p className="text-lg text-sub">
-            {round.count} {round.count === 1 ? "post" : "posts"} so far, hidden until the host
-            reveals them.
-          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <p className="min-w-0 flex-1 basis-48 text-lg text-sub">
+              {round.count} {round.count === 1 ? "post" : "posts"} so far, hidden until the host
+              reveals them.
+            </p>
+            <HiddenPile count={round.count} className="h-20 w-[6.5rem]" />
+          </div>
         </AmrBeside>
       ) : (
         <WallPostList

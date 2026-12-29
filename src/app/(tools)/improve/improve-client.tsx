@@ -50,6 +50,7 @@ import {
   improveVerdict,
   itemVerdict,
   newestFirst,
+  progressToTarget,
   readImprovements,
   stepDoneIn,
   type NewImprovement,
@@ -78,9 +79,11 @@ import { A3View } from "./a3-view";
 import { buildExample } from "./example";
 import { PersonField, RequiredBlurInput } from "./fields";
 import { KataView } from "./kata-view";
+import { WayMark } from "./improve-art";
 import { improveToMarkdown } from "./markdown";
 import { NewItemForm, type NewItemValues } from "./new-item-form";
 import { short, useItemActions, type Log } from "./use-item-actions";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const NONE: Improvement[] = [];
 const ws = () => useWorkspaceStore.getState();
@@ -437,7 +440,7 @@ export function ImproveClient() {
           ) : (
             <>
               <p className="text-sm font-medium text-text">{verdict}</p>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+              <ListBeside>
                 <nav aria-label="Improvements" className="space-y-2">
                   <ul className="space-y-1.5">
                     {items.map((i) => {
@@ -465,6 +468,10 @@ export function ImproveClient() {
                               {METHOD_LABEL[i.method]} · {STATUS_LABEL[i.status]}
                             </span>
                             <span className="block text-xs text-sub">{itemVerdict(i, ctx)}</span>
+                            <WayMark
+                              method={i.method}
+                              pct={i.status === "dropped" ? null : progressToTarget(i)}
+                            />
                           </button>
                         </li>
                       );
@@ -519,7 +526,7 @@ export function ImproveClient() {
                     </section>
                   )
                 )}
-              </div>
+              </ListBeside>
             </>
           )}
 

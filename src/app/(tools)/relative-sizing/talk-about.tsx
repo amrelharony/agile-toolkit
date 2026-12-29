@@ -15,6 +15,7 @@ import {
 } from "@/lib/ai/tasks/relative-sizing.lite";
 import { bucketOf } from "@/lib/relative-sizing/model";
 import type { SizingBoard, SizingItem } from "@/lib/relative-sizing/state";
+import { cn } from "@/lib/utils";
 
 /**
  * Under a card to talk about: questions to ask about it (from the room's
@@ -60,7 +61,13 @@ export function TalkAbout({
   });
 
   return (
-    <div className="space-y-2 border-t border-border pt-2">
+    <div
+      className={cn(
+        "space-y-2 border-t border-border pt-2",
+        // On paper its buttons are gone: no line over nothing.
+        !questions && !splits && "print:hidden"
+      )}
+    >
       <div className="flex flex-wrap gap-2">
         <span ref={discussRef} className="contents">
           <AiButton

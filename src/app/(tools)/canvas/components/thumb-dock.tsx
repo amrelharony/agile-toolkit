@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { LayoutGrid, Lock, type LucideIcon } from "lucide-react";
+import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   ROVING_TOOLBAR_ATTR,
@@ -25,10 +25,13 @@ import {
 } from "../hooks/use-board-bottom-row";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
-import { PEN_KIT, isCreationTool, isPenKitTool, toolDef } from "../lib/tool-catalog";
+import { PEN_KIT, isCreationTool, isPenKitTool, toolDef, type ToolDef } from "../lib/tool-catalog";
 import type { DockSlotId } from "../lib/thumb-dock-layout";
 import { useRecentTool } from "../hooks/use-recent-tool";
 import { AskAmr } from "./ask-amr";
+import { BOARD_PAPER, DAB, DOCK_CORNERS } from "./bar-parts";
+import { ToolIcon } from "./tool-icon";
+import { ToolsMark } from "./tool-marks";
 import { ToolStrip } from "./tool-strip";
 import { PenPeekSheet, StickyPeekSheet, ToolsSheet } from "./tools-sheet";
 
@@ -77,9 +80,10 @@ const UNLIT_BY_RECENT = {
 } as const;
 /** The last picked's slot: 56 px, as lib/thumb-dock-layout counts it. */
 const SLOT_W_RECENT = "w-14";
-/** A slot's name, under its icon (the slot's aria-label says it too). */
+/** Its picture, and under it its name (the slot's aria-label says it too). */
+const SLOT_ICON = "h-6 w-6 shrink-0";
 const SLOT_NAME = "text-xs leading-none whitespace-nowrap board-short:hidden";
-const SLOT_ON = "bg-accent/20 text-accent";
+const SLOT_ON = DAB;
 const SLOT_OFF = "text-sub hover:text-text hover:bg-surface-deep";
 /** A dock slot's classes, for the bar that takes the dock's place (selection-action-bar). */
 export const DOCK_SLOT_CLASSES = {
@@ -100,8 +104,7 @@ export const BOARD_SIZE_CONTAINER =
   "compact-board:[container-type:size] compact-board:[container-name:board]";
 
 /** The dock's bar, and the selection's and the edit's in its place. */
-export const BOTTOM_BAR =
-  "pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
+export const BOTTOM_BAR = `pointer-events-auto flex items-center gap-0.5 p-[3.5px] ${DOCK_CORNERS} ${BOARD_PAPER}`;
 /** Along the board's whole width, its slots spread out (a phone's; a wide window's stops at 28rem). */
 export const BOTTOM_BAR_WIDE = "w-full max-w-[28rem] justify-between";
 /**
@@ -201,8 +204,8 @@ const SHORT_NAME: Partial<Record<CanvasTool, string>> = {
  * with the Highlighter, the Eraser or the Laser on, it shows that one's
  * icon, pressed, and its tap opens the same peek, where the kit's row
  * switches between them. A tap on the armed Sticky
- * its colour (StickyPeekSheet, Tools' way in again; the dot on it is the
- * colour it places).
+ * its colour (StickyPeekSheet, Tools' way in again; it's drawn on the
+ * colour it places, as the Pen's nib is dipped in its ink).
  * The armed tool shows a lock while it's kept on. Tools opens every tool
  * (ToolsSheet); it lights up while a tool without a slot here is armed.
  *
@@ -226,7 +229,6 @@ export function ThumbDock({
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   // "Keep tool selected" (Tools, the Sticky peek): the armed slot shows a lock.
   const kept = useBoardChromeStore((s) => s.keepToolLocked);
-  const stickyColor = useCanvasStore((s) => s.stickyColor);
   // Its sheets go with it (the board no longer compact, or presenting):
   // left open with nothing to show them, one would hold the board's one
   // sheet slot, and the AI panel couldn't come back into it.
@@ -248,14 +250,14 @@ export function ThumbDock({
       <Dock label="Commenting">
         <Slot
           label={pan.label}
-          icon={pan.icon}
+          tool={pan}
           pressed={!commenting}
           wide
           onClick={() => setTool("select")}
         />
         <Slot
           label={comment.label}
-          icon={comment.icon}
+          tool={comment}
           pressed={commenting}
           wide
           title={commenting ? "Stop commenting" : "Tap the board to comment"}
@@ -281,11 +283,10 @@ export function ThumbDock({
         key={id}
         id={id}
         label={def.label}
-        icon={kit ? toolDef(kit).icon : def.icon}
+        tool={kit ? toolDef(kit) : def}
         pressed={armed}
         popup={peek && peekLabel ? { label: peekLabel, open: sheet === peek.sheet } : undefined}
         locked={armed && kept && isCreationTool(kit ?? id)}
-        dot={id === "sticky" ? stickyColor : undefined}
         className={id === "select" ? undefined : (column ? DOCK_COLUMN_SHOW : DOCK_SLOT_SHOW)[id]}
         onClick={() => {
           if (peek) {
@@ -321,7 +322,7 @@ export function ThumbDock({
           // Its name starts with what it shows (WCAG 2.5.3).
           label={recentName === "Shape" ? `Shape: ${recentDef.label}` : recentDef.label}
           name={recentName}
-          icon={recentDef.icon}
+          tool={recentDef}
           pressed={recentOn}
           locked={recentOn && kept && isCreationTool(recent)}
           width={column ? undefined : SLOT_W_RECENT}
@@ -350,7 +351,7 @@ export function ThumbDock({
             !toolsOpen && recentOn && (column ? UNLIT_BY_RECENT.column : UNLIT_BY_RECENT.row)
           )}
         >
-          <LayoutGrid className="h-5 w-5" aria-hidden="true" />
+          <ToolsMark className={SLOT_ICON} aria-hidden="true" />
           <span aria-hidden="true" className={SLOT_NAME}>
             Tools
           </span>
@@ -446,12 +447,11 @@ function LockMark() {
 function Slot({
   id,
   label,
-  icon: Icon,
+  tool,
   pressed,
   title,
   popup,
   locked = false,
-  dot,
   className,
   wide = false,
   name: shortName,
@@ -461,15 +461,13 @@ function Slot({
   id?: string;
   /** Its name: shown under the icon, and its aria-label. */
   label: string;
-  icon: LucideIcon;
+  tool: ToolDef;
   pressed: boolean;
   title?: string;
   /** It opens a sheet now, named `label` (its aria-label and title). */
   popup?: { label: string; open: boolean };
   /** Its tool is kept on after each use: a lock in its corner. */
   locked?: boolean;
-  /** The colour its tool places (the Sticky's), as a dot in its corner. */
-  dot?: string;
   className?: string;
   /** As wide as its name needs (the commenter's dock), not 44 px. */
   wide?: boolean;
@@ -499,18 +497,10 @@ function Slot({
         pressed ? SLOT_ON : SLOT_OFF
       )}
     >
-      <Icon className="h-5 w-5" aria-hidden="true" />
+      <ToolIcon tool={tool} className={SLOT_ICON} />
       <span aria-hidden="true" className={SLOT_NAME}>
         {shortName ?? label}
       </span>
-      {dot && (
-        <span
-          aria-hidden="true"
-          data-testid="dock-color-dot"
-          className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border border-black/20"
-          style={{ background: dot }}
-        />
-      )}
       {locked && <LockMark />}
     </button>
   );

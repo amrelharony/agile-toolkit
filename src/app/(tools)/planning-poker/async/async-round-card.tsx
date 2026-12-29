@@ -52,7 +52,13 @@ import {
   type AsyncReplyCode,
   type AsyncStoryResult,
 } from "@/lib/estimation/async-pack";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { Tally as TallyMarks } from "@/components/ink/tally";
+import { ValueCard } from "@/components/stories/value-card";
+import { CARDS_IN_ENVELOPE, SEALED_ENVELOPE } from "@/lib/ink/drawings/options/planning-poker";
 import { AcceptEstimate } from "../accept-estimate";
+import { CARD_CHIPS } from "../card-chips";
 import { withRound } from "../rounds";
 import { SCALE_LABELS, type ScaleType, type Story as SessionStory } from "../types";
 import { useCardReferences } from "../use-card-references";
@@ -212,7 +218,15 @@ export function AsyncRoundCard({
       className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface-deep p-3 sm:p-4"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 basis-48">
+        <span className="ink-slot shrink-0">
+          <InkArt
+            drawing={round.status === "closed" ? SEALED_ENVELOPE : CARDS_IN_ENVELOPE}
+            still
+            rich
+            className="h-12 w-12"
+          />
+        </span>
+        <div className="min-w-0 flex-1 basis-40">
           <h3
             id={headingId}
             ref={headingRef}
@@ -508,6 +522,7 @@ function OpenRound({
             </span>
           )}
         </p>
+        <RepliesIn count={expected > 0 ? replied : n} of={expected > 0 ? expected : n} />
         {names.length > 0 && (
           <p className="text-xs text-sub break-words">From {names.join(", ")}.</p>
         )}
@@ -602,7 +617,10 @@ function OpenRound({
                 <ToggleGroup
                   label={`Your card for “${s.title}”`}
                   size="sm"
-                  className="pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>button]:px-3 pointer-coarse:[&>button]:text-sm"
+                  className={cn(
+                    CARD_CHIPS,
+                    "pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11 pointer-coarse:[&>button]:px-3 pointer-coarse:[&>button]:text-sm"
+                  )}
                   options={round.deck.map((c) => ({ value: c, label: c }))}
                   value={ownPicks[i]}
                   onValueChange={(v) => setOwnPicks((p) => p.map((x, j) => (j === i ? v : x)))}
@@ -636,6 +654,16 @@ function OpenRound({
   );
 }
 
+/** More replies than this are a bar: a row of sheets is for counting. */
+const SHEETS_MAX = 20;
+
+/** The replies on the pile, and the ones still to come where the round names people. */
+function RepliesIn({ count, of }: { count: number; of: number }) {
+  if (of === 0) return null;
+  if (of > SHEETS_MAX) return <Meter value={count} max={of} small className="max-w-xs" />;
+  return <TallyMarks shape="sheet" count={count} of={of} itemClassName="h-6 w-6" />;
+}
+
 // ── Revealed: everyone's cards, then agree ───────────────────────────
 
 function StoryResult({
@@ -656,14 +684,19 @@ function StoryResult({
       {votes.length === 0 ? (
         <p className="text-xs text-sub">No cards for this one.</p>
       ) : (
-        <ul aria-label={`Cards for “${story.title}”`} className="flex flex-wrap gap-1.5">
+        <ul aria-label={`Cards for “${story.title}”`} className="flex flex-wrap gap-x-3 gap-y-2">
           {votes.map((v, i) => (
+            // The card over its name; read out, the name still comes first.
             <li
               key={i}
-              className="min-w-0 rounded-md border border-border bg-surface-deep px-2 py-0.5 text-xs text-text"
+              className="flex min-w-0 max-w-28 flex-col-reverse items-center justify-end gap-1 text-xs text-text"
             >
-              {names && v.name ? <span className="text-sub">{v.name} </span> : null}
-              <span className="font-data font-bold">{v.card}</span>
+              {names && v.name ? (
+                <span className="max-w-full text-center text-sub [overflow-wrap:anywhere]">
+                  {v.name}{" "}
+                </span>
+              ) : null}
+              <ValueCard value={v.card} />
             </li>
           ))}
         </ul>
@@ -768,7 +801,10 @@ function RevealedRound({
             <StoryResult result={r} index={i} />
             {r.story.finalEstimate ? (
               <p className="text-sm text-text">
-                Agreed: <span className="font-data font-bold">{r.story.finalEstimate}</span>
+                Agreed:{" "}
+                <span className="ink-stamp max-w-full text-success [overflow-wrap:anywhere]">
+                  {r.story.finalEstimate}
+                </span>
               </p>
             ) : (
               <>
@@ -849,7 +885,10 @@ function ClosedRound({ round }: { round: PokerAsyncRound }) {
             <StoryResult result={r} index={i} names={false} />
             {r.story.finalEstimate && (
               <p className="text-sm text-text">
-                Agreed: <span className="font-data font-bold">{r.story.finalEstimate}</span>
+                Agreed:{" "}
+                <span className="ink-stamp max-w-full text-success [overflow-wrap:anywhere]">
+                  {r.story.finalEstimate}
+                </span>
               </p>
             )}
           </li>

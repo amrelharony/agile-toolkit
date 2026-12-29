@@ -18,9 +18,10 @@ import {
   Layers,
   ListOrdered,
   Plus,
-  Scissors,
   Trash2,
 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
+import { TickBox } from "@/components/ink/tick-box";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -43,11 +44,21 @@ import {
   validateWeeklyCounts,
   type ThroughputWindow,
 } from "@/lib/sprints/throughput-forecast";
+import {
+  COIN,
+  ITEM_CARDS,
+  POINTS_CARD,
+  PROMISE,
+  TARGET_DAY,
+  UMBRELLA,
+} from "@/lib/ink/drawings/options/release-planner";
+import type { InkDrawing } from "@/lib/ink/types";
 import type { Epic } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { daysOffLine } from "./describe";
 import { NumberField, inputCls } from "./inputs";
 import { signedPct } from "./plan";
+import { BarSign, InkScissors, PastColumns } from "./planner-art";
 import type { BacklogScope } from "./scope-source";
 import type { ReleasePlannerConfig } from "./store";
 import {
@@ -73,6 +84,21 @@ import { validateItemCount, validateScopeChange } from "./validate";
 
 const linkCls = "text-accent underline-offset-2 hover:underline";
 
+const modeOption = (value: ForecastMode, name: string, art: InkDrawing) => ({
+  value,
+  ariaLabel: name,
+  label: (
+    <span className="inline-flex items-center gap-1.5">
+      <InkArt drawing={art} still className="h-[1.625rem] w-[1.625rem]" />
+      {name}
+    </span>
+  ),
+});
+const MODE_OPTIONS = [
+  modeOption("points", "Story points", POINTS_CARD),
+  modeOption("items", "Item count", ITEM_CARDS),
+];
+
 /** "Forecast by": story points (velocity) or items (throughput), under a visible caption. */
 export function ModeSwitch({
   mode,
@@ -92,10 +118,7 @@ export function ModeSwitch({
         size="sm"
         value={mode}
         onValueChange={onMode}
-        options={[
-          { value: "points", label: "Story points" },
-          { value: "items", label: "Item count" },
-        ]}
+        options={MODE_OPTIONS}
       />
     </div>
   );
@@ -265,6 +288,9 @@ export function ThroughputCard({
 }) {
   const windowId = useId();
   const average = averagePerWeek(sample.values);
+  const columns = sample.values.length > 0 && (
+    <PastColumns values={sample.values} average={average} over={sample.values.length} />
+  );
   return (
     <SectionCard title="Throughput" icon={Gauge}>
       <div className="space-y-4">
@@ -291,7 +317,9 @@ export function ThroughputCard({
                   }.`
             }
           />
-        ) : (
+        ) : null}
+        {sample.source === "typed" && columns}
+        {sample.source !== "typed" && (
           <div className="space-y-2 text-sm text-sub">
             {sample.values.length === 0 ? (
               <p>
@@ -308,6 +336,7 @@ export function ThroughputCard({
                   {sampleLine(sample)}, oldest first:{" "}
                   <span className="font-data text-text">{sample.values.join(", ")}</span>
                 </p>
+                {columns}
                 {average !== null && <p>About {perWeekText(average)}.</p>}
               </>
             )}
@@ -347,10 +376,13 @@ function WeeksHistogram({
   histogram,
   p50,
   p85,
+  target,
 }: {
   histogram: { weeks: number; count: number }[];
   p50: number | null;
   p85: number | null;
+  /** The whole weeks up to the target date, for its flag; the tiles say the date and the chance. */
+  target: number | null;
 }) {
   if (histogram.length === 0) return null;
   const max = Math.max(...histogram.map((h) => h.count));
@@ -367,19 +399,26 @@ function WeeksHistogram({
       <div
         role="img"
         aria-label={label}
-        className="flex h-28 items-end gap-px"
+        className="mt-7 flex h-28 items-end gap-px border-b-2 border-text print:[print-color-adjust:exact]"
         data-weeks-histogram
       >
-        {histogram.map((h) => (
-          <div
-            key={h.weeks}
-            className={cn(
-              "min-w-0 flex-1 rounded-t-sm",
-              h.weeks === p85 ? "bg-accent" : h.weeks === p50 ? "bg-accent/60" : "bg-accent/30"
-            )}
-            style={{ height: `${Math.max(2, (h.count / max) * 100)}%` }}
-          />
-        ))}
+        {histogram.map((h) => {
+          const signs = [h.weeks === p50 && "P50", h.weeks === p85 && "P85"].filter(Boolean);
+          return (
+            <div
+              key={h.weeks}
+              className={cn(
+                "relative min-w-0 flex-1 rounded-t-[4px] border-x border-t",
+                h.weeks === p85 ? "border-text bg-accent" : "border-accent bg-accent/25"
+              )}
+              style={{ height: `${Math.max(2, (h.count / max) * 100)}%` }}
+            >
+              {(signs.length > 0 || h.weeks === target) && (
+                <BarSign flag={h.weeks === target}>{signs.join(" · ")}</BarSign>
+              )}
+            </div>
+          );
+        })}
       </div>
       <figcaption className="flex justify-between text-xs text-sub">
         <span>{plural(first, "week")}</span>
@@ -425,12 +464,14 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
               <StatCard
                 variant="compact"
                 label="Coin flip (P50)"
+                art={COIN}
                 value={when.dates.p50 ? formatDay(when.dates.p50) : "—"}
                 hint={when.weeks.p50 !== null ? plural(when.weeks.p50, "week") : undefined}
               />
               <StatCard
                 variant="compact"
                 label="Commit (P85)"
+                art={PROMISE}
                 value={when.dates.p85 ? formatDay(when.dates.p85) : "—"}
                 hint={when.weeks.p85 !== null ? plural(when.weeks.p85, "week") : undefined}
                 tone="success"
@@ -438,12 +479,14 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
               <StatCard
                 variant="compact"
                 label="Safe (P95)"
+                art={UMBRELLA}
                 value={when.dates.p95 ? formatDay(when.dates.p95) : "—"}
                 hint={when.weeks.p95 !== null ? plural(when.weeks.p95, "week") : undefined}
               />
               <StatCard
                 variant="compact"
                 label="By the target"
+                art={TARGET_DAY}
                 value={when.chance === null ? "—" : chanceText(when.chance)}
                 hint={plan.target ? formatDay(plan.target) : "Set a target date"}
                 tone={when.chance !== null && when.chance < 0.5 ? "warning" : "default"}
@@ -460,12 +503,20 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
                 {plural(when.unfinished, "run")} didn&apos;t finish within {MAX_WEEKS} weeks.
               </p>
             )}
-            <WeeksHistogram histogram={when.histogram} p50={when.weeks.p50} p85={when.weeks.p85} />
+            <WeeksHistogram
+              histogram={when.histogram}
+              p50={when.weeks.p50}
+              p85={when.weeks.p85}
+              target={how?.weeks ?? null}
+            />
           </section>
         )}
 
         {how && (
-          <section aria-labelledby={`${headingId}-how`} className="space-y-3">
+          <section
+            aria-labelledby={`${headingId}-how`}
+            className="space-y-3 print:break-inside-avoid"
+          >
             <h3 id={`${headingId}-how`} className="text-sm font-semibold text-text">
               How many items by {formatDay(how.target)}?
             </h3>
@@ -479,17 +530,25 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
               <StatCard
                 variant="compact"
                 label="Coin flip (P50)"
+                art={COIN}
                 value={fmt(how.p50, 0)}
                 unit="items"
               />
               <StatCard
                 variant="compact"
                 label="Commit (P85)"
+                art={PROMISE}
                 value={fmt(how.p85, 0)}
                 unit="items"
                 tone="success"
               />
-              <StatCard variant="compact" label="Safe (P95)" value={fmt(how.p95, 0)} unit="items" />
+              <StatCard
+                variant="compact"
+                label="Safe (P95)"
+                art={UMBRELLA}
+                value={fmt(how.p95, 0)}
+                unit="items"
+              />
             </div>
           </section>
         )}
@@ -617,16 +676,26 @@ export function CutLineCard({
               const row = rows.get(feature.id);
               const at = dates.get(feature.id);
               const name = row?.name ?? feature.name;
+              const done = at?.inByTarget === true;
               return (
                 <li key={feature.id} className="space-y-2" data-feature={feature.id}>
                   {target && i === firstBelow && <CutMark target={target} />}
                   <div
                     className={cn(
                       "flex flex-wrap items-center gap-2 rounded-lg border border-border p-3",
-                      target && at && at.inByTarget !== true ? "bg-card" : "bg-surface-deep"
+                      // Below the line it has come away from the rest.
+                      target && at && !done
+                        ? "ml-3 border-dashed bg-surface-deep sm:ml-6"
+                        : "bg-card"
                     )}
                   >
-                    <div className="min-w-0 flex-1">
+                    {target && at && (
+                      <TickBox
+                        state={done ? "done" : "open"}
+                        className="h-6 w-6 shrink-0 self-start"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 basis-44">
                       <p className="break-words text-sm font-medium text-text">
                         {i + 1}. {name}
                       </p>
@@ -642,7 +711,7 @@ export function CutLineCard({
                         {at?.inByTarget === false ? " · below the line" : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="ml-auto flex shrink-0 items-center gap-1">
                       <IconButton
                         tooltip={false}
                         label={`Move ${name} up`}
@@ -798,12 +867,12 @@ function countText(row: FeatureRow, after: number, changePct: number | null): st
 
 function CutMark({ target }: { target: string }) {
   return (
-    <p
-      className="flex items-center gap-2 border-t-2 border-dashed border-warning pt-1 text-xs font-medium text-warning"
-      data-cut-line
-    >
-      <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-      Cut line: {formatDay(target)}
+    <p className="flex items-center gap-1 py-1 text-xs font-medium text-warning" data-cut-line>
+      <span className="shrink-0 rounded-[4px_7px_5px_8px] border border-warning bg-card px-2 py-1">
+        Cut line: {formatDay(target)}
+      </span>
+      <InkScissors className="ml-1" />
+      <span className="flex-1 border-t-2 border-dashed border-warning" aria-hidden="true" />
     </p>
   );
 }

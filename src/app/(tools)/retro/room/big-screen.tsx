@@ -10,10 +10,17 @@
  */
 
 import { useMemo, useRef } from "react";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Tally } from "@/components/ink/tally";
+import { columnPaper, columnTone } from "@/components/retro/column-paper";
+import { VoteDots } from "@/components/retro/vote-dots";
 import type { RoomTimer } from "@/lib/realtime/room-timer";
 import type { TimedBoard } from "@/lib/retro/board-timer";
 import { votesWithGroup } from "@/lib/retro/cards";
 import { isLeanCoffee, topicsByVotes } from "@/lib/retro/lean-coffee";
+import { ThumbRows } from "../components/thumb-rows";
+import { PhaseStop, columnPictures } from "../components/retro-art";
 import { PHASES, type BoardState, type RetroCard } from "../types";
 import type { RoomPoll } from "./protocol";
 import { shownTotals, thumbsHiddenLine, thumbsVerdict } from "./thumbs-vote-card";
@@ -74,6 +81,7 @@ function BigScreenPoll({ poll }: { poll: RoomPoll }) {
         </p>
       ) : totals ? (
         <>
+          <ThumbRows keep={totals.keep} move={totals.move} large className="py-1" />
           <p className="font-data text-3xl">{`Keep going ${totals.keep} · Move on ${totals.move}`}</p>
           <p className="text-xl text-sub">{thumbsVerdict(totals)}</p>
         </>
@@ -96,47 +104,88 @@ export function RetroBigScreenRound({
   const counts = board.format.columns.map((col) => ({
     key: col.key,
     label: col.label,
+    color: col.color,
     n: board.cards.filter((c) => c.columnKey === col.key && c.groupedWith === null).length,
   }));
+  const pictures = columnPictures(board.format.columns);
+  const paper = new Map(board.format.columns.map((c) => [c.key, columnPaper(c.color)]));
   const later = board.phase === "discuss" || board.phase === "actions";
   // Each card with its group's votes, as the board ranks them; a Lean Coffee's
   // topics, as its runner orders them.
   const votesOf = votesWithGroup(board.cards);
-  const ranked: Pick<RetroCard, "id" | "text" | "votes">[] = isLeanCoffee(board)
+  const ranked: Pick<RetroCard, "id" | "text" | "votes" | "columnKey">[] = isLeanCoffee(board)
     ? topicsByVotes(board.cards)
     : board.cards
         .filter((c) => c.groupedWith === null)
-        .map((c) => ({ id: c.id, text: c.text, votes: votesOf(c) }))
+        .map((c) => ({ id: c.id, text: c.text, votes: votesOf(c), columnKey: c.columnKey }))
         .sort((a, b) => b.votes - a.votes);
   const top = later ? ranked.slice(0, TOP_CARDS) : [];
   return (
     <div className="space-y-5">
+      {phase && (
+        // The four pictures without words: the heading under them says the phase.
+        <div className="flex max-w-3xl" aria-hidden="true">
+          {PHASES.map((p) => (
+            <div key={p.key} className="min-w-0 flex-1">
+              <PhaseStop phase={p.key} current={phase.key} large />
+            </div>
+          ))}
+        </div>
+      )}
       <h2 className="text-3xl font-bold">{phase ? `${phase.label} phase` : "Retro"}</h2>
       {phase && <p className="text-2xl text-sub">{phase.description}</p>}
       {poll && <BigScreenPoll poll={poll} />}
       {later && top.length > 0 ? (
-        <ol aria-label="Top cards" className="space-y-2">
-          {top.map((c) => (
+        <ol aria-label="Top cards" className="space-y-5">
+          {top.map((c, i) => (
             <li
               key={c.id}
-              className="flex items-start justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3"
+              className="ink-note relative flex items-start justify-between gap-4 px-4 pb-4 pt-3"
+              style={paper.get(c.columnKey)}
             >
-              <span className="min-w-0 break-words text-2xl">{c.text}</span>
+              {/* Its place, written by CSS: the list already counts them out loud. */}
+              <InkCircle
+                decorative
+                seed={i + 1}
+                paint={i < 3 ? "tool" : undefined}
+                className="h-10 w-10 font-data text-xl"
+              >
+                <span data-place={i + 1} className="before:content-[attr(data-place)]" />
+              </InkCircle>
+              <span className="min-w-0 flex-1 break-words text-2xl">{c.text}</span>
               <span className="shrink-0 font-data text-2xl text-sub">
                 {c.votes} {c.votes === 1 ? "vote" : "votes"}
               </span>
+              <VoteDots votes={c.votes} large />
             </li>
           ))}
         </ol>
       ) : (
         <ul aria-label="Cards per column" className="flex flex-wrap gap-4">
           {counts.map((c) => (
-            <li
-              key={c.key}
-              className="flex min-w-36 flex-col gap-1 rounded-lg border border-border bg-card px-5 py-4"
-            >
-              <span className="text-xl text-sub">{c.label}</span>
-              <span className="font-data text-5xl font-bold">{c.n}</span>
+            <li key={c.key} className="ink-box flex min-w-44 flex-col gap-2 px-5 py-4">
+              <span className="flex items-center gap-3">
+                {pictures && (
+                  <InkArt
+                    drawing={pictures[c.key]}
+                    still
+                    rich
+                    className="h-[4.5rem] w-[4.5rem] shrink-0"
+                  />
+                )}
+                <span className="flex min-w-0 flex-col gap-1">
+                  <span className="text-xl text-sub">{c.label}</span>
+                  <span className="font-data text-5xl font-bold">{c.n}</span>
+                </span>
+              </span>
+              {/* A blank card for each, up to twenty: nobody's words show while people write. */}
+              <Tally
+                shape="card"
+                count={c.n}
+                tone={columnTone(c.color)}
+                className="min-h-6 max-w-[15rem]"
+                itemClassName="h-6 w-6"
+              />
             </li>
           ))}
         </ul>

@@ -49,6 +49,26 @@ export const TONE_VAR: Record<InkTone, string> = {
 };
 
 /**
+ * What each tone is painted with, for the few places that paint HTML. Ink, sub
+ * and paper have no pigment of their own: they stay as in a line.
+ */
+export const PIGMENT_VAR: Record<InkTone, string> = {
+  ink: TONE_VAR.ink,
+  sub: TONE_VAR.sub,
+  paper: TONE_VAR.paper,
+  accent: "var(--pigment-accent)",
+  accent2: "var(--pigment-accent2)",
+  accent3: "var(--pigment-accent3)",
+  success: "var(--pigment-success)",
+  warning: "var(--pigment-warning)",
+  danger: "var(--pigment-danger)",
+  info: "var(--pigment-info)",
+  moss: "var(--pigment-moss)",
+  wood: "var(--pigment-wood)",
+  plum: "var(--pigment-plum)",
+};
+
+/**
  * One pen stroke along a centreline, in the drawing's viewBox units. A closed
  * stroke may carry a flat watercolour `fill` (a sticky note, a sail), painted
  * just before its own outline, so a shape drawn later covers the ones behind.
@@ -150,6 +170,9 @@ export interface InkScene {
 /** Spot art is drawn on a 96-unit square; at 64 px a 2.2 pen is the site's 1.5 px line. */
 export const SPOT_VIEWBOX = "0 0 96 96";
 export const SPOT_PEN = 2.2;
+/** A picture of a choice, a pane or a step (drawings/options) is drawn on a 48-unit square. */
+export const OPTION_VIEWBOX = "0 0 48 48";
+export const OPTION_PEN = 2.2;
 /** Scenes are drawn on 320 × 200. */
 export const SCENE_VIEWBOX = "0 0 320 200";
 export const SCENE_PEN = 2.6;

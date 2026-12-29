@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ChosenTick } from "@/components/ink/choice-picture";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,8 +12,9 @@ import { STORY_TITLE_MAX } from "@/lib/handoffs/targets/backlog-story";
 import type { StoryMapCard } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import type { Validation } from "@/lib/utils/form";
-import { CARD_COLORS } from "./card-colors";
+import { CARD_COLORS, type CardColor } from "./card-colors";
 import { POINT_STEPS, estimateKind, estimatePoints } from "./estimate";
+import { CardMark } from "./map-art";
 
 export interface CardDraft {
   title: string;
@@ -94,6 +96,20 @@ export function sameCardValues(card: StoryMapCard, v: CardValues): boolean {
     (card.description ?? "") === v.description &&
     card.color === v.color &&
     card.estimate === v.estimate
+  );
+}
+
+/** What a card of this colour looks like, as small as a stamp. */
+function CardSlip({ color, chosen }: { color: CardColor; chosen: boolean }) {
+  return (
+    <span
+      className={cn("ink-note relative flex h-[22px] w-7 items-center justify-center", color.note)}
+      aria-hidden="true"
+    >
+      <span className={cn("absolute inset-y-0 left-0 w-1", color.dot)} />
+      <CardMark shape={color.shape} tone={color.ink} className="ml-1" />
+      {chosen && <ChosenTick className="absolute -right-2 -top-1.5 h-4 w-4" />}
+    </span>
   );
 }
 
@@ -195,7 +211,7 @@ export function CardEditor({
           options={CARD_COLORS.map((c) => ({
             value: c.value,
             ariaLabel: c.label,
-            label: <span className={cn("h-3.5 w-3.5 rounded-full", c.dot)} aria-hidden="true" />,
+            label: <CardSlip color={c} chosen={c.value === draft.color} />,
           }))}
           value={draft.color}
           onValueChange={(color) => update({ color })}

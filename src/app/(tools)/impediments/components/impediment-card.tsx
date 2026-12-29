@@ -45,6 +45,7 @@ import {
 } from "../form";
 import { categoryLabel, dayNear, titleOf } from "../helpers";
 import { AgeBadge, DueBadge, SeverityBadge, StatusBadge } from "./badges";
+import { ImpedimentPicture } from "./impediment-art";
 import { ImpedimentFields } from "./impediment-fields";
 
 /** The two severities that put the sprint at risk get a red edge (text says it too). */
@@ -121,18 +122,24 @@ export function ImpedimentCard({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "space-y-3 rounded-lg border p-3 sm:p-4",
+        "space-y-3 rounded-lg border p-3 sm:p-4 [.hc_&]:!border-text",
         status === "resolved" ? "bg-surface" : "bg-card",
         severityBorder(i.severity)
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
+        {/* The picture floats: on a phone a long title runs on below it. */}
+        <div className="flow-root min-w-0 flex-1">
+          <ImpedimentPicture
+            severity={i.severity}
+            status={status}
+            className="float-left mb-1 mr-2.5 h-10 w-10 sm:mr-3 sm:h-14 sm:w-14"
+          />
           <h3 id={titleId} className="break-words text-sm font-medium text-text">
             {title}
           </h3>
           {i.description && (
-            <p className="mt-0.5 whitespace-pre-line break-words text-xs text-sub">
+            <p className="mt-0.5 clear-left whitespace-pre-line break-words text-xs text-sub">
               {i.description}
             </p>
           )}

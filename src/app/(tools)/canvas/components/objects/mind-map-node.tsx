@@ -1,20 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
-import { ChevronRight, ChevronDown } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
+import { ring } from "@/lib/ink/pen";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import { useEditSession, type EditSession } from "../../hooks/use-edit-session";
 import { TOPIC_FONT, TOPIC_LINE_HEIGHT, TOPIC_PADDING, topicFont } from "../../lib/mind-map-edit";
+import { BUBBLE_CORNERS, PUFFS, SHEET_CORNERS, cssCorners, inkMix } from "../../lib/object-ink";
 import { editorFontFit } from "../../lib/touch-text";
 import { WORLD_CORNER_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
+import { COUNT_FONT, SELECTED_RING, TOPIC_SHADOW } from "./drawn-parts";
 
 /**
- * Rendered as a rounded "bubble" with the node's text centered, in its
- * branch's colour. Root nodes (no parentNodeId) render with a slightly
- * heavier border + filled background tint so they read as the anchor of
- * the map.
+ * Rendered as a slip of paper with the node's text centered, outlined in its
+ * branch's colour. Root nodes (no parentNodeId) are a thought bubble with a
+ * double outline, so they read as the anchor of the map.
  *
  * Inline edit reuses the same textarea + IME pattern as the original
  * sticky InlineEditor — no Tiptap here yet because mind-map nodes are
@@ -35,18 +38,57 @@ const TOGGLE_STYLE: CSSProperties = {
   right: -TOGGLE_OUT_PX,
   width: TOGGLE_PX,
   height: TOGGLE_PX,
-  borderRadius: "50%",
-  background: "var(--wb-panel, rgba(11,15,23,0.95))",
-  border: "1px solid var(--accent)",
-  color: "var(--accent)",
+  boxSizing: "border-box",
+  borderRadius: "52% 48% 50% 50% / 49% 52% 48% 51%",
+  background: "var(--card)",
+  border: "1.5px solid var(--text)",
+  color: "var(--text)",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
+  fontFamily: COUNT_FONT,
   fontSize: 12,
   fontWeight: 600,
   zIndex: 2,
-  boxShadow: "0 1px 4px rgba(0,0,0,0.4)",
 };
+
+/** A fold's mark in the toggle's ring: closed it points on, open it points down. */
+function FoldMark({ closed }: { closed: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" width={12} height={12} aria-hidden="true" focusable="false">
+      <path
+        d={closed ? "M4.4 2.6Q6.6 4.4 8 6Q6.4 7.9 4.3 9.4" : "M2.6 4.4Q4.4 6.6 6 8Q7.9 6.4 9.4 4.3"}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const PUFF_BOX = { w: 26, h: 20 };
+const PUFF_PATHS = PUFFS.map((p, i) => ring(p.x, p.y, p.rx, p.ry, -2 + i, 0.3));
+
+/** The puffs a thought bubble trails, under its left end. */
+function Puffs({ ink, paper }: { ink: string; paper: string }) {
+  return (
+    <svg
+      viewBox={`0 0 ${PUFF_BOX.w} ${PUFF_BOX.h}`}
+      width={PUFF_BOX.w}
+      height={PUFF_BOX.h}
+      // From the outside of the bubble's own line.
+      style={{ position: "absolute", left: -2, top: "calc(100% + 2px)", pointerEvents: "none" }}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {PUFF_PATHS.map((d, i) => (
+        <path key={i} d={d} style={{ fill: paper, stroke: ink }} strokeWidth={1.6} />
+      ))}
+    </svg>
+  );
+}
 
 /**
  * Where a selected node's collapse toggle is drawn, world px (the node
@@ -100,17 +142,21 @@ export function MindMapNode({
 }) {
   const isRoot = !object.parentNodeId;
   const { fontSize, fontWeight } = topicFont(isRoot);
-  const accent = object.color ?? "#00f0ff";
-  const border = selected
-    ? "var(--accent)"
+  const own = isRoot ? object.color : branchColor;
+  const paper = useBoardPaper();
+  // As its limb is drawn (mind-map-edges).
+  const ink = own
+    ? paper === "light"
+      ? inkOnLight(own)
+      : own
     : isRoot
-      ? accent
-      : (branchColor ?? "rgba(148, 163, 184, 0.6)");
-  const bg = isRoot
-    ? `color-mix(in srgb, ${object.color ?? "var(--accent)"} 12%, transparent)`
-    : branchColor
-      ? `color-mix(in srgb, ${branchColor} 16%, var(--wb-panel, #0f172a))`
-      : "var(--wb-panel, rgba(15, 23, 42, 0.95))";
+      ? "var(--accent)"
+      : "var(--border)";
+  const bg = own || isRoot ? inkMix(own ?? "var(--accent)", "var(--card)", 0.16) : "var(--card)";
+  // The border is the room its words were measured in; the rest of the line is drawn inside it.
+  const line = isRoot
+    ? `inset 0 0 0 2px ${bg}, inset 0 0 0 3.2px ${ink}`
+    : `inset 0 0 0 0.6px ${ink}`;
   const folded = !!object.collapsed && hasChildren;
 
   return (
@@ -134,14 +180,10 @@ export function MindMapNode({
         width: object.w,
         height: object.h,
         background: bg,
-        border: `${selected ? SELECTED_BORDER_PX : isRoot ? 2 : 1}px solid ${border}`,
-        borderRadius: 10,
-        boxShadow: selected
-          ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
-          : isRoot
-            ? "0 2px 8px rgba(0,0,0,0.4)"
-            : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "var(--wb-ink, #e5e7eb)",
+        border: `${selected ? SELECTED_BORDER_PX : isRoot ? 2 : 1}px solid ${ink}`,
+        borderRadius: cssCorners(isRoot ? BUBBLE_CORNERS : SHEET_CORNERS),
+        boxShadow: `${line}, ${selected ? SELECTED_RING : TOPIC_SHADOW}`,
+        color: "var(--text)",
         // What lib/mind-map-edit measures a topic's height with.
         fontFamily: TOPIC_FONT,
         fontSize,
@@ -160,6 +202,7 @@ export function MindMapNode({
         wordBreak: "break-word",
       }}
     >
+      {isRoot && <Puffs ink={ink} paper={bg} />}
       {editing ? (
         <NodeEditor
           initial={object.text}
@@ -197,13 +240,7 @@ export function MindMapNode({
           }}
           style={{ ...TOGGLE_STYLE, cursor: "pointer" }}
         >
-          {folded && foldedCount ? (
-            foldedCount
-          ) : object.collapsed ? (
-            <ChevronRight width={12} height={12} aria-hidden="true" />
-          ) : (
-            <ChevronDown width={12} height={12} aria-hidden="true" />
-          )}
+          {folded && foldedCount ? foldedCount : <FoldMark closed={!!object.collapsed} />}
         </button>
       )}
     </div>

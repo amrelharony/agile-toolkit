@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { Trash2, UserPlus } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,7 @@ import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { CapacityMember, TeamMember } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/use-team-roster";
+import { DaySquares } from "./day-squares";
 import { NumberField } from "./number-field";
 import {
   AVAILABILITY_RULE,
@@ -75,7 +77,7 @@ function NameField({
     // blur and Enter as they bubble. It adds no role of its own.
     <div
       role="presentation"
-      className="col-span-2 @xl:col-span-1"
+      className="col-span-2 @[52rem]:col-span-1"
       onBlur={leave}
       onKeyDown={(e) => {
         if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
@@ -129,10 +131,18 @@ export function MemberRow({
       aria-label={member.name.trim() || "Unnamed member"}
       className="@container flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
     >
-      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,0.5fr)_auto] @xl:items-start">
+      <div className="flex items-center gap-3">
+        <PersonBadge name={member.name} />
+        <DaySquares
+          sprintDays={sprintDays}
+          daysOff={member.daysOff}
+          availability={counted ? member.availability : 0}
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-3 @[52rem]:grid-cols-[minmax(11rem,1.2fr)_minmax(12rem,1fr)_minmax(7.5rem,0.6fr)_minmax(6rem,0.6fr)_minmax(5rem,0.5fr)_auto] @[52rem]:items-start">
         <NameField member={member} roster={roster} onUpdate={onUpdate} />
 
-        <div className="col-span-2 flex flex-col gap-1.5 @xl:col-span-1">
+        <div className="col-span-2 flex flex-col gap-1.5 @[52rem]:col-span-1">
           <Label htmlFor={`${fieldId}-role`} className="text-sm text-text">
             Role
           </Label>
@@ -178,7 +188,7 @@ export function MemberRow({
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1.5 @xl:items-stretch">
+        <div className="flex flex-col items-end gap-1.5 @[52rem]:items-stretch">
           <span className="invisible text-sm" aria-hidden="true">
             Remove
           </span>
@@ -244,7 +254,7 @@ export function MemberAddForm({
       submitIcon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
       className="@container rounded-lg border border-dashed border-border p-3"
     >
-      <div className="grid grid-cols-2 gap-3 @xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)] @xl:items-start">
+      <div className="grid grid-cols-2 gap-3 @[52rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)] @[52rem]:items-start">
         <PersonPicker
           label="New member"
           required
@@ -252,9 +262,9 @@ export function MemberAddForm({
           onChange={(name) => update({ name })}
           error={errors.name}
           placeholder="Pick or type a name"
-          className="col-span-2 @xl:col-span-1"
+          className="col-span-2 @[52rem]:col-span-1"
         />
-        <Field label="Role" className="col-span-2 @xl:col-span-1">
+        <Field label="Role" className="col-span-2 @[52rem]:col-span-1">
           {(control) => (
             <Input
               {...control}

@@ -24,31 +24,37 @@ export function ComicBanner({ latest }: { latest: StorySummary | null }) {
 
 function ThisWeeksStory({ story }: { story: StorySummary }) {
   return (
-    <Card
-      className={
-        story.cover ? "grid overflow-hidden sm:grid-cols-[minmax(0,18rem)_1fr]" : "overflow-hidden"
-      }
-    >
-      {story.cover ? <ComicCover cover={story.cover} card /> : null}
-      <div className="space-y-2 p-4 sm:p-6">
-        <Eyebrow>Agile at Work, this week&apos;s story</Eyebrow>
-        <h2 id="comic-banner-heading" className="font-display text-lg font-semibold text-text">
-          {story.title}
-        </h2>
-        <p className="line-clamp-3 text-sub">{story.lesson}</p>
-        <Actions
-          primary={{ href: comicHref(story.ep), label: "Read the story" }}
-          secondary={{ href: BOOK_PATH, label: "About the book" }}
-        />
-      </div>
-    </Card>
+    // The tape is the wrapper's, since the card cuts off what reaches past its edge.
+    <div className={story.cover ? "taped before:z-10" : undefined}>
+      <Card
+        className={
+          story.cover
+            ? "grid overflow-hidden sm:grid-cols-[minmax(0,18rem)_1fr]"
+            : "overflow-hidden"
+        }
+      >
+        {story.cover ? <ComicCover cover={story.cover} card /> : null}
+        <div className="space-y-2 p-4 sm:p-6">
+          <Eyebrow>Agile at Work, this week&apos;s story</Eyebrow>
+          <h2 id="comic-banner-heading" className="font-display text-lg font-semibold text-text">
+            {story.title}
+          </h2>
+          <p className="line-clamp-3 text-sub">{story.lesson}</p>
+          <Actions
+            primary={{ href: comicHref(story.ep), label: "Read the story" }}
+            secondary={{ href: BOOK_PATH, label: "About the book" }}
+          />
+        </div>
+      </Card>
+    </div>
   );
 }
 
 function TheBook() {
   return (
     <Card className="flex gap-4 p-4 sm:gap-6 sm:p-6">
-      {/* The heading names the card, so the cover needs no words of its own. */}
+      {/* The heading names the card, so the cover needs no words of its own. It
+          lies on its pages: their edges are hard shadows, paper and ink by turns. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={COVER_SMALL_URL}
@@ -57,7 +63,7 @@ function TheBook() {
         alt=""
         loading="lazy"
         decoding="async"
-        className="h-24 w-24 shrink-0 rounded-md border border-border bg-surface sm:h-36 sm:w-36"
+        className="mb-2 mr-2 h-24 w-24 shrink-0 rounded-l-sm rounded-r-md border-[1.5px] border-text bg-surface shadow-[1.5px_1.5px_0_var(--card),3px_3px_0_var(--text),4.5px_4.5px_0_var(--card),6px_6px_0_var(--text),7.5px_7.5px_0_var(--card),9px_9px_0_var(--text)] sm:h-36 sm:w-36"
       />
       <div className="min-w-0 space-y-2">
         <Eyebrow>Workplace comics by {BOOK.author}</Eyebrow>

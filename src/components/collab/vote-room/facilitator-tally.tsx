@@ -16,11 +16,13 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Calculator, Check, RotateCcw } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid } from "@/lib/utils/form";
+import { cn } from "@/lib/utils";
 import {
   effectiveMinN,
   emptyTally,
@@ -35,6 +37,7 @@ import {
   type VoteRoomTool,
 } from "@/lib/realtime/vote-room/protocol";
 import { announceToolMoment } from "@/lib/agent/mascot/tool-moments";
+import { scaleArt } from "./answer-art";
 import { useSaveRound, type SaveVoteRound } from "./save-round";
 import { VoteResults } from "./vote-results";
 
@@ -92,6 +95,7 @@ export function FacilitatorTally({
   const formRef = useRef<HTMLFormElement>(null);
   const againRef = useRef<HTMLButtonElement>(null);
   const saved = isSaved(result?.roundId);
+  const art = scaleArt(questionnaire.id, questionnaire.scale);
 
   const signature = questionnaire.id + questionnaire.questions.map((x) => x.id).join("|");
   useEffect(() => {
@@ -242,7 +246,7 @@ export function FacilitatorTally({
           {questionnaire.questions.map((q, qi) => (
             <li key={q.id}>
               <fieldset
-                className="min-w-0 rounded-lg border border-border bg-card p-3"
+                className="min-w-0 rounded-lg border border-border bg-card p-3 @container"
                 disabled={saved}
               >
                 {/* Floated, so a statement that wraps sits inside the box
@@ -251,7 +255,13 @@ export function FacilitatorTally({
                   {qi + 1}. {q.text}
                   {q.optional === true && <span className="ml-1 text-xs text-sub">(optional)</span>}
                 </legend>
-                <div className="clear-both grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+                <div
+                  className={cn(
+                    "clear-both grid grid-cols-2 gap-2 @md:grid-cols-3",
+                    // Six boxes in two rows of three, not five and a straggler.
+                    questionnaire.scale.points.length !== 6 && "@2xl:grid-cols-5"
+                  )}
+                >
                   {questionnaire.scale.points.map((p, i) => (
                     // Each box sits at the bottom of its cell, so a label
                     // that wraps never lifts its box above the one beside it.
@@ -262,17 +272,21 @@ export function FacilitatorTally({
                       className="justify-end"
                     >
                       {(props) => (
-                        <Input
-                          {...props}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={VOTE_LIMITS.maxTallyBallots}
-                          step={1}
-                          data-tally-cell={cellKey(q.id, i)}
-                          value={cells[q.id]?.[i] ?? ""}
-                          onChange={(e) => setCell(q.id, i, e.target.value)}
-                        />
+                        <div className="flex items-center gap-2">
+                          {art && <InkArt drawing={art[i]} still className="h-9 w-9 shrink-0" />}
+                          <Input
+                            {...props}
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={VOTE_LIMITS.maxTallyBallots}
+                            step={1}
+                            className="min-w-0 flex-1"
+                            data-tally-cell={cellKey(q.id, i)}
+                            value={cells[q.id]?.[i] ?? ""}
+                            onChange={(e) => setCell(q.id, i, e.target.value)}
+                          />
+                        </div>
                       )}
                     </Field>
                   ))}

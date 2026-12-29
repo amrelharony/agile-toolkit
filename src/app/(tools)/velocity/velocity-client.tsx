@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
-import { Activity, Gauge, Plus, Sigma, Target, Users } from "lucide-react";
+import { Activity, Gauge, Plus } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { CapacityPlan, Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -20,7 +20,7 @@ import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/exampl
 import { CloseSprintDialog, type CarryOverPlan } from "@/components/sprints/close-sprint-dialog";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { InkArt } from "@/components/ink/ink-art";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -59,6 +59,7 @@ import { forecastChartText, velocityChartText } from "./chart-text";
 import type { VelocityChartRow } from "./charts";
 import { buildExample, type VelocityExample } from "./example";
 import { POINTS_ERROR, SprintRow, validatePoints } from "./sprint-row";
+import { sayDoScale, spreadArt } from "./drawn";
 import { velocityVerdict } from "./verdict";
 import {
   completedPointsPatch,
@@ -72,6 +73,9 @@ import {
   velocitySummary,
 } from "./view";
 import { pText } from "@/lib/analytics/p-text";
+import { FLAG_ASKED, SAY_DO_FLAGS } from "@/lib/ink/drawings/options/signs";
+import { PERSON_DAY, SPRINT_LOAD } from "@/lib/ink/drawings/options/velocity";
+import { outlined } from "@/lib/ink/unpainted";
 
 // Recharts loads with the chart, not the page; the chart boxes reserve the
 // space while it does.
@@ -87,6 +91,8 @@ const ForecastChart = dynamic(
     ssr: false,
   }
 );
+
+const NO_LOAD = outlined(SPRINT_LOAD);
 
 const NO_PLANS: CapacityPlan[] = [];
 const NO_STORIES: Story[] = [];
@@ -376,6 +382,14 @@ export function VelocityClient() {
   );
   const spread = enoughData(n, "distribution") ? stdDev(atNext.points) : null;
 
+  /* -- The tiles' pictures ------------------------------------------------- */
+
+  const spreadPicture = useMemo(
+    () => (spread === null ? undefined : spreadArt(atNext.points, spread)),
+    [atNext, spread]
+  );
+  const sayDoTop = useMemo(() => sayDoScale(rows.map((r) => r.sayDo?.pct ?? 0)), [rows]);
+
   /* -- Export data --------------------------------------------------------- */
 
   const csvData = useMemo(
@@ -595,95 +609,112 @@ export function VelocityClient() {
       <p className="text-sm font-medium text-text">{verdict}</p>
 
       {/* ---- Tiles: the shared definitions, each from its minimum sample ---- */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Velocity"
-          value={v.average === null ? "—" : fmt(v.average)}
-          unit={v.average === null ? undefined : "pts"}
-          hint={
-            v.average === null
-              ? v.unpointed
-                ? noVelocityReason(v)
-                : "Close a sprint with its completed points"
-              : v.count === 1
-                ? `The last finished sprint (${vSpan})`
-                : `Last ${v.count} finished sprints, by end date (${vSpan})`
-          }
-          icon={Activity}
-          iconColor={chartTheme.colors.cyan}
-        />
-        <StatCard
-          label="Met the commitment"
-          value={sd.count === 0 ? "—" : `${sd.byGrade.met} of ${sd.count}`}
-          hint={
-            sd.count === 0
-              ? "No finished sprint with a commitment yet"
-              : `Last ${plural(sd.count, "sprint")} with a commitment (${sdSpan}), 90–110% of it · mean ${sd.meanSayDoPct}% · ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over`
-          }
-          icon={Target}
-          iconColor={chartTheme.colors.green}
-        />
-        {pd.average !== null && pd.count >= MIN_SAMPLE.average ? (
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
           <StatCard
-            label="Per person-day"
-            value={perDayText(pd.average)}
-            unit="pts"
-            hint={`Last ${plural(pd.count, "sprint")}, from their capacity plans (${pdSpan})`}
-            icon={Users}
-            iconColor={chartTheme.colors.purple}
+            label="Velocity"
+            value={v.average === null ? "—" : fmt(v.average)}
+            unit={v.average === null ? undefined : "pts"}
+            hint={
+              v.average === null
+                ? v.unpointed
+                  ? noVelocityReason(v)
+                  : "Close a sprint with its completed points"
+                : v.count === 1
+                  ? `The last finished sprint (${vSpan})`
+                  : `Last ${v.count} finished sprints, by end date (${vSpan})`
+            }
+            art={v.average === null ? NO_LOAD : SPRINT_LOAD}
           />
-        ) : v.count < MIN_SAMPLE.average ? (
-          // Plans can't make up for sprints that haven't finished yet.
-          <NotEnoughData
-            have={v.count}
-            need="average"
-            unit={finishedUnit}
-            action="Close"
-            what="points per person-day"
-            className="h-full"
+          <StatCard
+            label="Met the commitment"
+            value={
+              sd.count === 0 ? (
+                "—"
+              ) : (
+                <>
+                  <span className="block">{`${sd.byGrade.met} of ${sd.count}`}</span>
+                  {/* How each of them went, oldest first; the hint counts them in words. */}
+                  <span className="mt-1.5 flex flex-wrap gap-1.5 print:hidden" aria-hidden="true">
+                    {sd.sprints.map((x) => (
+                      <InkArt
+                        key={x.sprintId}
+                        drawing={SAY_DO_FLAGS[x.grade]}
+                        still
+                        className="h-6 w-6 shrink-0"
+                      />
+                    ))}
+                  </span>
+                </>
+              )
+            }
+            hint={
+              sd.count === 0
+                ? "No finished sprint with a commitment yet"
+                : `Last ${plural(sd.count, "sprint")} with a commitment (${sdSpan}), 90–110% of it · mean ${sd.meanSayDoPct}% · ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over`
+            }
+            art={sd.count === 0 ? FLAG_ASKED : undefined}
           />
-        ) : (
-          <div className="flex h-full flex-col gap-1">
-            <NotEnoughData
-              have={pd.count}
-              need="average"
-              unit={[
-                `capacity plan for the last ${DEFAULT_VELOCITY_WINDOW} sprints`,
-                `capacity plans for the last ${DEFAULT_VELOCITY_WINDOW} sprints`,
-              ]}
-              action="Add"
-              what="points per person-day"
-              className="flex-1"
+          {pd.average !== null && pd.count >= MIN_SAMPLE.average ? (
+            <StatCard
+              label="Per person-day"
+              value={perDayText(pd.average)}
+              unit="pts"
+              hint={`Last ${plural(pd.count, "sprint")}, from their capacity plans (${pdSpan})`}
+              art={PERSON_DAY}
             />
-            {!preview && (
-              <Link
-                href="/capacity-planner"
-                className="px-1 text-xs text-accent underline-offset-2 hover:underline"
-              >
-                Plan capacity in Capacity Planner
-              </Link>
-            )}
-          </div>
-        )}
-        {spread !== null ? (
-          <StatCard
-            label="Spread"
-            value={`±${fmt(spread)}`}
-            unit="pts"
-            hint={`Standard deviation over ${plural(n, "finished sprint")}${atNext.at ? `, each ${atNext.at}` : ""}`}
-            icon={Sigma}
-            iconColor={chartTheme.colors.amber}
-          />
-        ) : (
-          <NotEnoughData
-            have={n}
-            need="distribution"
-            unit={finishedUnit}
-            action="Close"
-            what="the spread"
-            className="h-full"
-          />
-        )}
+          ) : v.count < MIN_SAMPLE.average ? (
+            // Plans can't make up for sprints that haven't finished yet.
+            <NotEnoughData
+              have={v.count}
+              need="average"
+              unit={finishedUnit}
+              action="Close"
+              what="points per person-day"
+              className="h-full"
+            />
+          ) : (
+            <div className="flex h-full flex-col gap-1">
+              <NotEnoughData
+                have={pd.count}
+                need="average"
+                unit={[
+                  `capacity plan for the last ${DEFAULT_VELOCITY_WINDOW} sprints`,
+                  `capacity plans for the last ${DEFAULT_VELOCITY_WINDOW} sprints`,
+                ]}
+                action="Add"
+                what="points per person-day"
+                className="flex-1"
+              />
+              {!preview && (
+                <Link
+                  href="/capacity-planner"
+                  className="px-1 text-xs text-accent underline-offset-2 hover:underline"
+                >
+                  Plan capacity in Capacity Planner
+                </Link>
+              )}
+            </div>
+          )}
+          {spread !== null ? (
+            <StatCard
+              label="Spread"
+              value={`±${fmt(spread)}`}
+              unit="pts"
+              hint={`Standard deviation over ${plural(n, "finished sprint")}${atNext.at ? `, each ${atNext.at}` : ""}`}
+              art={spreadPicture}
+            />
+          ) : (
+            <NotEnoughData
+              have={n}
+              need="distribution"
+              unit={finishedUnit}
+              action="Close"
+              what="the spread"
+              className="h-full"
+            />
+          )}
+        </div>
       </div>
 
       {/* ---- Chart ---- */}
@@ -861,6 +892,7 @@ export function VelocityClient() {
               sprint={sprint}
               selected={row.id === selectedId}
               readOnly={preview}
+              sayDoTop={sayDoTop}
               today={today}
               onRename={(val) => rename(row.id, val)}
               onGoal={(val) => setGoal(row.id, val)}

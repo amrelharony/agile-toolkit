@@ -29,13 +29,14 @@ afterEach(() => {
 });
 
 describe("the rail's Sticky", () => {
-  const dot = () => tool(/^Sticky/).querySelector('[data-testid="rail-sticky-dot"]') as HTMLElement;
+  // Its picture is a note of the colour it places.
+  const note = () => tool(/^Sticky/).querySelector('[data-mark="sticky"]') as SVGElement;
 
   it("shows the colour the next sticky gets", () => {
     render(<ToolbarLeft />);
-    expect(dot()).toHaveStyle({ background: "#fde68a" });
+    expect(note()).toHaveStyle({ "--mark-paint": "#fde68a" });
     act(() => useCanvasStore.getState().setStickyColor("#fca5a5"));
-    expect(dot()).toHaveStyle({ background: "#fca5a5" });
+    expect(note()).toHaveStyle({ "--mark-paint": "#fca5a5" });
   });
 
   it("arms on a click, and opens its six colours on a click while armed", () => {

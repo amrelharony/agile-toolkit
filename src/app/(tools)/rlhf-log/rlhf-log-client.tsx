@@ -5,10 +5,13 @@ import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Bot, Plus, Trash2, Beaker, Sparkles } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { Balloon } from "@/components/ink/balloon";
+import { InkArt } from "@/components/ink/ink-art";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { LongText } from "@/components/shared/long-text";
+import { StatCard } from "@/components/shared/stat-card";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -21,6 +24,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { VERDICT_ART } from "@/lib/ink/drawings/options/rlhf-log";
+import { unpainted } from "@/lib/ink/unpainted";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
 import { removeRowWithUndo } from "@/lib/stores/remove-row";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -33,12 +38,12 @@ import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
-import { themed, tint } from "@/lib/utils/theme-color";
 import { cutToFit } from "@/lib/llm/ending";
 import { offeredModels } from "@/lib/llm/registry";
 import { cutText } from "@/lib/utils/cut-text";
 import { savedDay } from "@/lib/utils/formatters";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { SIDE_TONE, SideMark, VerdictBar } from "./verdict";
 
 // Lazy-load — adapter chunks stay async for users who only log
 // pairs they generated elsewhere.
@@ -62,6 +67,20 @@ interface PairPick {
   model: string;
 }
 
+/** What a reviewer can say, in the menu's order. */
+const WINNERS = [
+  { value: "A", label: "A wins" },
+  { value: "B", label: "B wins" },
+  { value: "tie", label: "Tie" },
+] as const;
+
+/** Without paint while nothing was won that way. */
+const NONE_YET = {
+  A: unpainted(VERDICT_ART.A),
+  B: unpainted(VERDICT_ART.B),
+  tie: unpainted(VERDICT_ART.tie),
+};
+
 /** A generated response fills the form up to here: the loose budget of a pasted one. */
 const MAX_RESPONSE = 4000;
 
@@ -71,10 +90,6 @@ function kept({ text, note }: { text: string; note?: string }) {
   // Trimmed again, because the note shows only beside this very text, trimmed.
   const cut = cutText(whole, MAX_RESPONSE).trimEnd();
   return { text: cut, note: cut === whole ? note : cutToFit(MAX_RESPONSE, note) };
-}
-
-function winnerColor(winner: string): string {
-  return winner === "tie" ? "#888" : winner === "A" ? "#00f0ff" : "#ff00aa";
 }
 
 export function RlhfLogClient() {
@@ -310,10 +325,26 @@ export function RlhfLogClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <KPI label="A wins" value={String(winA)} />
-          <KPI label="B wins" value={String(winB)} />
-          <KPI label="Ties" value={String(ties)} />
+          <StatCard
+            variant="compact"
+            label="A wins"
+            value={winA}
+            art={(winA ? VERDICT_ART : NONE_YET).A}
+          />
+          <StatCard
+            variant="compact"
+            label="B wins"
+            value={winB}
+            art={(winB ? VERDICT_ART : NONE_YET).B}
+          />
+          <StatCard
+            variant="compact"
+            label="Ties"
+            value={ties}
+            art={(ties ? VERDICT_ART : NONE_YET).tie}
+          />
         </div>
+        <VerdictBar counts={{ A: winA, B: winB, tie: ties }} />
 
         {/* BYOK pair generator — use two different (provider, model) combos
             to produce side-A and side-B candidates from a single prompt,
@@ -432,77 +463,95 @@ export function RlhfLogClient() {
             </Field>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-            <Field label="Response A" hideLabel error={needs.missing.a}>
-              {(field) => (
-                <Textarea
-                  {...field}
-                  aria-required
-                  placeholder="Response A"
-                  value={a}
-                  onChange={(e) => setA(e.target.value)}
-                  rows={4}
-                />
-              )}
-            </Field>
-            <Field label="Response B" hideLabel error={needs.missing.b}>
-              {(field) => (
-                <Textarea
-                  {...field}
-                  aria-required
-                  placeholder="Response B"
-                  value={b}
-                  onChange={(e) => setB(e.target.value)}
-                  rows={4}
-                />
-              )}
-            </Field>
+            <div className="min-w-0">
+              <SideMark side="A" winner={winner} decorative />
+              <Field label="Response A" hideLabel error={needs.missing.a}>
+                {(field) => (
+                  <Textarea
+                    {...field}
+                    aria-required
+                    placeholder="Response A"
+                    value={a}
+                    onChange={(e) => setA(e.target.value)}
+                    rows={4}
+                  />
+                )}
+              </Field>
+            </div>
+            <div className="min-w-0">
+              <SideMark side="B" winner={winner} decorative />
+              <Field label="Response B" hideLabel error={needs.missing.b}>
+                {(field) => (
+                  <Textarea
+                    {...field}
+                    aria-required
+                    placeholder="Response B"
+                    value={b}
+                    onChange={(e) => setB(e.target.value)}
+                    rows={4}
+                  />
+                )}
+              </Field>
+            </div>
           </div>
           {endNotes.map((n) => (
             <p key={n.side} className="mt-1 text-xs text-text">
               Response {n.side}: {n.note}
             </p>
           ))}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
-            <div className="min-w-0">
-              {/* "" shows the placeholder: no winner is chosen yet. */}
-              <Select
-                value={winner ?? ""}
-                onValueChange={(v) => setWinner(v as RlhfPair["winner"])}
-              >
-                <SelectTrigger
-                  aria-label="Winner"
-                  aria-invalid={needs.missing.winner ? true : undefined}
-                  aria-describedby={needs.missing.winner ? "rlhf-winner-error" : undefined}
+          <div className="mt-2 @container">
+            <div className="grid grid-cols-1 gap-2 @lg:grid-cols-3">
+              <div className="min-w-0">
+                {/* "" shows the placeholder: no winner is chosen yet. */}
+                <Select
+                  value={winner ?? ""}
+                  onValueChange={(v) => setWinner(v as RlhfPair["winner"])}
                 >
-                  <SelectValue placeholder="Choose the winner" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="A">A wins</SelectItem>
-                  <SelectItem value="B">B wins</SelectItem>
-                  <SelectItem value="tie">Tie</SelectItem>
-                </SelectContent>
-              </Select>
-              {needs.missing.winner && (
-                <p id="rlhf-winner-error" className="mt-1 text-xs text-danger" role="alert">
-                  {needs.missing.winner}
-                </p>
-              )}
-              {sameResponses && (
-                <p className="mt-1 text-xs text-sub">A and B are the same text; Tie fits.</p>
-              )}
+                  <SelectTrigger
+                    aria-label="Winner"
+                    className="text-base pointer-fine:md:text-sm"
+                    aria-invalid={needs.missing.winner ? true : undefined}
+                    aria-describedby={needs.missing.winner ? "rlhf-winner-error" : undefined}
+                  >
+                    <SelectValue placeholder="Choose the winner" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WINNERS.map((w) => (
+                      <SelectItem key={w.value} value={w.value}>
+                        <span className="flex items-center gap-2">
+                          <InkArt
+                            drawing={VERDICT_ART[w.value]}
+                            still
+                            className="h-7 w-7 shrink-0"
+                          />
+                          {w.label}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {needs.missing.winner && (
+                  <p id="rlhf-winner-error" className="mt-1 text-xs text-danger" role="alert">
+                    {needs.missing.winner}
+                  </p>
+                )}
+                {sameResponses && (
+                  <p className="mt-1 text-xs text-sub">A and B are the same text; Tie fits.</p>
+                )}
+              </div>
+              <Input
+                placeholder="Reviewer (optional)"
+                aria-label="Reviewer (optional)"
+                value={reviewer}
+                onChange={(e) => setReviewer(e.target.value)}
+              />
+              <Input
+                placeholder="Reason (optional)"
+                aria-label="Reason (optional)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
             </div>
-            <Input
-              placeholder="Reviewer (optional)"
-              aria-label="Reviewer (optional)"
-              value={reviewer}
-              onChange={(e) => setReviewer(e.target.value)}
-            />
-            <Input
-              placeholder="Reason (optional)"
-              aria-label="Reason (optional)"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
           </div>
           <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
             <label className="text-xs text-sub flex items-center gap-2">
@@ -562,28 +611,25 @@ export function RlhfLogClient() {
                 </Button>
               </div>
             )}
-            <ul className="space-y-2">
+            <ul className="space-y-3">
               {[...list]
                 .sort((a, b) => new Date(b.loggedAt).getTime() - new Date(a.loggedAt).getTime())
                 .slice(0, allPairs ? undefined : PAIRS_SHOWN)
                 .map((x) => (
-                  <li
-                    key={x.id}
-                    className="border border-border bg-surface-deep rounded p-3 text-sm"
-                  >
+                  <li key={x.id} className="ink-box @container p-3 text-sm">
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="min-w-0 text-xs text-sub font-mono">
                         {savedDay(x.loggedAt)} · {x.reviewer ?? "—"}
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
-                        <span
-                          className="text-xs uppercase font-bold px-1.5 py-0.5 rounded"
-                          style={{
-                            backgroundColor: tint(winnerColor(x.winner), 13),
-                            color: themed(winnerColor(x.winner)),
-                          }}
-                        >
+                        <span className="ink-stamp capitalize text-text">
                           {x.winner}
+                          {x.winner !== "tie" && (
+                            <span className="normal-case" aria-hidden="true">
+                              {" "}
+                              wins
+                            </span>
+                          )}
                         </span>
                         <button
                           data-remove-row
@@ -595,28 +641,18 @@ export function RlhfLogClient() {
                             )
                           }
                           aria-label="Remove pair"
-                          className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger"
+                          className="min-touch-coarse -m-1 p-1 text-sub hover:text-danger print:hidden"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </span>
                     </div>
-                    <p className="text-xs text-text mb-2">
+                    <p className="ink-note mb-3 px-3 py-2 text-xs text-text">
                       Prompt: <LongText text={x.prompt} max={200} of="the prompt" />
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      <div className="bg-surface rounded p-2 border border-accent/40">
-                        <span className="text-accent text-xs uppercase">A</span>
-                        <div className="text-sub mt-1">
-                          <LongText text={x.responseA} max={200} of="response A" />
-                        </div>
-                      </div>
-                      <div className="bg-surface rounded p-2 border border-accent-magenta/40">
-                        <span className="text-accent-magenta text-xs uppercase">B</span>
-                        <div className="text-sub mt-1">
-                          <LongText text={x.responseB} max={200} of="response B" />
-                        </div>
-                      </div>
+                    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-2 text-xs @lg:grid-cols-2">
+                      <Answer side="A" winner={x.winner} text={x.responseA} />
+                      <Answer side="B" winner={x.winner} text={x.responseB} />
                     </div>
                     {x.reason && <p className="text-xs text-sub mt-2 italic">Reason: {x.reason}</p>}
                   </li>
@@ -626,6 +662,31 @@ export function RlhfLogClient() {
         )}
       </div>
     </ToolPageWrapper>
+  );
+}
+
+/** One answer in a balloon under its speaker, A facing B; the better one's is painted. */
+function Answer({
+  side,
+  winner,
+  text,
+}: {
+  side: "A" | "B";
+  winner: RlhfPair["winner"];
+  text: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <SideMark side={side} winner={winner} facing className={side === "A" ? "ml-3.5" : "mr-3.5"} />
+      <Balloon
+        up
+        tail={side === "A" ? "left" : "right"}
+        tone={winner === side ? SIDE_TONE[side] : undefined}
+        className="text-sub"
+      >
+        <LongText text={text} max={200} of={`response ${side}`} />
+      </Balloon>
+    </div>
   );
 }
 
@@ -695,13 +756,4 @@ function pickable(provider: ProviderId, saved: string): { id: string; label: str
   const offered = offeredModels(provider).map(({ id, label }) => ({ id, label }));
   if (!saved || offered.some((m) => m.id === saved)) return offered;
   return [...offered, { id: saved, label: findModel(provider, saved)?.label ?? saved }];
-}
-
-function KPI({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className="text-xl font-semibold mt-1 font-data">{value}</div>
-    </div>
-  );
 }

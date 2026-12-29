@@ -29,6 +29,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -45,7 +46,9 @@ import {
   Search,
   Trash2,
   X,
+  type LucideIcon,
 } from "lucide-react";
+import { Sticker } from "@/components/ink/sticker";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +64,7 @@ import { shownFor } from "@/lib/whiteboard/mind-map-layout";
 import { objectWords } from "@/lib/whiteboard/object-words";
 import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { kindLabel, objectText } from "@/lib/whiteboard/search";
-import { stampsLine } from "@/lib/whiteboard/stamps";
+import { stampCounts, type StampCount } from "@/lib/whiteboard/stamps";
 import { useAuthorsShown, useBoardSession } from "../hooks/use-board-session";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
@@ -81,6 +84,23 @@ import { authorOf } from "./author-tag";
 import { MenuRow } from "./bar-parts";
 import { useBoardPortal } from "./board-portal-host";
 import { CanvasSheet } from "./canvas-sheet";
+import {
+  CardMark,
+  DiamondMark,
+  EllipseMark,
+  ImageMark,
+  MARK_PAINT,
+  MindMapMark,
+  RectMark,
+  ShapesMark,
+  StickyMark,
+  TableMark,
+  TextMark,
+  TimerMark,
+  TriangleMark,
+  VoteMark,
+  WidgetsMark,
+} from "./tool-marks";
 
 const FIELD =
   "min-w-0 flex-1 rounded-md border border-border bg-surface-deep px-3 text-sm text-text placeholder:text-sub focus:border-accent focus:outline-none focus-visible:ring-1 focus-visible:ring-accent pointer-coarse:text-base";
@@ -111,8 +131,11 @@ interface RowFacts {
   /** What to say for one with no words of its own. */
   blank: string | null;
   kind: string;
-  /** Under the words: what kind it is unless it's a note, who wrote it, votes, stamps, tags. */
+  /** Under the words: what kind it is unless it's a note, who wrote it, votes. */
   about: string;
+  /** Then the stamps on it, and its tags. */
+  stamps: StampCount[];
+  tags: string;
   color: string | null;
   comments: number;
 }
@@ -140,11 +163,11 @@ function rowFacts(
       o.type !== "sticky" && words ? kind : "",
       author ? `by ${author}` : "",
       votes > 0 ? `${votes} ${votes === 1 ? "vote" : "votes"}` : "",
-      stampsLine(o),
-      (o.tags ?? []).map((t) => `#${t}`).join(" "),
     ]
       .filter(Boolean)
       .join(" · "),
+    stamps: stampCounts(o),
+    tags: (o.tags ?? []).map((t) => `#${t}`).join(" "),
     color: o.type === "sticky" || o.type === "card" ? (o.color ?? null) : null,
     comments: ctx.comments,
   };
@@ -509,6 +532,44 @@ function Group({
   );
 }
 
+/** What each thing is, in the mark of the tool that makes it. */
+const KIND_MARKS: Partial<Record<WhiteboardObject["type"], LucideIcon>> = {
+  sticky: StickyMark,
+  card: CardMark,
+  text: TextMark,
+  rect: RectMark,
+  ellipse: EllipseMark,
+  diamond: DiamondMark,
+  triangle: TriangleMark,
+  diagramShape: ShapesMark,
+  image: ImageMark,
+  table: TableMark,
+  mindMapNode: MindMapMark,
+  timer: TimerMark,
+  voting: VoteMark,
+};
+
+/** A card's paper, for its mark to lie on in the card's own colour. */
+const CARD_PAPER = "M3.3 5.9Q12 5.3 20.8 5.7Q21.2 12 20.7 18.3Q12 18.7 3.4 18.4Q2.9 12 3.3 5.9Z";
+
+/** A row's thing, drawn small, a note or a card in its own colour. Its words say which it is. */
+function KindMark({ object: o, color }: { object: WhiteboardObject; color: string | null }) {
+  const Mark = KIND_MARKS[o.type] ?? WidgetsMark;
+  return (
+    <span aria-hidden="true" className="relative -ml-0.5 h-5 w-5 shrink-0 text-text">
+      {color && o.type === "card" && (
+        <svg viewBox="0 0 24 24" className="absolute inset-0 h-full w-full" focusable="false">
+          <path d={CARD_PAPER} fill={color} />
+        </svg>
+      )}
+      <Mark
+        className="relative h-full w-full"
+        style={color ? ({ [MARK_PAINT]: color } as CSSProperties) : undefined}
+      />
+    </span>
+  );
+}
+
 const Row = memo(function Row({
   object: o,
   me,
@@ -533,6 +594,7 @@ const Row = memo(function Row({
 }) {
   const f = rowFacts(o, { me, authors, votes, comments });
   const said = f.words || f.blank || f.kind;
+  const hasAbout = f.about !== "" || f.stamps.length > 0 || f.tags !== "";
   return (
     <li
       data-list-row={o.id}
@@ -565,14 +627,7 @@ const Row = memo(function Row({
         title={ticks ? undefined : "Show it on the board"}
         className="flex min-h-11 min-w-0 flex-1 items-start gap-2.5 py-2 pl-1.5 pr-3 text-left hover:bg-surface-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "mt-1 h-3 w-3 shrink-0 rounded-sm",
-            f.color ? "border border-black/20" : ""
-          )}
-          style={f.color ? { background: f.color } : undefined}
-        />
+        <KindMark object={o} color={f.color} />
         <span className="min-w-0 flex-1">
           {o.type === "sticky" && <span className="sr-only">Sticky note: </span>}
           <span
@@ -583,10 +638,27 @@ const Row = memo(function Row({
           >
             {said}
           </span>
-          {(f.about || f.comments > 0 || o.locked) && (
+          {(hasAbout || f.comments > 0 || o.locked) && (
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-sub">
               <span className="sr-only">, </span>
-              {f.about && <span className="min-w-0 break-words">{f.about}</span>}
+              {hasAbout && (
+                <span className="min-w-0 break-words">
+                  {f.about}
+                  {f.about && f.stamps.length > 0 && " · "}
+                  {f.stamps.map(({ emoji, people }, i) => (
+                    <span key={emoji} className="whitespace-nowrap">
+                      {i > 0 && "  "}
+                      <Sticker
+                        emoji={emoji}
+                        className="-my-1 h-[1.125rem] w-[1.125rem] align-middle print:hidden"
+                      />
+                      <span className="sr-only print:not-sr-only">{emoji}</span> {people.length}
+                    </span>
+                  ))}
+                  {(f.about || f.stamps.length > 0) && f.tags && " · "}
+                  {f.tags}
+                </span>
+              )}
               {f.comments > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <MessageCircle className="h-3 w-3" aria-hidden="true" />

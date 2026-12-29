@@ -19,10 +19,13 @@ import {
 } from "@/lib/dod/model";
 import { cn } from "@/lib/utils";
 
+/** A line of the sheet: what is written on it stands on a rule. */
+const RULED = "flex flex-wrap items-start gap-x-3 border-b border-border py-2.5";
+
 /** A criterion shown while the old blob is still moving in: nothing to edit yet. */
 function ReadOnlyCriterion({ criterion }: { criterion: DodCriterion }) {
   return (
-    <li className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-lg border border-border bg-surface p-3">
+    <li className={cn(RULED, "gap-y-1")}>
       <div className="min-w-0 flex-1 basis-56 break-words text-sm text-text">
         <span className="font-medium">{criterion.label}</span>
         {criterion.description && (
@@ -63,8 +66,9 @@ export function CriterionRow({
   const edit = useInlineEdit();
   if (readOnly) return <ReadOnlyCriterion criterion={criterion} />;
   return (
-    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-surface p-3">
-      <div className="min-w-0 flex-1 basis-56">
+    <li className={cn(RULED, "gap-y-2")}>
+      {/* The words start level with those in the controls beside them. */}
+      <div className="min-w-0 flex-1 basis-40 sm:pt-2">
         {edit.editing ? (
           <InlineItemEditor
             label="Edit criterion"
@@ -117,31 +121,33 @@ export function CriterionRow({
           Required
           <span className="sr-only">: {criterion.label}</span>
         </label>
-        <Select
-          value={criterion.category}
-          onValueChange={(v) => onCategory(criterion, v as DodCategory)}
-        >
-          <SelectTrigger
-            data-criterion-category={criterion.id}
-            aria-label={`Category of “${criterion.label}”`}
-            className="h-9 w-auto min-w-[8.5rem] text-xs"
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Select
+            value={criterion.category}
+            onValueChange={(v) => onCategory(criterion, v as DodCategory)}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DOD_CATEGORIES.map((c) => (
-              <SelectItem key={c} value={c}>
-                {DOD_CATEGORY_LABEL[c]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <IconButton
-          label={`Delete “${criterion.label}”`}
-          icon={<Trash2 className="h-4 w-4" />}
-          className="h-9 w-9 text-sub hover:text-danger"
-          onClick={() => onDelete(criterion)}
-        />
+            <SelectTrigger
+              data-criterion-category={criterion.id}
+              aria-label={`Category of “${criterion.label}”`}
+              className="h-9 w-auto min-w-[8.5rem] flex-1 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DOD_CATEGORIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {DOD_CATEGORY_LABEL[c]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <IconButton
+            label={`Delete “${criterion.label}”`}
+            icon={<Trash2 className="h-4 w-4" />}
+            className="h-9 w-9 text-sub hover:text-danger"
+            onClick={() => onDelete(criterion)}
+          />
+        </div>
       </div>
     </li>
   );

@@ -3,7 +3,8 @@
 import type { CSSProperties } from "react";
 import { Eye, EyeOff, Star, StarOff } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
-import { firstChars } from "@/lib/utils/first-chars";
+import { nib } from "@/lib/ink/draft";
+import { ring } from "@/lib/ink/pen";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +21,17 @@ import {
   useFacilitatorIds,
   useIsBoardOwner,
 } from "../hooks/use-board-session";
+import { BOARD_PAPER, PILL_CORNERS } from "./bar-parts";
 import { useBoardPortal } from "./board-portal-host";
+import { KeyCap } from "./key-cap";
+import { PresenceBadge } from "./presence-badge";
+
+/** A word to press beside the chips, on a slip of the board's paper. */
+const SLIP =
+  "ml-1 rounded-[7px_5px_8px_4px/5px_8px_4px_7px] border bg-surface px-2 py-1 text-xs font-medium hover:bg-surface-deep hover:text-text";
+
+/** A person's chip, px: 26 across, each a little over the one before it. */
+const CHIP_STYLE: CSSProperties = { width: 26, height: 26, marginLeft: -6 };
 
 type PeerMember = {
   id: string;
@@ -45,17 +56,6 @@ export function facilitatorRole(
   if (ownerId !== null && roomId === ownerId) return "facilitator";
   return facilitators.includes(roomId) ? "co-facilitator" : null;
 }
-
-/** The star on a facilitator's chip, at its top-right. */
-const STAR_STYLE: CSSProperties = {
-  position: "absolute",
-  top: -6,
-  right: -4,
-  fontSize: 10,
-  lineHeight: 1,
-  color: "var(--accent)",
-  textShadow: "0 0 2px #0b0f17",
-};
 
 /**
  * Marks the presence cluster, for the session timer's pill
@@ -125,30 +125,15 @@ export function PresenceChips(props: {
         .map((m) => {
           const isFollowing = followUserId === m.id;
           const role = facilitatorRole(m, ownerId, facilitators);
-          const star = role ? (
-            <span aria-hidden="true" style={STAR_STYLE}>
-              ★
-            </span>
-          ) : null;
-          const chipStyle: CSSProperties = {
-            width: 26,
-            height: 26,
-            borderRadius: "50%",
-            background: m.color,
-            color: "#0b0f17",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 11,
-            fontWeight: 700,
-            border: isFollowing ? "2px solid var(--accent)" : "2px solid #0b0f17",
-            marginLeft: -6,
-            cursor: "pointer",
-            position: "relative",
-            boxShadow: isFollowing
-              ? "0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)"
-              : undefined,
-          };
+          const badge = (
+            <PresenceBadge
+              name={m.name}
+              color={m.color}
+              star={role !== null}
+              followed={isFollowing}
+              className="h-full w-full"
+            />
+          );
           const who = role ? `${m.name}, ${role}` : m.name;
           if (owner) {
             const roomId = m.roomId ?? m.id;
@@ -156,9 +141,14 @@ export function PresenceChips(props: {
             return (
               <DropdownMenu key={m.id}>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" title={who} aria-label={who} style={chipStyle}>
-                    {firstChars(m.name).toUpperCase()}
-                    {star}
+                  <button
+                    type="button"
+                    title={who}
+                    aria-label={who}
+                    className="relative rounded-full"
+                    style={CHIP_STYLE}
+                  >
+                    {badge}
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
@@ -203,10 +193,10 @@ export function PresenceChips(props: {
               title={name}
               aria-label={name}
               onClick={() => setFollowUserId(isFollowing ? null : m.id)}
-              style={chipStyle}
+              className="relative rounded-full"
+              style={CHIP_STYLE}
             >
-              {firstChars(m.name).toUpperCase()}
-              {star}
+              {badge}
             </button>
           );
         })}
@@ -216,7 +206,7 @@ export function PresenceChips(props: {
           onClick={() => setFollowUserId(null)}
           aria-label="Stop following"
           title="Stop following"
-          className="ml-1 text-xs uppercase font-mono text-accent hover:text-text px-2 py-1 rounded bg-surface/95 border border-accent"
+          className={`${SLIP} border-accent text-accent`}
         >
           following
         </button>
@@ -226,7 +216,7 @@ export function PresenceChips(props: {
         onClick={() => bringPeersToView(camera, size, broadcastFocus, logActivity)}
         aria-label="Bring everyone to my view"
         title="Bring everyone to me"
-        className="ml-1 text-xs uppercase font-mono text-sub hover:text-text px-2 py-1 rounded bg-surface/95 border border-border"
+        className={`${SLIP} border-border text-sub`}
       >
         Bring all
       </button>
@@ -244,7 +234,7 @@ export function PresenceChips(props: {
         }
         aria-label="Spotlight"
         title="Spotlight (8s flash on peer screens)"
-        className="ml-1 text-xs uppercase font-mono text-sub hover:text-text px-2 py-1 rounded bg-surface/95 border border-border"
+        className={`${SLIP} border-border text-sub`}
       >
         Spotlight
       </button>
@@ -252,14 +242,21 @@ export function PresenceChips(props: {
   );
 }
 
+/** The four corners of a viewfinder round a box of `w` by `h`: how far each arm runs, px. */
+const corners = (w: number, h: number) => {
+  const x = Math.min(26, w / 3);
+  const y = Math.min(26, h / 3);
+  return (
+    `M0 ${y}V0H${x}M${w - x} 0H${w}V${y}` + `M${w} ${h - y}V${h}H${w - x}M${x} ${h}H0V${h - y}`
+  );
+};
+
 /**
  * Dimmed surround with a cutout over a world rect — fires when a peer
  * spotlights an area. Local camera stays put (so each user keeps their
- * own view) but the highlight tells them where to look.
- *
- * Implementation note: four CSS gradients form the cutout rather than
- * `clip-path`. Simpler than the clip-path on older browsers and avoids
- * the radial-gradient fade that doesn't read as "look exactly here."
+ * own view) but the highlight tells them where to look: the board goes
+ * one flat shade darker but for the box, which has a viewfinder's four
+ * corners set round it.
  */
 export function SpotlightCutout(props: {
   rect: Rect;
@@ -273,34 +270,32 @@ export function SpotlightCutout(props: {
   const sw = rect.w * camera.zoom;
   const sh = rect.h * camera.zoom;
   return (
-    <div
+    <svg
       aria-hidden="true"
+      focusable="false"
       data-canvas-export-ignore="true"
-      style={{
-        position: "absolute",
-        inset: 0,
-        pointerEvents: "none",
-        zIndex: BOARD_Z.spotlight,
-        background: `
-          linear-gradient(to bottom, rgba(0,0,0,0.55) ${sy}px, transparent ${sy}px, transparent ${sy + sh}px, rgba(0,0,0,0.55) ${sy + sh}px),
-          linear-gradient(to right, rgba(0,0,0,0.55) ${sx}px, transparent ${sx}px, transparent ${sx + sw}px, rgba(0,0,0,0.55) ${sx + sw}px)
-        `,
-        backgroundBlendMode: "lighten",
-      }}
+      data-spotlight=""
+      width={size.w}
+      height={size.h}
+      style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: BOARD_Z.spotlight }}
     >
-      <div
-        style={{
-          position: "absolute",
-          left: sx - 2,
-          top: sy - 2,
-          width: sw + 4,
-          height: sh + 4,
-          border: "2px solid var(--accent)",
-          boxShadow: "0 0 24px color-mix(in srgb, var(--accent) 70%, transparent)",
-          borderRadius: 6,
-        }}
+      <path
+        d={`M0 0H${size.w}V${size.h}H0ZM${sx} ${sy}V${sy + sh}H${sx + sw}V${sy}Z`}
+        fillRule="evenodd"
+        fill="var(--ink-shade)"
+        fillOpacity={0.62}
       />
-    </div>
+      <g transform={`translate(${sx} ${sy})`} fill="none" stroke="var(--accent)">
+        <rect width={sw} height={sh} rx={4} strokeWidth={2} />
+        <path
+          d={corners(sw + 12, sh + 12)}
+          transform="translate(-6 -6)"
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
   );
 }
 
@@ -357,7 +352,9 @@ export function ConnectorBanner(props: {
       data-testid="connector-banner"
       className={`absolute ${aboveSlot ? CONNECTOR_BANNER_ABOVE_SLOT : CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none pointer-coarse:hidden compact-board:hidden`}
     >
-      <div className="w-max max-w-full bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-2xl font-mono backdrop-blur-sm">
+      <div
+        className={`w-max max-w-full px-3 py-1.5 font-mono text-xs text-accent ${PILL_CORNERS} ${BOARD_PAPER}`}
+      >
         {pendingConnectorFromId
           ? "Now click the target object · Esc to cancel"
           : "Click the source object, then click the target"}
@@ -389,6 +386,9 @@ export const EMPTY_HINT_TOUCH_PLACE =
 export const EMPTY_HINT_COMPACT =
   "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)] compact-board:!translate-x-0 compact-board:!text-center";
 
+/** The board's own paper behind the hint's words, line by line: the squares stop short of them. */
+const HINT_PAPER = "box-decoration-clone rounded bg-bg px-1.5 py-0.5";
+
 /**
  * Bottom-edge hint for empty boards. The centred CTA card ("Start
  * your board" with Templates / Import buttons) lives in
@@ -407,14 +407,18 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
       className={`absolute bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE} ${EMPTY_HINT_COMPACT}`}
       data-canvas-export-ignore="true"
     >
-      <span className="pointer-coarse:hidden">
-        Hold <kbd className="px-1 bg-surface/70 border border-border rounded text-xs">Space</kbd> +
-        drag to pan · wheel or pinch to zoom
+      <span className={`pointer-coarse:hidden ${HINT_PAPER}`}>
+        Hold <KeyCap>Space</KeyCap> + drag to pan · wheel or pinch to zoom
       </span>
-      <span className="hidden pointer-coarse:inline">{TOUCH_NAV_HINT}</span>
+      <span className={`hidden pointer-coarse:inline ${HINT_PAPER}`}>{TOUCH_NAV_HINT}</span>
     </div>
   );
 }
+
+/** One loose turn of the pen, and four short marks outside it that a fingertip can't cover. */
+const HOLD_RING =
+  nib(ring(28, 28, 25.4, 25, -2.2, 0.5), 3.4, 4) +
+  nib("M28.2 -3.4L27.8 -10.4M59.4 28.2L66.4 27.8M27.8 59.4L28.2 66.4M-3.4 27.8L-10.4 28.2", 3, 6);
 
 /**
  * The ring under a finger held on bare board: the long-press took, and
@@ -431,8 +435,13 @@ export function HoldRing(props: { at: { x: number; y: number } | null }) {
       aria-hidden="true"
       data-canvas-export-ignore="true"
       data-testid="board-hold-ring"
-      className="pointer-events-none absolute -ml-7 -mt-7 h-14 w-14 rounded-full border-2 border-accent bg-accent/10 motion-safe:animate-in motion-safe:zoom-in-50"
+      className="pointer-events-none absolute -ml-7 -mt-7 h-14 w-14 motion-safe:animate-in motion-safe:zoom-in-50"
       style={{ left: props.at.x, top: props.at.y, zIndex: BOARD_Z.holdRing }}
-    />
+    >
+      <svg viewBox="0 0 56 56" className="h-full w-full overflow-visible" focusable="false">
+        <circle cx={28} cy={28} r={25} fill="var(--accent)" fillOpacity={0.12} />
+        <path d={HOLD_RING} fill="var(--accent)" />
+      </svg>
+    </div>
   );
 }

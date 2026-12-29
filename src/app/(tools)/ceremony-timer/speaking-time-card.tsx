@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { SpeakerBadge } from "./speaker-badge";
 import { SHARE_RUN_CHOICES, percent, type ShareRuns, type SpeakingShares } from "./history";
 
 /** A share is worth pointing out once it is this far above the even share. */
@@ -94,42 +95,46 @@ export function SpeakingTimeCard({
             {shares.people.map((p) => {
               const above = p.share - p.even >= WELL_ABOVE;
               return (
-                <li key={p.key} className="grid gap-1 text-xs">
-                  {/* The figures take most of the line: they go under a name that doesn't fit beside them. */}
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    <span className="min-w-0 text-text [overflow-wrap:anywhere]">{p.name}</span>
-                    <span
-                      className={cn(
-                        "ml-auto shrink-0 font-data",
-                        above ? "text-warning" : "text-sub"
-                      )}
-                    >
-                      {percent(p.share)}
-                      {/* Said in words too, not by the colour alone. */}
-                      {above && <span> · well above</span>}
-                      <span className="text-sub"> · even {percent(p.even)}</span>
-                      {shares.runs > 1 && (
-                        <span className="text-sub">
-                          {" "}
-                          · {p.runs} of {shares.runs}
-                        </span>
-                      )}
+                <li
+                  key={p.key}
+                  className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-2 text-xs"
+                >
+                  <SpeakerBadge name={p.name} />
+                  <div className="grid gap-1">
+                    {/* The figures take most of the line: they go under a name that doesn't fit beside them. */}
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <span className="min-w-0 text-text [overflow-wrap:anywhere]">{p.name}</span>
+                      <span
+                        className={cn(
+                          "ml-auto shrink-0 font-data",
+                          above ? "text-warning" : "text-sub"
+                        )}
+                      >
+                        {percent(p.share)}
+                        {/* Said in words too, not by the colour alone. */}
+                        {above && <span> · well above</span>}
+                        <span className="text-sub"> · even {percent(p.even)}</span>
+                        {shares.runs > 1 && (
+                          <span className="text-sub">
+                            {" "}
+                            · {p.runs} of {shares.runs}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <span className="meter">
+                      <span
+                        className={cn("meter-fill", above ? "bg-warning" : "bg-accent")}
+                        style={{ width: `${(p.share / widest) * 100}%` }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        // Paper on both sides of it, or it is lost on a bar that runs past it.
+                        className="absolute inset-y-0 w-1.5 -translate-x-1/2 border-x-2 border-card bg-text print:[print-color-adjust:exact]"
+                        style={{ left: `${(p.even / widest) * 100}%` }}
+                      />
                     </span>
                   </div>
-                  <span className="relative block h-2 overflow-hidden rounded-full bg-sub/15">
-                    <span
-                      className={cn(
-                        "block h-full rounded-full",
-                        above ? "bg-warning" : "bg-accent"
-                      )}
-                      style={{ width: `${(p.share / widest) * 100}%` }}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-y-0 w-0.5 bg-text/60"
-                      style={{ left: `${(p.even / widest) * 100}%` }}
-                    />
-                  </span>
                 </li>
               );
             })}

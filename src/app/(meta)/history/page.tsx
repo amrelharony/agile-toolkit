@@ -3,11 +3,14 @@
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, Download, Sparkles, Calendar } from "lucide-react";
+import { DayHeading, byDay } from "@/components/history/days";
 import { InkArt } from "@/components/ink/ink-art";
+import { ToneIcon } from "@/components/ink/tone-icon";
 import { AmrStill } from "@/components/shared/amr-still";
 import { useHistory } from "@/lib/history/use-history";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { getSectionForTool } from "@/lib/constants/sections";
 import { tools as ALL_TOOLS } from "@/lib/constants/tools";
 import { formatActionLabel } from "@/lib/history/event-actions";
 import {
@@ -37,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { savedTime } from "@/lib/utils/formatters";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
+import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { AMR_NO_MATCH_FILTER } from "@/lib/mascot/pictures/no-match-filter";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -52,6 +56,19 @@ type RangeId = (typeof RANGE_PRESETS)[number]["id"];
 
 const TOOL_NAMES = new Map(ALL_TOOLS.map((t) => [t.id, t.name]));
 const toolName = (toolId: string) => TOOL_NAMES.get(toolId) ?? toolId;
+const TOOL_ICONS = new Map(ALL_TOOLS.map((t) => [t.id, t.icon]));
+
+/** The tool's own icon on its section's wash, as its card wears it on the home page. */
+function ToolMark({ toolId }: { toolId: string }) {
+  const Icon = TOOL_ICONS.get(toolId);
+  const tone = SECTION_TONE[getSectionForTool(toolId)?.id ?? ""];
+  if (!Icon) return null;
+  return (
+    <ToneIcon tone={tone ?? "accent"} seedKey={toolId} className="h-8 w-8">
+      <Icon className="h-4 w-4" aria-hidden="true" />
+    </ToneIcon>
+  );
+}
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -107,6 +124,12 @@ export default function HistoryPage() {
         JSON.stringify(e.payload).toLowerCase().includes(q)
     );
   }, [rawEvents, search]);
+
+  // A day can go on over the page's end: its heading counts all of it.
+  const dayCounts = useMemo(
+    () => new Map(byDay(filtered).map(([day, events]) => [day, events.length])),
+    [filtered]
+  );
 
   const PAGE_SIZE = 50;
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -173,9 +196,10 @@ export default function HistoryPage() {
       </div>
 
       {/* Filters bar */}
-      <div className="bg-[var(--card)] border border-border rounded-lg p-3 sm:p-4 mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto] items-center">
+      <div className="bg-[var(--card)] border border-border rounded-lg p-3 sm:p-4 mb-4 flex flex-wrap items-center gap-3">
+        {/* The search takes a row of its own when less than 19rem is left for it. */}
         {/* Disabled until hydration: text typed earlier would be lost. */}
-        <ReadyFieldset>
+        <ReadyFieldset className="min-w-0 flex-1 basis-[19rem]">
           <div className="relative">
             <Search
               className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sub pointer-events-none"
@@ -297,19 +321,34 @@ export default function HistoryPage() {
         ) : (
           <>
             <ScrollArea className="max-h-[60vh]">
-              <ul className="divide-y divide-border">
-                {visible.map((event) => (
-                  <EventRow
-                    key={event.clientEventId}
-                    event={event}
-                    expanded={expanded === event.clientEventId}
-                    onToggle={() =>
-                      setExpanded(expanded === event.clientEventId ? null : event.clientEventId)
-                    }
-                    toolName={toolName(event.toolId)}
-                  />
-                ))}
-              </ul>
+              {byDay(visible).map(([day, dayEvents]) => (
+                <section
+                  key={day}
+                  aria-labelledby={`history-day-${day}`}
+                  className="border-t border-border pb-2 first:border-t-0"
+                >
+                  <div className="px-3.5 pb-1 pt-4">
+                    <DayHeading
+                      at={dayEvents[0].occurredAt}
+                      count={dayCounts.get(day) ?? dayEvents.length}
+                      id={`history-day-${day}`}
+                    />
+                  </div>
+                  <ul>
+                    {dayEvents.map((event) => (
+                      <EventRow
+                        key={event.clientEventId}
+                        event={event}
+                        expanded={expanded === event.clientEventId}
+                        onToggle={() =>
+                          setExpanded(expanded === event.clientEventId ? null : event.clientEventId)
+                        }
+                        toolName={toolName(event.toolId)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
             </ScrollArea>
             {pageCount > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-sub">
@@ -366,6 +405,16 @@ function EmptyState({ hasAnyEvents }: { hasAnyEvents: boolean }) {
   );
 }
 
+/** A stretch of the thread: it takes what height the row leaves it. */
+function Thread({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn("min-h-2 w-0 flex-1 border-l-2 border-dotted border-sub/70", className)}
+      aria-hidden="true"
+    />
+  );
+}
+
 interface EventRowProps {
   event: HistoryEvent;
   toolName: string;
@@ -378,52 +427,65 @@ function EventRow({ event, toolName, expanded, onToggle }: EventRowProps) {
   return (
     // The payload sits beside the toggle, not inside it: inside the button
     // the whole JSON dump became part of the button's accessible name.
-    <li className={cn(expanded && "bg-accent/5")}>
+    <li className={cn("group/event", expanded && "bg-accent/5")}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
         aria-controls={expanded ? payloadId : undefined}
         className={cn(
-          "w-full text-left px-4 pt-3 transition-colors",
+          "block w-full text-left px-4 pt-3 transition-colors",
           expanded ? "pb-0" : "pb-3",
           // Inset ring: the list scrolls inside an overflow container that
           // would clip the global offset outline at its edges.
           "hover:bg-accent/5 focus-visible:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         )}
       >
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-            <Badge variant="outline" className="text-xs max-w-full break-words">
-              {toolName}
-            </Badge>
-            <span className="min-w-0 break-words text-sm font-medium text-text">
-              {formatActionLabel(event.action)}
-            </span>
-            {event.isMilestone && (
-              <Badge variant="secondary" className="text-xs px-1 py-0 shrink-0">
-                milestone
+        <div className="flex items-center gap-3">
+          {/* A thread runs down the day, from one tool's mark to the next. */}
+          <span
+            className={cn("-mt-3 flex flex-col items-center self-stretch", !expanded && "-mb-3")}
+          >
+            <Thread className="group-first/event:invisible" />
+            <ToolMark toolId={event.toolId} />
+            <Thread className="group-last/event:invisible" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+              <Badge variant="outline" className="text-xs max-w-full break-words">
+                {toolName}
               </Badge>
-            )}
-            {event.syncedAt && (
-              <Sparkles
-                className="w-3 h-3 text-accent shrink-0"
-                role="img"
-                aria-label="Synced to cloud"
-              />
-            )}
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-xs text-sub font-mono">
-              {savedTime(event.occurredAt)}
-            </span>
-            <span className="text-xs text-sub">{timeAgo(event.occurredAt)}</span>
+              <span className="min-w-0 break-words text-sm font-medium text-text">
+                {formatActionLabel(event.action)}
+              </span>
+              {event.isMilestone && (
+                <Badge variant="secondary" className="text-xs px-1 py-0 shrink-0">
+                  milestone
+                </Badge>
+              )}
+              {event.syncedAt && (
+                <Sparkles
+                  className="w-3 h-3 text-accent shrink-0"
+                  role="img"
+                  aria-label="Synced to cloud"
+                />
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden sm:inline text-xs text-sub font-mono">
+                {savedTime(event.occurredAt)}
+              </span>
+              <span className="text-xs text-sub">{timeAgo(event.occurredAt)}</span>
+            </div>
           </div>
         </div>
       </button>
       {expanded && (
-        <div id={payloadId} className="px-4 pb-3">
-          <pre className="mt-2 text-xs bg-surface-deep border border-border rounded p-2 overflow-x-auto font-mono leading-tight whitespace-pre-wrap break-all">
+        <div id={payloadId} className="flex gap-3 px-4">
+          <span className="flex w-8 shrink-0 flex-col items-center">
+            <Thread className="group-last/event:invisible" />
+          </span>
+          <pre className="mb-3 mt-2 min-w-0 flex-1 text-xs bg-surface-deep border border-border rounded p-2 overflow-x-auto font-mono leading-tight whitespace-pre-wrap break-all">
             {JSON.stringify(event.payload, null, 2)}
           </pre>
         </div>

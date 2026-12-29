@@ -14,7 +14,9 @@
  * Kit passes the newest grid.
  */
 
-import { useId, useMemo } from "react";
+import { useId, useMemo, type CSSProperties } from "react";
+import { InkArt } from "@/components/ink/ink-art";
+import { Tally } from "@/components/ink/tally";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
 import { CELEBRATION_GRID_CREDIT, PRACTICE_NAMES } from "@/lib/management-kit/credit";
 import {
@@ -28,38 +30,48 @@ import {
   experimentShareLine,
   gridCell,
   gridCells,
+  type GridBehaviour,
   type GridBoard,
   type GridCell,
 } from "@/lib/retro/celebration-grid";
 import { cn } from "@/lib/utils";
-import { themed } from "@/lib/utils/theme-color";
+import { GRID_CELL_ART } from "./celebration-grid/cell-art";
+import { columnTone } from "./column-paper";
+
+/** The paper the experiments are on. */
+const EXPERIMENTS = { "--note": "var(--pigment-accent)" } as CSSProperties;
 
 const cardsLabel = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
 const votesLabel = (n: number) => `${n} ${n === 1 ? "vote" : "votes"}`;
 
+/** Cards a cell draws; past that its number says the rest. */
+const CELL_CARDS = 12;
+
 function GridCellView({ cell }: { cell: GridCell }) {
   return (
-    <div
-      className="min-w-0 space-y-1.5 rounded-md border border-l-4 border-border bg-bg p-2.5"
-      style={{ borderLeftColor: themed(cell.color) }}
-    >
-      <p className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-        <span className="min-w-0 break-words text-sm font-semibold text-text">
-          {cell.icon && (
-            <span aria-hidden="true" className="mr-1">
-              {cell.icon}
+    <div className="min-w-0 space-y-2 border-t-[1.5px] border-text p-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <InkArt drawing={GRID_CELL_ART[cell.key]} still rich className="h-16 w-16 shrink-0" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <p>
+            <span className="block break-words text-sm font-semibold text-text">{cell.label}</span>
+            <span className="block text-xs text-sub">
+              {cardsLabel(cell.count)}
+              {cell.votes > 0 && ` · ${votesLabel(cell.votes)}`}
             </span>
-          )}
-          {cell.label}
-        </span>
-        <span className="shrink-0 text-xs text-sub">
-          {cardsLabel(cell.count)}
-          {cell.votes > 0 && ` · ${votesLabel(cell.votes)}`}
-        </span>
-      </p>
+          </p>
+          <Tally
+            shape="card"
+            count={cell.count}
+            limit={CELL_CARDS}
+            tone={columnTone(cell.color)}
+            className="-ml-1 flex min-h-5"
+          />
+        </div>
+      </div>
       <p className="text-xs text-sub">{GRID_ZONES[cell.key]}</p>
       {cell.top.length > 0 && (
-        <ul className="space-y-1" aria-label={`${GRID_TOP_LABEL} in ${cell.label}`}>
+        <ul className="ink-points space-y-1" aria-label={`${GRID_TOP_LABEL} in ${cell.label}`}>
           {cell.top.map((c) => (
             <li key={c.id} className="break-words text-xs text-text">
               {c.text}
@@ -71,6 +83,17 @@ function GridCellView({ cell }: { cell: GridCell }) {
     </div>
   );
 }
+
+/**
+ * Three columns of one ruled board from md, the experiments' laid over the other
+ * two; three boards of two cells under each other on a phone. On paper they lie level:
+ * the raised edge would be left behind at the foot of the sheet before.
+ */
+const BLOCK: Record<GridBehaviour, string> = {
+  mistake: "ink-box md:rounded-r-none md:border-r-0",
+  experiment: "ink-note md:z-10 md:-my-2 md:pb-2 print:my-0 print:pb-0",
+  practice: "ink-box md:rounded-l-none md:border-l-0",
+};
 
 export function CelebrationGridSummary({
   board,
@@ -92,7 +115,7 @@ export function CelebrationGridSummary({
       <h3 id={headingId} className="text-sm font-semibold text-text">
         {PRACTICE_NAMES.grid}
       </h3>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-0 md:py-2">
         {GRID_BEHAVIOURS.map((behaviour) => {
           const learning = behaviour === GRID_LEARNING_BEHAVIOUR;
           const blockId = `${id}-${behaviour}`;
@@ -102,16 +125,22 @@ export function CelebrationGridSummary({
               role="group"
               aria-labelledby={blockId}
               className={cn(
-                "grid min-w-0 gap-2 rounded-md border p-2 md:row-span-3 md:grid-rows-subgrid",
-                learning ? "border-accent" : "border-transparent"
+                "relative grid min-w-0 md:row-span-3 md:grid-rows-subgrid",
+                BLOCK[behaviour]
               )}
+              style={learning ? EXPERIMENTS : undefined}
             >
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div
+                className={cn(
+                  "flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2",
+                  learning && "md:pt-4 print:pt-2"
+                )}
+              >
                 <h4 id={blockId} className="text-sm font-semibold text-text">
                   {GRID_BEHAVIOUR_LABEL[behaviour]}
                 </h4>
                 {learning && (
-                  <span className="rounded-full border border-accent px-2 py-0.5 text-xs font-semibold text-accent">
+                  <span className="-rotate-1 rounded-[3px_5px_4px_6px] border border-text bg-card px-2 py-0.5 text-xs font-semibold text-text">
                     Most to learn here
                   </span>
                 )}

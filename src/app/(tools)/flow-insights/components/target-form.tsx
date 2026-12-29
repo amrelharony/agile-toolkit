@@ -19,6 +19,7 @@ import {
   type TargetSplit,
   type TargetSplitField,
 } from "@/lib/flow/work-types";
+import { TargetTube } from "./mix-art";
 
 type Draft = Record<(typeof WORK_TYPES)[number], string>;
 
@@ -62,6 +63,7 @@ export function TargetForm({
         ) : undefined
       }
     >
+      <TargetTube draft={draft} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {WORK_TYPES.map((t) => (
           <Field

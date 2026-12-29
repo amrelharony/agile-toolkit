@@ -2,6 +2,7 @@
 
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
+import { Meter } from "@/components/ink/meter";
 import { cn } from "@/lib/utils";
 import { teamLoad } from "./load";
 import type { PiState } from "./store";
@@ -42,15 +43,21 @@ export function loadChartText(state: PiState): ChartText {
   };
 }
 
+/** The scale's right end: a full PI, or further when a team planned more than that. */
+export const loadScale = (state: PiState): number =>
+  Math.max(100, ...state.teams.map((t) => teamLoad(state, t).pct ?? 0));
+
 /**
- * One bar per team; over capacity shows red and says so in text. All the rows
- * share one grid, so every bar is as long for the same percentage.
+ * One tube per team, a flag on each where its capacity is full; past it shows
+ * red and says so in text. All the rows share one grid and one scale, so every
+ * bar is as long for the same percentage.
  */
 export function LoadChart({ state }: { state: PiState }) {
   const text = loadChartText(state);
+  const scale = loadScale(state);
   return (
     <ChartFigure label="Load vs capacity" summary={text.summary} table={text.table}>
-      <ul className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 text-xs">
+      <ul className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs">
         {state.teams.map((team) => {
           const load = teamLoad(state, team);
           const pct = load.pct ?? 0;
@@ -62,12 +69,15 @@ export function LoadChart({ state }: { state: PiState }) {
               >
                 {team.name}
               </span>
-              <span className="h-3 overflow-hidden rounded-full bg-sub/15">
-                <span
-                  className={cn("block h-full rounded-full", load.over ? "bg-danger" : "bg-accent")}
-                  style={{ width: `${Math.min(100, pct)}%` }}
-                />
-              </span>
+              <Meter
+                value={pct}
+                max={scale}
+                fill={load.over ? "bg-danger" : undefined}
+                flag={load.capacity === null ? undefined : 100}
+                // A flag at the end of the scale stands past it; the room over a tube for
+                // its flag is matched under it, so the tube is level with its words.
+                className={cn("mr-3", load.capacity !== null && "pb-2.5")}
+              />
               <span className="text-right font-mono text-text">
                 {load.capacity === null ? "no velocity" : `${load.planned} / ${load.capacity}`}
               </span>

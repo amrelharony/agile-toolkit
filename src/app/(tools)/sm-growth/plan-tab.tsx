@@ -9,9 +9,12 @@
  * cheers in the same tick; every status change is announced once.
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import Link from "@/components/motion/transition-link";
 import { Lightbulb, ListTodo, Plus, Trash2 } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { InkTick } from "@/components/ink/ink-tick";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
@@ -24,6 +27,7 @@ import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { cheer } from "@/lib/celebrate/cheer";
 import { getToolById } from "@/lib/constants/tools";
 import { SM_GROWTH_ACTIONS } from "@/lib/history/event-actions";
+import { PLAN_PLANTS } from "@/lib/ink/drawings/options/sm-growth";
 import { AMR_WATERING } from "@/lib/mascot/pictures/watering";
 import {
   GROWTH_PLAN_FULL,
@@ -52,6 +56,7 @@ import {
 } from "@/lib/sm-growth/model";
 import type { SmGrowthStep, SmGrowthStepStatus } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
+import { cn } from "@/lib/utils";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { Validation } from "@/lib/utils/form";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -91,6 +96,9 @@ const MOVES: Readonly<Record<SmGrowthStepStatus, { to: SmGrowthStepStatus; label
   done: [{ to: "todo", label: "Reopen" }],
   dropped: [{ to: "todo", label: "Reopen" }],
 };
+
+/** A slip of plain paper: a tint under it would be a second sign beside its plant. */
+const SLIP = { "--note": "var(--card)" } as CSSProperties;
 
 const EMPTY_STEP: GrowthStepDraft = { area: "", text: "", due: "" };
 
@@ -277,11 +285,24 @@ export function PlanTab({
         const group = steps.filter((s) => s.status === status);
         if (group.length === 0) return null;
         return (
-          <section key={status} aria-label={SM_STATUS_LABELS[status]} className="min-w-0 space-y-3">
-            <h3 className="text-base font-semibold text-text">
-              {SM_STATUS_LABELS[status]} <span className="text-sm text-sub">({group.length})</span>
-            </h3>
-            <ul className="min-w-0 space-y-3">
+          <section
+            key={status}
+            aria-label={SM_STATUS_LABELS[status]}
+            className="@container min-w-0 space-y-3"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <InkArt
+                drawing={PLAN_PLANTS[status]}
+                still
+                rich
+                className="ink-slot h-14 w-14 shrink-0"
+              />
+              <h3 className="text-base font-semibold text-text">
+                {SM_STATUS_LABELS[status]}{" "}
+                <span className="text-sm text-sub">({group.length})</span>
+              </h3>
+            </div>
+            <ul className="grid min-w-0 items-start gap-4 @[46rem]:grid-cols-2">
               {group.map((step) => (
                 <StepCard
                   key={step.id}
@@ -535,38 +556,55 @@ function StepCard({
   const open = isOpenStep(step);
   const overdue = open && step.due !== undefined && today !== "" && step.due < today;
   const evidence = step.evidence ?? [];
+  // One knot without its thread looks like a button to press.
+  const strung = evidence.length > 1;
   const note = SOURCE_NOTES[step.source];
   return (
-    <li className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-3">
-      <p
-        className="break-words text-sm font-medium text-text outline-none"
-        tabIndex={-1}
-        data-step-heading={step.id}
-      >
-        {step.text}
-      </p>
-      <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-sub">
-        <span className="min-w-0">{areaLabel}</span>
-        {step.due && (
-          <span className={overdue ? "text-danger" : undefined}>
-            Due {dayText(step.due)}
-            {overdue ? " (overdue)" : ""}
-          </span>
+    <li className="ink-note min-w-0 space-y-2 p-3 print:break-inside-avoid" style={SLIP}>
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
+          <p
+            className="break-words text-sm font-medium text-text outline-none"
+            tabIndex={-1}
+            data-step-heading={step.id}
+          >
+            {step.text}
+          </p>
+          <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-sub">
+            <span className="min-w-0">{areaLabel}</span>
+            {step.due && (
+              <span className={overdue ? "text-danger" : undefined}>
+                Due {dayText(step.due)}
+                {overdue ? " (overdue)" : ""}
+              </span>
+            )}
+            {step.status === "done" && step.doneAt && <span>Done {dayText(step.doneAt)}</span>}
+            {note && <span>{note}</span>}
+            {isExampleId(step.id) && <span>Example</span>}
+          </p>
+        </div>
+        {step.status === "done" ? (
+          <InkTick still className="h-8 w-8" />
+        ) : (
+          open && step.due && <CalendarLeaf date={step.due} tone={overdue ? "danger" : undefined} />
         )}
-        {step.status === "done" && step.doneAt && <span>Done {dayText(step.doneAt)}</span>}
-        {note && <span>{note}</span>}
-        {isExampleId(step.id) && <span>Example</span>}
-      </p>
+      </div>
       {step.why && <p className="break-words text-xs text-sub">Why: {step.why}</p>}
 
       {evidence.length > 0 && (
         <ul
-          className="min-w-0 list-disc space-y-1 pl-5 text-sm text-text"
+          className={cn(
+            "min-w-0 space-y-2 text-sm text-text",
+            strung && "ink-thread [--knot:0.85rem]"
+          )}
           aria-label={`Evidence for: ${short}`}
         >
           {evidence.map((e) => (
-            <li key={e.id} className="break-words">
-              <span className="text-sub">{dayText(e.day)}:</span> {e.text}
+            <li key={e.id} className={cn("flex min-w-0 items-start gap-2.5", strung && "pl-7")}>
+              <CalendarLeaf date={e.day} small />
+              <span className="min-w-0 flex-1 self-center break-words">
+                <span className="text-sub">{dayText(e.day)}:</span> {e.text}
+              </span>
             </li>
           ))}
         </ul>

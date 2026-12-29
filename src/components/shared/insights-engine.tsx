@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AlertTriangle, TrendingUp, Activity, Sparkles, X } from "lucide-react";
+import { HeadingIcon, type MarkTone } from "@/components/ink/heading-icon";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { insightsForTool, topInsights, type Insight } from "@/lib/analytics/insights";
 import type { Workspace } from "@/lib/stores/workspace-types";
@@ -13,6 +14,7 @@ interface InsightsEngineProps {
   toolId?: string;
   limit?: number;
   compact?: boolean;
+  empty?: React.ReactNode;
 }
 
 function iconFor(kind: Insight["kind"]) {
@@ -28,7 +30,17 @@ function colorFor(severity: Insight["severity"]): string {
   return "border-accent/30 bg-accent/5 text-accent";
 }
 
-export function InsightsEngine({ toolId, limit = 3, compact = false }: InsightsEngineProps) {
+function toneFor(severity: Insight["severity"]): MarkTone | undefined {
+  if (severity === "critical") return "danger";
+  return severity === "warn" ? "warning" : undefined;
+}
+
+export function InsightsEngine({
+  toolId,
+  limit = 3,
+  compact = false,
+  empty = null,
+}: InsightsEngineProps) {
   const [mounted, setMounted] = useState(false);
   // Persist as a string[] (Set isn't JSON-serialisable) keyed per-tool so a
   // dismissal on /burndown doesn't carry over to /retro. A user who dismisses
@@ -137,7 +149,7 @@ export function InsightsEngine({ toolId, limit = 3, compact = false }: InsightsE
   if (!mounted) return null;
 
   const visible = all.filter((i) => !dismissed.has(i.id)).slice(0, limit);
-  if (visible.length === 0) return null;
+  if (visible.length === 0) return empty;
 
   return (
     <div className={cn("space-y-2", compact ? "" : "mb-6")}>
@@ -148,7 +160,14 @@ export function InsightsEngine({ toolId, limit = 3, compact = false }: InsightsE
             key={ins.id}
             className={cn("rounded-lg border p-3 flex items-start gap-3", colorFor(ins.severity))}
           >
-            <Icon className="w-4 h-4 mt-0.5 shrink-0" />
+            <span className="ml-1 mt-0.5 flex shrink-0">
+              <HeadingIcon
+                icon={Icon}
+                className="text-current"
+                tone={toneFor(ins.severity)}
+                seed={ins.id}
+              />
+            </span>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold">{ins.title}</div>
               <div className="text-xs mt-1 whitespace-pre-line opacity-90 text-text/80">

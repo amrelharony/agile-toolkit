@@ -5,8 +5,9 @@ import { Check, Plus } from "lucide-react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { GO_DOWN, GO_UP } from "@/lib/ink/drawings/options/okrs";
 import type { KeyResultDirection } from "@/lib/stores/workspace-types";
 import {
   DESCRIPTION_MAX,
@@ -19,13 +20,19 @@ import {
   type KeyResultValues,
 } from "./forms";
 
-const DIRECTIONS: { value: KeyResultDirection; label: string; description: string }[] = [
+const DIRECTIONS: ToggleOption<KeyResultDirection>[] = [
   {
     value: "increase",
     label: "Go up",
     description: "Sign-ups, adoption, revenue: more is better.",
+    art: GO_UP,
   },
-  { value: "decrease", label: "Go down", description: "Churn, errors, wait time: less is better." },
+  {
+    value: "decrease",
+    label: "Go down",
+    description: "Churn, errors, wait time: less is better.",
+    art: GO_DOWN,
+  },
 ];
 
 /**

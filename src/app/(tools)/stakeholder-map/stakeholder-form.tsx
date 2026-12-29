@@ -113,7 +113,8 @@ export function StakeholderForm({ onAdd }: { onAdd: (values: NewStakeholder) => 
             )}
           </Field>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {/* As many across as have room for their label on one line. */}
+        <div className="flex flex-wrap gap-3 [&>*]:flex-1 [&>*]:basis-[12.5rem]">
           <Field label="Place in (optional)" hint="Or drag them onto the map later.">
             {(props) => (
               <select

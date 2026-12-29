@@ -10,9 +10,12 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { boxArt } from "@/lib/ink/drawings/options/product-canvas";
+import { unpainted } from "@/lib/ink/unpainted";
 import { sectionDef } from "@/lib/product-canvas/formats";
 import {
   HYPOTHESIS_PARTS,
@@ -24,6 +27,7 @@ import {
   type HypothesisPart,
 } from "@/lib/product-canvas/model";
 import { shortText, type CanvasHandle } from "../boxes";
+import { PALE_NOTE } from "../canvas-art";
 
 const PART_LABEL: Record<HypothesisPart, string> = {
   outcomes: "Outcome",
@@ -34,6 +38,14 @@ const PART_LABEL: Record<HypothesisPart, string> = {
 
 /** The builder's order: what you want, for whom, what they get, how. */
 const ORDER: readonly HypothesisPart[] = ["outcomes", "users", "benefits", "solutions"];
+
+/** The part's own picture, painted once one of its lines is picked. */
+function PartPicture({ part, picked }: { part: HypothesisPart; picked: boolean }) {
+  const art = boxArt("lean-ux", part);
+  return art ? (
+    <InkArt drawing={picked ? art : unpainted(art)} still className="h-10 w-10 shrink-0" />
+  ) : null;
+}
 
 const CHIP =
   "min-touch-coarse inline-flex max-w-full items-center rounded-md border border-border px-2 py-1 text-xs text-sub transition-colors peer-checked:border-accent peer-checked:bg-accent/10 peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent";
@@ -84,34 +96,47 @@ export function HypothesesPanel({ handle }: { handle: CanvasHandle }) {
         </p>
       ) : (
         <>
-          {ORDER.map((part) => (
-            <fieldset key={part} className="min-w-0 space-y-1">
-              <legend className="text-xs font-medium text-text">{PART_LABEL[part]}</legend>
-              <div className="flex min-w-0 flex-wrap gap-1.5">
-                {lines(part).map((item) => (
-                  <label key={item.id} className="relative inline-flex max-w-full cursor-pointer">
-                    <input
-                      type="radio"
-                      name={`pc-hyp-${canvas.id}-${part}`}
-                      value={item.id}
-                      checked={picks[part] === item.id}
-                      onChange={() => {
-                        setPicks((p) => ({ ...p, [part]: item.id }));
-                        setProblem(null);
-                        setDone(null);
-                      }}
-                      className="peer sr-only"
-                    />
-                    <span className={`${CHIP} [overflow-wrap:anywhere]`}>
-                      {shortText(item.text, 60)}
-                    </span>
-                  </label>
-                ))}
+          {ORDER.map((part, i) => (
+            <div key={part} className="flex gap-3">
+              {/* The four in a row down the page, each leading to the next. */}
+              <div className="flex flex-col items-center gap-1" aria-hidden="true">
+                <PartPicture part={part} picked={Boolean(picked(part))} />
+                {i < ORDER.length - 1 && (
+                  <span className="w-0 flex-1 border-l-2 border-dotted border-sub" />
+                )}
               </div>
-            </fieldset>
+              <fieldset className="min-w-0 flex-1 space-y-1 pb-2">
+                <legend className="text-xs font-medium text-text">{PART_LABEL[part]}</legend>
+                <div className="flex min-w-0 flex-wrap gap-1.5">
+                  {lines(part).map((item) => (
+                    <label key={item.id} className="relative inline-flex max-w-full cursor-pointer">
+                      <input
+                        type="radio"
+                        name={`pc-hyp-${canvas.id}-${part}`}
+                        value={item.id}
+                        checked={picks[part] === item.id}
+                        onChange={() => {
+                          setPicks((p) => ({ ...p, [part]: item.id }));
+                          setProblem(null);
+                          setDone(null);
+                        }}
+                        className="peer sr-only"
+                      />
+                      <span className={`${CHIP} [overflow-wrap:anywhere]`}>
+                        {shortText(item.text, 60)}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
           ))}
           {preview && (
-            <p className="text-sm text-text" data-field="hypothesis-preview">
+            <p
+              className="ink-note break-words p-3 text-sm text-text"
+              style={PALE_NOTE}
+              data-field="hypothesis-preview"
+            >
               {preview}
               {preview.length > ITEM_MAX && (
                 <span className="block text-xs text-danger">

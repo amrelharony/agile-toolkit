@@ -34,6 +34,8 @@ import dynamic from "next/dynamic";
 import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Dices, Eye, Lock, Play, RotateCcw, Square } from "lucide-react";
 import type { EndLiveRoomRef } from "@/components/collab/vote-room/host-vote-room";
+import { ChoicePicture } from "@/components/ink/choice-picture";
+import { AnswerWheel, questionMarks, type MarkedQuestion } from "@/components/quiz/answer-marks";
 import { SectionItemsCard } from "@/components/sectioned/section-items-card";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -42,6 +44,8 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
 import { KNOW_EACH_OTHER_ACTIONS } from "@/lib/history/event-actions";
+import { FACTS_ALL, FACTS_ONE } from "@/lib/ink/drawings/options/know-each-other";
+import type { InkDrawing } from "@/lib/ink/types";
 import { KNOW_GAME_NAME, KNOW_PART_HEADINGS } from "@/lib/know-each-other/credit";
 import {
   KNOW_DECK_CHANGED,
@@ -78,6 +82,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { undoable } from "@/lib/utils/undoable";
 import { SELECT_CLASS } from "./fields";
 import type { KnowPageHandle, KnowStopRef } from "./know-handle";
+import { FactCard, FactCards } from "./pictures";
 import { PromptsPanel } from "./prompts-panel";
 
 const TOOL_ID = "know-each-other";
@@ -121,9 +126,9 @@ function logTool(handle: KnowPageHandle, action: string, payload: Record<string,
   handle.log(TOOL_ID, action, payload);
 }
 
-const WAYS: readonly { value: DeckWay; label: string }[] = [
-  { value: "one", label: "One fact each" },
-  { value: "every", label: "Every fact" },
+const WAYS: readonly { value: DeckWay; label: string; drawing: InkDrawing }[] = [
+  { value: "one", label: "One fact each", drawing: FACTS_ONE },
+  { value: "every", label: "Every fact", drawing: FACTS_ALL },
 ];
 
 type Stage =
@@ -136,6 +141,8 @@ type Stage =
       cards: DeckCard[];
       /** The one-screen score; null after a room. */
       score: { right: number; of: number } | null;
+      /** How each question went on this screen, for the score's wheel; none after a room. */
+      marks: MarkedQuestion[];
     };
 
 const nowIso = () => new Date().toISOString();
@@ -260,7 +267,8 @@ export function GameTab({
   const gameOver = (
     d: KnowDeck,
     cards: DeckCard[],
-    score: { right: number; of: number } | null
+    score: { right: number; of: number } | null,
+    marks: MarkedQuestion[] = []
   ) => {
     if (!d.example) {
       const at = nowIso();
@@ -268,7 +276,7 @@ export function GameTab({
         handle.write(profileId, (cur) => withFactsPlayed(cur, ids, at));
       });
     }
-    setStage({ kind: "over", deck: d, cards, score });
+    setStage({ kind: "over", deck: d, cards, score, marks });
     focusNext.current = "over";
   };
 
@@ -391,7 +399,7 @@ export function GameTab({
       right: summary.right,
     });
     cheer(TOOL_ID, "done", { sound: true });
-    gameOver(d, cards, { right: summary.right, of: summary.of });
+    gameOver(d, cards, { right: summary.right, of: summary.of }, questionMarks(state));
   };
 
   const keep = () => {
@@ -479,6 +487,7 @@ export function GameTab({
             <PracticeRunner
               game={stage.deck.game}
               headingLevel={3}
+              frame={(prompt, left) => <FactCard left={left}>{prompt}</FactCard>}
               onFinish={(summary, state) => finishHere(stage.deck, summary, state)}
             />
             <Button
@@ -510,6 +519,11 @@ export function GameTab({
                       className="h-4 w-4 shrink-0"
                       checked={way === w.value}
                       onChange={() => setWay(w.value)}
+                    />
+                    <ChoicePicture
+                      drawing={w.drawing}
+                      chosen={way === w.value}
+                      className="mr-1.5 h-11 w-11"
                     />
                     {w.label}
                   </label>
@@ -641,26 +655,29 @@ const GameOver = forwardRef<
   }
 >(function GameOver({ stage, onKeep, onDelete }, ref) {
   const headingId = useId();
-  const { deck, cards, score } = stage;
+  const { deck, cards, score, marks } = stage;
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-2">
       <AmrBeside picture={AMR_WELL_PLAYED}>
-        <div className="space-y-2">
-          <h3
-            ref={ref}
-            id={headingId}
-            tabIndex={-1}
-            className="text-lg font-semibold text-text outline-none"
-          >
-            Game over
-          </h3>
-          <p className="text-sm text-text">
-            {score
-              ? score.of > 0
-                ? `The room got ${score.right} of ${score.of} right.`
-                : "Nothing was scored this time."
-              : `${plural(cards.length, "fact")} played.`}
-          </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="space-y-2">
+            <h3
+              ref={ref}
+              id={headingId}
+              tabIndex={-1}
+              className="text-lg font-semibold text-text outline-none"
+            >
+              Game over
+            </h3>
+            <p className="text-sm text-text">
+              {score
+                ? score.of > 0
+                  ? `The room got ${score.right} of ${score.of} right.`
+                  : "Nothing was scored this time."
+                : `${plural(cards.length, "fact")} played.`}
+            </p>
+          </div>
+          <AnswerWheel marks={marks} />
         </div>
       </AmrBeside>
       {deck.example ? (
@@ -745,7 +762,8 @@ function GameFacts({
           ))}
         </select>
       </div>
-      <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+        <FactCards count={count} shown={shown} />
         <p className="min-w-0 text-sm text-text">{hiddenFactsLine(person)}</p>
         {count > 0 && (
           <Button

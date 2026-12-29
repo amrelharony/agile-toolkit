@@ -10,9 +10,14 @@
  * puts its buttons or its count at the note's foot (sticky-dot-vote).
  *
  * A teammate's private note (private writing, lib/whiteboard/private-
- * writing) has no words here: it draws its colour, "Writing…" and
- * "Hidden until reveal", and never opens in an editor. One of this
- * person's own says "Only you" on a tab above it.
+ * writing) has no words here: it lies face down, drawn from its back with
+ * "Writing…" and "Hidden until reveal", and never opens in an editor. One
+ * of this person's own says "Only you" on a tab above it.
+ *
+ * It is drawn as a paper note (DNA-SPEC §9): its outline and its turned
+ * corner are its own paper with its words' ink mixed in, so they go with
+ * any colour somebody picked. The outline is a shadow inside the box, not
+ * a border, which would take room from the words.
  */
 
 import React from "react";
@@ -22,6 +27,15 @@ import { firstTextLine, isRichHtml } from "../../lib/object-render-utils";
 import { isBlankText } from "../../lib/fresh-edits";
 import { STICKY_FONT_FAMILY, STICKY_LINE_HEIGHT, STICKY_PADDING } from "../../lib/sticky-font";
 import { stickyFitBox, useFitText } from "../../lib/fit-text";
+import {
+  NOTE_BACK,
+  NOTE_INK,
+  cssCorners,
+  foldSize,
+  inkMix,
+  noteCorners,
+} from "../../lib/object-ink";
+import { PEN_PX, SELECTED_RING, SHEET_SHADOW } from "./drawn-parts";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 import { StickyDotVote } from "./sticky-dot-vote";
@@ -56,16 +70,45 @@ const HIDDEN_STYLE: React.CSSProperties = {
 const ONLY_YOU_STYLE: React.CSSProperties = {
   position: "absolute",
   bottom: "100%",
-  left: 6,
-  padding: "1px 6px",
-  borderRadius: "4px 4px 0 0",
-  background: "rgba(0,0,0,0.55)",
-  color: "#ffffff",
+  left: 8,
+  height: 16,
+  boxSizing: "border-box",
+  padding: "0 6px",
+  border: `${PEN_PX}px solid var(--note-ink)`,
+  borderBottom: "none",
+  borderRadius: "5px 8px 0 0 / 5px 11px 0 0",
+  background: "var(--note)",
+  color: "inherit",
   fontFamily: "ui-sans-serif, system-ui, sans-serif",
   fontSize: 12,
   lineHeight: "14px",
   pointerEvents: "none",
   whiteSpace: "nowrap",
+};
+
+/** The corner that has come up off the board, showing the note's back. */
+const FOLD_STYLE: React.CSSProperties = {
+  position: "absolute",
+  bottom: 0,
+  boxSizing: "border-box",
+  border: `${PEN_PX}px solid var(--note-ink)`,
+  background: inkMix("var(--note-ink)", "var(--note)", NOTE_BACK),
+  pointerEvents: "none",
+};
+
+/** The strip of glue on the back of a note lying face down, over its words' own padding. */
+const GLUE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  height: 9,
+  boxSizing: "border-box",
+  border: `${PEN_PX}px solid var(--note-ink)`,
+  borderBottomWidth: 1,
+  borderRadius: "3px 5px 0 0 / 4px 3px 0 0",
+  background: inkMix("var(--note-ink)", "var(--note)", NOTE_BACK),
+  pointerEvents: "none",
 };
 
 /** The one line a sticky shows at low detail. */
@@ -117,12 +160,9 @@ export function StickyObject({
   const next = onStickyNext
     ? (text: string, dir: "right" | "below") => onStickyNext(o.id, text, dir)
     : undefined;
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
+  const words = o.textColor ?? "#0b0f17";
+  const fold = foldSize(o.w, o.h);
+  const corners = noteCorners(fold, hidden);
 
   // Scales with the note's shorter side unless the user set a size
   // (lib/sticky-font, which the property bar's Auto reads too), and steps
@@ -169,16 +209,18 @@ export function StickyObject({
         // trigger layout, transform mutations only compositor work. At
         // 500 objects with frequent drags this is the difference
         // between a steady 60 fps and a stuttering 20 fps.
+        ["--note" as string]: o.color || "transparent",
+        ["--note-ink" as string]: inkMix(words, "var(--note)", NOTE_INK),
         left: 0,
         top: 0,
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
         background: o.color,
-        color: o.textColor ?? "#0b0f17",
+        color: words,
         padding: STICKY_PADDING,
         boxSizing: "border-box",
-        borderRadius: 6,
+        borderRadius: cssCorners(corners),
         fontSize,
         lineHeight: STICKY_LINE_HEIGHT,
         fontFamily,
@@ -186,18 +228,36 @@ export function StickyObject({
         wordWrap: "break-word",
         cursor: editing ? "text" : o.locked ? "default" : "move",
         userSelect: editing ? "text" : "none",
-        boxShadow: selected ? selectionStyle?.boxShadow : "0 1px 3px rgba(0,0,0,0.3)",
+        boxShadow: `inset 0 0 0 ${PEN_PX}px var(--note-ink), ${selected ? SELECTED_RING : SHEET_SHADOW}`,
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
       }}
     >
+      {!brief && (
+        <>
+          {hidden && <span aria-hidden="true" style={GLUE_STYLE} />}
+          <span
+            aria-hidden="true"
+            data-note-fold=""
+            style={{
+              ...FOLD_STYLE,
+              [hidden ? "right" : "left"]: 0,
+              width: fold,
+              height: fold,
+              borderRadius: hidden
+                ? `4px 0 ${fold + 1}px 0 / 3px 0 ${fold}px 0`
+                : `0 4px 0 ${fold + 1}px / 0 3px 0 ${fold}px`,
+            }}
+          />
+        </>
+      )}
       {editing ? (
         <TiptapInlineEditor
           initialText={o.content}
           onCommit={commitEdit}
           label="Sticky note text"
           background="transparent"
-          color={o.textColor ?? "#0b0f17"}
+          color={words}
           fontSize={fontSize}
           onCommitAndNext={next}
           nextNeedsText={!!next && !!stickyNextNeedsText?.(o.id)}

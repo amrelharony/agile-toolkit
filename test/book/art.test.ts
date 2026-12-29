@@ -81,6 +81,18 @@ describe("the book's art", () => {
     expect(webpSize(read(PREVIEW_SPINE_URL))).toEqual({ width: 52, height: 1222 });
   });
 
+  it("draws the 3D preview in the site's own colours, so it follows every theme", () => {
+    const viewer = read("/comic-preview.js").toString("utf8");
+    expect(viewer.match(/#[0-9a-f]{3,8}\b|radial-gradient|blur\(|Georgia/gi)).toBeNull();
+    const used = new Set(Array.from(viewer.matchAll(/var\((--[a-z-]+)/g), (m) => m[1]));
+    const css = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+    const colours = Array.from(used).filter(
+      (name) => name !== "--dir" && !name.startsWith("--font-")
+    );
+    expect(colours).toContain("--text");
+    for (const name of colours) expect(css).toContain(`${name}:`);
+  });
+
   it("has share images of the size link previews ask for", () => {
     expect(jpegSize(read(BOOK_SHARE_URL))).toEqual(SHARE_SIZE);
     expect(jpegSize(read(SITE_SHARE_URL))).toEqual(SHARE_SIZE);

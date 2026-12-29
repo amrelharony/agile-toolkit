@@ -132,7 +132,11 @@ export function RiskFields({
   return (
     <>
       {/* No day yet in the first HTML: nothing to correct. */}
-      <Field label="Found on" error={(today && foundError(foundOn, today)) || undefined}>
+      <Field
+        className="[&>label]:text-xs [&>label]:text-sub"
+        label="Found on"
+        error={(today && foundError(foundOn, today)) || undefined}
+      >
         {(props) => (
           <Input
             {...props}
@@ -144,17 +148,19 @@ export function RiskFields({
           />
         )}
       </Field>
-      <div className="flex items-center gap-3">
-        <Switch id={`${idPrefix}-exploited`} checked={exploited} onCheckedChange={onExploited} />
-        <Label htmlFor={`${idPrefix}-exploited`} className="text-sm text-text">
-          Known to be exploited
-        </Label>
-      </div>
-      <div className="flex items-center gap-3">
-        <Switch id={`${idPrefix}-exposed`} checked={exposed} onCheckedChange={onExposed} />
-        <Label htmlFor={`${idPrefix}-exposed`} className="text-sm text-text">
-          Internet-facing
-        </Label>
+      <div className="col-span-full flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex items-center gap-3">
+          <Switch id={`${idPrefix}-exploited`} checked={exploited} onCheckedChange={onExploited} />
+          <Label htmlFor={`${idPrefix}-exploited`} className="text-sm text-text">
+            Known to be exploited
+          </Label>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch id={`${idPrefix}-exposed`} checked={exposed} onCheckedChange={onExposed} />
+          <Label htmlFor={`${idPrefix}-exposed`} className="text-sm text-text">
+            Internet-facing
+          </Label>
+        </div>
       </div>
     </>
   );

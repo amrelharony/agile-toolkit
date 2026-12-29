@@ -2,7 +2,10 @@
 
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 
 interface SectionCardProps {
@@ -10,6 +13,12 @@ interface SectionCardProps {
   title: React.ReactNode;
   /** Optional Lucide icon rendered to the left of the title. */
   icon?: LucideIcon;
+  /**
+   * A picture of what the card is about (lib/ink/drawings/options), in the
+   * icon's place: for the parts of a method, never for a card that only holds a
+   * form.
+   */
+  art?: InkDrawing;
   /**
    * Override the default icon colour (`text-accent`). Use a single
    * Tailwind colour utility, e.g. `text-accent-green` or `text-warning`.
@@ -83,6 +92,7 @@ interface SectionCardProps {
 export function SectionCard({
   title,
   icon: Icon,
+  art,
   iconClassName,
   actions,
   titleSuffix,
@@ -100,6 +110,14 @@ export function SectionCard({
     children
   ) : (
     <CardContent className={contentClassName}>{children}</CardContent>
+  );
+
+  // A title longer than the card takes a second line: cut to one it lost its end on a phone.
+  // One that a tool wraps in an element of its own shows whole.
+  const words = (
+    <span className={cn("min-w-0 break-words", typeof title === "string" && "line-clamp-2")}>
+      {title}
+    </span>
   );
 
   return (
@@ -122,26 +140,30 @@ export function SectionCard({
               // basis the row never wrapped, so the title shrank to "Te…"
               // beside two buttons on a phone. Sized to its text, the title
               // keeps its line and the actions wrap below it once both don't
-              // fit; when they do fit, nothing changes. `min-w-0` still lets
-              // a title longer than the whole card truncate on its own line.
-              "font-display text-text flex items-center gap-2 min-w-0 flex-auto",
-              // A suffix ("5 of 6 areas agreed", a badge) never squeezes the
-              // title to "Checkout squ…": when both don't fit on one line,
-              // the suffix moves under the title.
-              titleSuffix && "flex-wrap gap-y-1"
+              // fit; when they do fit, nothing changes.
+              "font-display text-text flex items-center gap-2 min-w-0 flex-auto"
             )}
           >
-            {Icon && (
-              <Icon
-                className={cn("w-4 h-4 shrink-0", iconClassName ?? "text-accent")}
-                aria-hidden="true"
+            {art && <InkArt drawing={art} still rich className="-my-1 h-11 w-11 shrink-0" />}
+            {Icon && !art && (
+              <HeadingIcon
+                icon={Icon}
+                className={iconClassName}
+                seed={typeof title === "string" ? title : undefined}
               />
             )}
-            <span className="min-w-0 truncate">{title}</span>
-            {titleSuffix && (
-              <span className="font-sans text-sm text-sub font-normal ml-1 shrink-0">
-                {titleSuffix}
+            {/* A suffix ("5 of 6 areas agreed", a badge) never squeezes the title to
+                "Checkout squ…": when both don't fit on one line it moves under the
+                title's words, not under the picture beside them. */}
+            {titleSuffix ? (
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                {words}
+                <span className="min-w-0 font-sans text-sm font-normal text-sub">
+                  {titleSuffix}
+                </span>
               </span>
+            ) : (
+              words
             )}
           </CardTitle>
           {actions && (

@@ -38,7 +38,10 @@ function shortDay(iso: string | undefined): string {
 }
 
 /** The bar's name on the axis: the sprint it looked back on, else the day it was archived. */
-export function retroShortName(row: RetroFollowThrough, sprintName: SprintNameOf): string {
+export function retroShortName(
+  row: Pick<RetroFollowThrough, "sprintId" | "archivedAt">,
+  sprintName: SprintNameOf
+): string {
   return sprintName(row.sprintId) ?? shortDay(row.archivedAt);
 }
 

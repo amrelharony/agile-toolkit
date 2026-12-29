@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Users, Plus, Trash2, Beaker, Sparkles } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
+import { Ruler } from "@/components/ink/ruler";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { part } from "@/components/shared/page-part";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
@@ -20,12 +24,20 @@ import type { HitlReview, Workspace } from "@/lib/stores/workspace-types";
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { DEFAULT_BAR, RECENT_DAYS, validBar } from "@/lib/hitl/agreement";
+import {
+  AGREED,
+  DISAGREED,
+  RATING_ART,
+  SLIPS,
+  UNRATED,
+} from "@/lib/ink/drawings/options/hitl-quality";
+import type { InkDrawing } from "@/lib/ink/types";
+import { unpainted } from "@/lib/ink/unpainted";
 import { AgreementCard } from "./agreement-card";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { NO_VALUE, plural } from "@/lib/charts/chart-text";
-import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
 import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
 import { savedDay } from "@/lib/utils/formatters";
@@ -61,9 +73,12 @@ const REVIEWS_SHOWN = 50;
 type Agreement = "agreed" | "disagreed";
 
 const AGREEMENT_OPTIONS: ToggleOption<Agreement>[] = [
-  { value: "agreed", label: "Agreed with the model" },
-  { value: "disagreed", label: "Disagreed with the model" },
+  { value: "agreed", label: "Agreed with the model", art: AGREED },
+  { value: "disagreed", label: "Disagreed with the model", art: DISAGREED },
 ];
+
+const NO_SLIPS = unpainted(SLIPS);
+const NO_AGREED = unpainted(AGREED);
 
 type ReviewField = "feature" | "rating" | "agreed";
 
@@ -262,31 +277,47 @@ export function HitlQualityClient() {
       description="Capture reviewer ratings, how often reviewers agree with the model's output, and the mean rating over time."
     >
       <div ref={exportRef} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {/* BUG-T3-hitl-quality-1: report valid-vs-total so the KPI
-              matches the data the mean/agreement are computed against. */}
-          <KPI
-            label="Reviews"
-            value={
-              validList.length === list.length
-                ? String(list.length)
-                : `${validList.length} / ${list.length}`
-            }
-          />
-          <KPI label="Mean rating" value={meanRating === null ? NO_VALUE : meanRating.toFixed(2)} />
-          {/* The share of reviews where the reviewer agreed with the model's
-              output, not agreement between reviewers. No colour: it mixes
-              every feature, so it can hide one that fails (see below), and
-              it is over all time while the list below starts at 90 days. */}
-          <KPI
-            label="Reviewer–model agreement"
-            value={agreementRate === null ? NO_VALUE : `${agreementRate}%`}
-            detail={
-              agreementRate === null
-                ? undefined
-                : `All time, every feature: ${agreedCount} of ${plural(agreementAnswered.length, "review")}`
-            }
-          />
+        <div className="@container">
+          <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
+            {/* BUG-T3-hitl-quality-1: report valid-vs-total so the KPI
+                matches the data the mean/agreement are computed against. */}
+            <KPI
+              label="Reviews"
+              value={
+                validList.length === list.length
+                  ? String(list.length)
+                  : `${validList.length} / ${list.length}`
+              }
+              art={list.length > 0 ? SLIPS : NO_SLIPS}
+            />
+            <KPI label="Mean rating" value={meanRating === null ? NO_VALUE : meanRating.toFixed(2)}>
+              <div className="flex items-end text-xs text-sub" aria-hidden="true">
+                1
+                <Ruler
+                  min={1}
+                  max={5}
+                  ticks={4}
+                  marks={meanRating === null ? [] : [{ kind: "now", at: meanRating }]}
+                  className="mb-0.5 min-w-0 flex-1"
+                />
+                5
+              </div>
+            </KPI>
+            {/* The share of reviews where the reviewer agreed with the model's
+                output, not agreement between reviewers. No colour: it mixes
+                every feature, so it can hide one that fails (see below), and
+                it is over all time while the list below starts at 90 days. */}
+            <KPI
+              label="Reviewer–model agreement"
+              value={agreementRate === null ? NO_VALUE : `${agreementRate}%`}
+              detail={
+                agreementRate === null
+                  ? undefined
+                  : `All time, every feature: ${agreedCount} of ${plural(agreementAnswered.length, "review")}`
+              }
+              art={agreementRate === null ? NO_AGREED : AGREED}
+            />
+          </div>
         </div>
 
         <AgreementCard reviews={validList} days={days} onDays={setDays} bar={bar} onBar={setBar} />
@@ -334,77 +365,90 @@ export function HitlQualityClient() {
         </SectionCard>
 
         <SectionCard title="Log review" icon={Plus} gateUntilHydrated>
-          <div ref={formRef} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <div className="min-w-0">
+          <div className="@container">
+            <div ref={formRef} className="grid grid-cols-2 gap-2 @2xl:grid-cols-3">
+              <div className="min-w-0">
+                <Input
+                  placeholder="Feature"
+                  aria-label="Feature"
+                  value={feature}
+                  onChange={(e) => setFeature(e.target.value)}
+                  aria-invalid={shown.feature ? true : undefined}
+                  aria-describedby={shown.feature ? `${errorId}-feature` : undefined}
+                />
+                {shown.feature && (
+                  <p id={`${errorId}-feature`} className="mt-1 text-xs text-danger" role="alert">
+                    {shown.feature}
+                  </p>
+                )}
+              </div>
               <Input
-                placeholder="Feature"
-                aria-label="Feature"
-                value={feature}
-                onChange={(e) => setFeature(e.target.value)}
-                aria-invalid={shown.feature ? true : undefined}
-                aria-describedby={shown.feature ? `${errorId}-feature` : undefined}
+                placeholder="Reviewer"
+                aria-label="Reviewer"
+                value={reviewer}
+                onChange={(e) => setReviewer(e.target.value)}
               />
-              {shown.feature && (
-                <p id={`${errorId}-feature`} className="mt-1 text-xs text-danger" role="alert">
-                  {shown.feature}
-                </p>
-              )}
-            </div>
-            <Input
-              placeholder="Reviewer"
-              aria-label="Reviewer"
-              value={reviewer}
-              onChange={(e) => setReviewer(e.target.value)}
-            />
-            {/* The phone's whole row: half of it cut "Choose a rating" short. */}
-            <div className="col-span-2 min-w-0 sm:col-span-1">
-              <select
-                aria-label="Reviewer rating, 1 to 5"
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
-                value={rating ?? ""}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  setRating(
-                    e.target.value !== "" && n >= 1 && n <= 5 ? (n as HitlReview["rating"]) : null
-                  );
-                }}
-                aria-invalid={shown.rating ? true : undefined}
-                aria-describedby={shown.rating ? `${errorId}-rating` : undefined}
+              {/* A narrow card's whole row: half of it cut "Choose a rating" short. */}
+              <div className="col-span-2 min-w-0 @2xl:col-span-1">
+                {/* A native menu holds no pictures, so the chosen one stands beside it. */}
+                <div className="flex items-center gap-2">
+                  <InkArt
+                    drawing={rating === null ? UNRATED : RATING_ART[rating - 1]}
+                    still
+                    className="h-10 w-10 shrink-0"
+                  />
+                  <select
+                    aria-label="Reviewer rating, 1 to 5"
+                    className="w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                    value={rating ?? ""}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      setRating(
+                        e.target.value !== "" && n >= 1 && n <= 5
+                          ? (n as HitlReview["rating"])
+                          : null
+                      );
+                    }}
+                    aria-invalid={shown.rating ? true : undefined}
+                    aria-describedby={shown.rating ? `${errorId}-rating` : undefined}
+                  >
+                    <option value="">Choose a rating</option>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        Rating {n}/5
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {shown.rating && (
+                  <p id={`${errorId}-rating`} className="mt-1 text-xs text-danger" role="alert">
+                    {shown.rating}
+                  </p>
+                )}
+              </div>
+              <div
+                className="col-span-2 flex flex-wrap items-center gap-2 @2xl:col-span-3"
+                data-scale-invalid={shown.agreed ? "true" : undefined}
               >
-                <option value="">Choose a rating</option>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    Rating {n}/5
-                  </option>
-                ))}
-              </select>
-              {shown.rating && (
-                <p id={`${errorId}-rating`} className="mt-1 text-xs text-danger" role="alert">
-                  {shown.rating}
-                </p>
-              )}
-            </div>
-            <div
-              className="col-span-2 sm:col-span-3 flex flex-wrap items-center gap-2"
-              data-scale-invalid={shown.agreed ? "true" : undefined}
-            >
-              {/* The radio group carries the same name; this is the visible label. */}
-              <span className="text-sm text-text" aria-hidden="true">
-                Did the reviewer agree with the model output?
-              </span>
-              <ToggleGroup
-                label="Did the reviewer agree with the model output?"
-                size="sm"
-                options={AGREEMENT_OPTIONS}
-                value={agreed === null ? null : agreed ? "agreed" : "disagreed"}
-                onValueChange={(v) => setAgreed(v === "agreed")}
-                aria-describedby={shown.agreed ? `${errorId}-agreed` : undefined}
-              />
-              {shown.agreed && (
-                <p id={`${errorId}-agreed`} className="w-full text-xs text-danger" role="alert">
-                  {shown.agreed}
-                </p>
-              )}
+                {/* The radio group carries the same name; this is the visible label. */}
+                <span className="text-sm text-text" aria-hidden="true">
+                  Did the reviewer agree with the model output?
+                </span>
+                <ToggleGroup
+                  label="Did the reviewer agree with the model output?"
+                  size="sm"
+                  options={AGREEMENT_OPTIONS}
+                  className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]"
+                  value={agreed === null ? null : agreed ? "agreed" : "disagreed"}
+                  onValueChange={(v) => setAgreed(v === "agreed")}
+                  aria-describedby={shown.agreed ? `${errorId}-agreed` : undefined}
+                />
+                {shown.agreed && (
+                  <p id={`${errorId}-agreed`} className="w-full text-xs text-danger" role="alert">
+                    {shown.agreed}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
           <Textarea
@@ -464,7 +508,7 @@ export function HitlQualityClient() {
                 </Button>
               </div>
             )}
-            <ul className="space-y-1.5">
+            <ul className="divide-y divide-border border-y border-border">
               {/* R11-fix: render `validList` instead of raw `list`. A
                   persisted entry with non-string `loggedAt` (older schema
                   or hand-edited localStorage) crashed `x.loggedAt.slice(0,10)`
@@ -476,25 +520,22 @@ export function HitlQualityClient() {
                 .map((x) => (
                   <li
                     key={x.id}
-                    className="flex flex-wrap items-center gap-x-2 gap-y-1 border border-border bg-surface-deep rounded p-2 text-sm"
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-2 text-sm"
                   >
                     <span className="font-mono text-xs text-sub">{savedDay(x.loggedAt)}</span>
-                    <span
-                      className="font-bold w-6 text-center"
-                      style={{
-                        color: themed(
-                          x.rating >= 4 ? "#00ff88" : x.rating <= 2 ? "#ff6b6b" : "#ffaa00"
-                        ),
-                      }}
-                    >
-                      {x.rating}
-                    </span>
+                    <InkArt
+                      drawing={RATING_ART[x.rating - 1] ?? UNRATED}
+                      still
+                      className="h-7 w-7 shrink-0"
+                    />
+                    <span className="w-4 font-bold text-text">{x.rating}</span>
                     {x.feature && <span className="min-w-0 text-text">{x.feature}</span>}
                     {x.reviewer && <span className="min-w-0 text-xs text-sub">— {x.reviewer}</span>}
                     <span className="ml-auto flex shrink-0 items-center gap-2">
                       <span
-                        className={`text-xs ${x.agreedWithModel ? "text-success" : "text-danger"}`}
+                        className={`inline-flex items-center gap-1 text-xs ${x.agreedWithModel ? "text-success" : "text-danger"}`}
                       >
+                        <SameOrNot same={x.agreedWithModel} />
                         {x.agreedWithModel ? "agreed" : "disagreed"}
                       </span>
                       <button
@@ -522,25 +563,50 @@ export function HitlQualityClient() {
   );
 }
 
+/** An equals sign, or one struck through. */
+function SameOrNot({ same }: { same: boolean }) {
+  return (
+    <svg viewBox="0 0 14 14" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" focusable="false">
+      <path
+        d={
+          same
+            ? "M2.4 4.8L11.6 4.6M2.4 9.4L11.6 9.2"
+            : "M2.4 4.8L11.6 4.6M2.4 9.4L11.6 9.2M9.6 1.4L4.4 12.8"
+        }
+        className="ink-rule"
+        stroke="currentColor"
+        strokeWidth={1.9}
+      />
+    </svg>
+  );
+}
+
+/** The number stays the label's next sibling, and its detail the one after: the tests read them so. */
 function KPI({
   label,
   value,
   detail,
-  tone = "default",
+  art,
+  children,
 }: {
   label: string;
   value: string;
   /** The count behind a rate, e.g. "3 of 4 reviews". */
   detail?: string;
-  tone?: "default" | "ok" | "danger";
+  art?: InkDrawing;
+  children?: ReactNode;
 }) {
-  const colorClass =
-    tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
   return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
-      {detail && <div className="text-xs text-sub mt-0.5">{detail}</div>}
-    </div>
+    <Card className="taped border-border bg-surface" style={turnOf(label, 7)}>
+      <CardContent className="p-3 sm:p-4">
+        {art && (
+          <InkArt drawing={art} still rich className="float-right -mr-1 -mt-1 ml-2 h-12 w-12" />
+        )}
+        <div className="text-xs text-sub">{label}</div>
+        <div className="mt-1 font-data text-2xl font-semibold leading-tight text-text">{value}</div>
+        {detail && <div className="mt-0.5 text-xs text-sub">{detail}</div>}
+        {children}
+      </CardContent>
+    </Card>
   );
 }

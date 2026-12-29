@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { part } from "@/components/shared/page-part";
 import { Flag, RotateCcw, X } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,9 @@ import type { DebriefActions } from "./debrief-panel";
 import type { DebtActions } from "./debt-view";
 import type { DotsActions } from "./dots-view";
 import type { FbActions } from "./featureban-view";
+import { LineUp } from "./line-up";
 import type { PennyActions } from "./penny-view";
+import { GAME_ART } from "./pictures";
 import { runLine } from "./saved-games";
 
 // Each game's view, and the debrief with its AI kit and Send to menu, load
@@ -72,7 +75,13 @@ export function RunView({ run, actions }: { run: FlowGameRun; actions: RunAction
   return (
     <section aria-labelledby="fg-run-title" className="space-y-4">
       <div className="flex flex-wrap items-start gap-2 rounded-lg border border-border bg-card p-4">
-        <div className="min-w-0 flex-1 basis-64">
+        <InkArt
+          drawing={GAME_ART[run.game]}
+          still
+          rich
+          className="mr-1 h-14 w-14 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]"
+        />
+        <div className="min-w-0 flex-1 basis-44 sm:basis-64">
           <h2
             id="fg-run-title"
             tabIndex={-1}
@@ -81,13 +90,15 @@ export function RunView({ run, actions }: { run: FlowGameRun; actions: RunAction
           >
             {run.title}
           </h2>
-          <p className="text-xs text-sub">{runLine(run)}</p>
+          {/* Clear of the title's focus ring, which high contrast always draws. */}
+          <p className="mt-1.5 text-xs text-sub">{runLine(run)}</p>
           {word && run.players.length > 0 && (
             <p className="mt-1 break-words text-sm text-text">
               {word.charAt(0).toUpperCase()}
               {word.slice(1)}s: {run.players.join(", ")}
             </p>
           )}
+          <LineUp run={run} className="mt-2" />
           {run.finishedAt && !example && (
             <AmrBeside picture={AMR_WELL_PLAYED} className="mt-2">
               <p className="text-sm text-sub">Finished. Only the debrief changes now.</p>

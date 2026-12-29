@@ -20,6 +20,9 @@
      and its toolbars and selection colour follow these tokens. */
   .light .board-stage,
   [data-theme="light"] .board-stage,
+  /* On its own too, so a sample of the dark theme can stand on a light page
+     (Settings, Appearance). */
+  [data-theme="dark"],
   :root {
     /* Native controls (date pickers, scrollbars, select menus) match the paper. */
     color-scheme: dark;
@@ -113,7 +116,8 @@
 
     /* Pigments: what a rich drawing is painted with (components/ink, InkArt
        `rich`). The tokens above are chosen to be read as words, so as paint they
-       turn to mud. These carry no words and never colour data or controls. */
+       turn to mud. They fill drawings and the painted things inside a tool, and
+       never a word, a border, a control or a chart's data (DNA-SPEC §9). */
     --pigment-accent: #35a894;
     --pigment-accent2: #5f97dc;
     --pigment-accent3: #b985c4;
@@ -190,6 +194,10 @@
   :where(input, textarea, select):where(:not([dir], [data-canvas-object-id] *)) {
     unicode-bidi: plaintext;
     text-align: left;
+  }
+  /* A choice or a hint too long for its box ends in "…", not in half a letter. */
+  :where(select, input:placeholder-shown) {
+    text-overflow: ellipsis;
   }
   /* A name cut to fit a chart or a diagram ends in its "…" too. */
   :where(svg text):where(:not([dir], [data-canvas-object-id] *)) {
@@ -326,11 +334,12 @@
     --destructive: #ff6b6b;
     --destructive-foreground: #000000;
     --success: #00ffaa;
-    --warning: #ffd400;
+    /* Orange, not the accent's yellow: a card that warns looked like any other. */
+    --warning: #ffa01f;
     --danger: #ff6b6b;
     --info: #7cc4ff;
     --neon-green: #00ffaa;
-    --neon-amber: #ffd400;
+    --neon-amber: #ffa01f;
     --neon-magenta: #ff7eff;
     --chart-1: #00e1ff;
     --chart-2: #ff00aa;
@@ -351,6 +360,29 @@
   [data-theme="hc"] a {
     text-decoration: underline;
   }
+  /* A card's state is in its edge, and a soft tint of the colour is a dim line on black:
+     the card to look at first was the hardest to see. The whole colour instead. */
+  .hc :is([class^="border-accent/"], [class*=" border-accent/"]) {
+    border-color: var(--accent);
+  }
+  .hc :is([class^="border-warning/"], [class*=" border-warning/"]) {
+    border-color: var(--warning);
+  }
+  .hc :is([class^="border-success/"], [class*=" border-success/"]) {
+    border-color: var(--success);
+  }
+  .hc :is([class^="border-info/"], [class*=" border-info/"]) {
+    border-color: var(--info);
+  }
+  .hc
+    :is(
+      [class^="border-danger/"],
+      [class*=" border-danger/"],
+      [class^="border-destructive/"],
+      [class*=" border-destructive/"]
+    ) {
+    border-color: var(--danger);
+  }
   /* The selected tab: light and dark raise it with a fill and a shadow,
    * and HC flattens both (no shadows, near-black surfaces), so it looked
    * like every other tab. A solid accent ring inside it marks it instead. */
@@ -358,25 +390,28 @@
   [data-theme="hc"] [role="tab"][data-state="active"] {
     box-shadow: inset 0 0 0 2px var(--accent);
   }
+  /* A switch that is off stands open. Filled with the edge's white it was the
+   * brightest thing on the page, and read as on. */
+  .hc [role="switch"][data-state="unchecked"] {
+    background-color: var(--bg);
+    border-color: var(--border);
+  }
+  .hc [role="switch"][data-state="unchecked"] > span {
+    background-color: var(--border);
+  }
   /* Canvas objects use sticky/shape colours baked into inline styles
    * (sticky background, shape stroke). In HC mode we paint a solid
    * white 2px outline on top so borders are unambiguously visible
    * against the pure-black HC background — fills can stay decorative,
    * but the boundary MUST be visible. `outline-offset: -2px` puts the
    * outline inside the box so it doesn't get clipped by the parent
-   * camera transform. */
+   * camera transform. Any shape but a rectangle, a line, a pen stroke
+   * and plain text have no box to show: their own line is the boundary,
+   * and a square round it was a second shape. */
   .hc [data-canvas-object-kind="sticky"],
   [data-theme="hc"] [data-canvas-object-kind="sticky"],
-  .hc [data-canvas-object-kind="rect"],
-  [data-theme="hc"] [data-canvas-object-kind="rect"],
-  .hc [data-canvas-object-kind="ellipse"],
-  [data-theme="hc"] [data-canvas-object-kind="ellipse"],
-  .hc [data-canvas-object-kind="diamond"],
-  [data-theme="hc"] [data-canvas-object-kind="diamond"],
-  .hc [data-canvas-object-kind="triangle"],
-  [data-theme="hc"] [data-canvas-object-kind="triangle"],
-  .hc [data-canvas-object-kind="text"],
-  [data-theme="hc"] [data-canvas-object-kind="text"],
+  .hc [data-canvas-object-kind="rect"]:not([data-shape-variant]),
+  [data-theme="hc"] [data-canvas-object-kind="rect"]:not([data-shape-variant]),
   .hc [data-canvas-object-kind="frame"],
   [data-theme="hc"] [data-canvas-object-kind="frame"],
   .hc [data-canvas-object-kind="kanban"],
@@ -387,12 +422,6 @@
   [data-theme="hc"] [data-canvas-object-kind="image"],
   .hc [data-canvas-object-kind="embed"],
   [data-theme="hc"] [data-canvas-object-kind="embed"],
-  .hc [data-canvas-object-kind="line"],
-  [data-theme="hc"] [data-canvas-object-kind="line"],
-  .hc [data-canvas-object-kind="arrow"],
-  [data-theme="hc"] [data-canvas-object-kind="arrow"],
-  .hc [data-canvas-object-kind="freehand"],
-  [data-theme="hc"] [data-canvas-object-kind="freehand"],
   .hc [data-canvas-object-kind="timer"],
   [data-theme="hc"] [data-canvas-object-kind="timer"],
   .hc [data-canvas-object-kind="voting"],
@@ -1175,12 +1204,6 @@ html[data-presenting="true"] {
 #recharts_measurement_span {
   position: fixed !important;
 }
-.recharts-cartesian-grid line {
-  stroke: var(--rule);
-  stroke-dasharray: 0.5 5;
-  stroke-linecap: round;
-  stroke-width: 1.4;
-}
 .recharts-cartesian-axis-line {
   stroke: var(--border);
   stroke-width: 1;
@@ -1233,6 +1256,13 @@ html[data-presenting="true"] {
   stroke-linecap: round;
 }
 
+/* The point under the pointer: a little larger than one at rest (marks.tsx), in
+   the same ring of paper. Recharts' own ring is white on every theme. */
+.recharts-active-dot circle {
+  r: 6.5px;
+  stroke: var(--card);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .recharts-active-dot circle {
     transform-box: fill-box;
@@ -1273,6 +1303,10 @@ html[data-presenting="true"] {
 .recharts-legend-item {
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+/* The key beside a name carries its colour; the name is read, so it is ink. */
+.recharts-legend-item-text {
+  color: var(--sub) !important;
 }
 .recharts-tooltip-label {
   font-weight: 600;
@@ -1469,34 +1503,34 @@ html[data-presenting="true"] {
   }
   /* Paint is pigment, not the text colour of the same name; ink, sub and paper
      are the same as in a line. A mark on words (InkHighlight) keeps the token. */
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-accent {
     fill: var(--pigment-accent);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent2 {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-accent2 {
     fill: var(--pigment-accent2);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent3 {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-accent3 {
     fill: var(--pigment-accent3);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-success {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-success {
     fill: var(--pigment-success);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-warning {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-warning {
     fill: var(--pigment-warning);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-danger {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-danger {
     fill: var(--pigment-danger);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-info {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-info {
     fill: var(--pigment-info);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-moss {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-moss {
     fill: var(--pigment-moss);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-wood {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-wood {
     fill: var(--pigment-wood);
   }
-  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-plum {
+  :is(.ink-fill, .ink-wash, .ink-glaze, .ink-paint, .ink-tint).ink-fill-plum {
     fill: var(--pigment-plum);
   }
   /* A paper fill is opaque: it covers the lines behind it (a balloon, a mug). */
@@ -1738,11 +1772,13 @@ html[data-presenting="true"] {
 }
 
 @media print {
-  .ink-art {
+  /* The title's drawing prints, and one that data is read on (InkArt `prints`). They
+     are left alone here, not shown again: one that its own class hides stays hidden. */
+  .ink-art:not([data-paper="lines"], [data-paper="lines"] *) {
     display: none !important;
   }
   /* The boxes made for it too, or the page prints with holes in it. */
-  .ink-lean,
+  .ink-lean:not([data-paper="lines"]),
   .ink-scene,
   .ink-slot {
     display: none !important;
@@ -1750,6 +1786,627 @@ html[data-presenting="true"] {
   /* On its own: a browser without :has() drops the whole rule it is in. */
   .job-plate:has(.ink-slot) {
     display: none !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   INSIDE A TOOL — the drawn things that hold a team's work (DNA-SPEC §9): the wash
+   behind a heading's icon, the tape on a figure's card, meters, playing cards,
+   boxes, and the lines of a diagram. Data keeps the tokens it was checked in;
+   paint only ever lies under ink, and thin enough to read words on.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+@layer components {
+  /* The tool's own colour: its page names the pigment its drawing is washed in
+     (ToolPageWrapper), and everything below takes it from there. A state (a
+     warning, a win) names its own with data-tone. */
+  :is(.tone-mark, .taped) {
+    --mark: var(--tool-pigment, var(--pigment-accent));
+  }
+  :is(.tone-mark, .taped)[data-tone="success"] {
+    --mark: var(--pigment-success);
+  }
+  :is(.tone-mark, .taped)[data-tone="warning"] {
+    --mark: var(--pigment-warning);
+  }
+  :is(.tone-mark, .taped)[data-tone="danger"] {
+    --mark: var(--pigment-danger);
+  }
+  :is(.tone-mark, .taped)[data-tone="info"] {
+    --mark: var(--pigment-info);
+  }
+
+  /* A heading's icon on a dab of watercolour. The dab lies outside the icon's
+     own box, and --turn gives each its own shape. */
+  .tone-mark {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-inline-end: 0.1875rem;
+    isolation: isolate;
+  }
+  .tone-mark::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -0.35rem;
+    border-radius: 58% 42% 55% 45% / 47% 60% 40% 53%;
+    background: var(--mark);
+    opacity: 0.28;
+    rotate: var(--turn, 0deg);
+  }
+
+  /* A strip of tape holding a card up. */
+  .taped {
+    position: relative;
+  }
+  .taped::before {
+    content: "";
+    position: absolute;
+    top: -0.42rem;
+    left: 1.1rem;
+    width: 2.5rem;
+    height: 0.8rem;
+    background: var(--mark);
+    opacity: 0.55;
+    rotate: var(--turn, -2.5deg);
+    clip-path: polygon(
+      0 10%,
+      3% 0,
+      97% 0,
+      100% 14%,
+      97% 32%,
+      100% 50%,
+      97% 70%,
+      100% 88%,
+      96% 100%,
+      3% 100%,
+      0 86%,
+      3% 66%,
+      0 48%,
+      3% 28%
+    );
+    pointer-events: none;
+  }
+
+  /* A meter: a tube drawn in the outline colour, the measure lying inside it.
+     The fill is the caller's token (bg-warning wins over the accent), so it is
+     read against the empty tube at 3:1 as before. */
+  .meter {
+    position: relative;
+    display: flex;
+    height: 0.75rem;
+    width: 100%;
+    overflow: hidden;
+    padding: 2px;
+    border: 1.5px solid var(--border);
+    border-radius: 6px 5px 7px 5px / 5px 7px 5px 6px;
+    background: var(--card);
+  }
+  .meter-sm {
+    height: 0.625rem;
+    padding: 1.5px;
+    border-width: 1.25px;
+  }
+  .meter-fill {
+    height: 100%;
+    flex: none;
+    border-radius: 3px 2px 3px 2px;
+    background-color: var(--accent);
+  }
+  /* Parts of one whole: a sliver of paper between each and the next. */
+  .meter-fill + .meter-fill {
+    border-left: 1.5px solid var(--card);
+  }
+
+  /* A box drawn with the pen: uneven corners and a flat shadow. For the parts
+     of a diagram laid out in HTML; a card that only groups a form stays a panel. */
+  .ink-box {
+    background-color: var(--card);
+    border: 1.75px solid var(--text);
+    border-radius: 9px 6px 10px 7px / 7px 10px 6px 9px;
+    box-shadow: 2.5px 2.5px 0
+      color-mix(in srgb, var(--ink-shade) calc(var(--ink-shade-opacity) * 100%), transparent);
+  }
+  /* A sticky note: the same box, in a pale coat of --note. */
+  .ink-note {
+    background-color: color-mix(
+      in srgb,
+      var(--note, var(--pigment-warning)) var(--note-coat, 26%),
+      var(--card)
+    );
+    border: 1.5px solid var(--text);
+    border-radius: 3px 5px 4px 6px / 4px 3px 6px 3px;
+    box-shadow: 2.5px 2.5px 0
+      color-mix(in srgb, var(--ink-shade) calc(var(--ink-shade-opacity) * 100%), transparent);
+  }
+
+  /* Written on in the dark theme, a thinner coat: the form's Save and Cancel were
+     faint on the full one (from 3.2:1). */
+  :root:not(.light, .hc) .ink-note:has(textarea, input:not([type="checkbox"], [type="radio"])) {
+    --note-coat: 10%;
+  }
+
+  /* A rubber stamp, for the one state a piece of work ends in: agreed, shipped,
+     superseded. Its colour is its text's; one to a card. */
+  .ink-stamp {
+    display: inline-block;
+    flex-shrink: 0;
+    margin: 4px;
+    padding: 0.0625rem 0.5rem;
+    border: 2px solid currentColor;
+    border-radius: 7px 5px 8px 4px / 5px 8px 4px 7px;
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+    background-color: var(--card);
+    font-family: var(--font-inter), system-ui, sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    rotate: -2.5deg;
+  }
+
+  /* Words somebody says: a box with a tail pointing at the speaker. The tail is a
+     turned square whose two outer sides are the outline, so it takes the box's
+     own paper. */
+  .ink-balloon {
+    --balloon: color-mix(in srgb, var(--note, var(--card)) 20%, var(--card));
+    position: relative;
+    margin-bottom: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    background-color: var(--balloon);
+    border: 1.75px solid var(--text);
+    border-radius: 16px 13px 18px 14px / 14px 17px 13px 16px;
+  }
+  .ink-balloon[data-tail]::after {
+    content: "";
+    position: absolute;
+    bottom: -0.5rem;
+    left: 1.5rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    background-color: var(--balloon);
+    border: 0 solid var(--text);
+    border-width: 0 1.75px 1.75px 0;
+    border-bottom-right-radius: 3px;
+    transform: skewX(24deg) rotate(45deg);
+    pointer-events: none;
+  }
+  .ink-balloon[data-tail="right"]::after {
+    left: auto;
+    right: 1.5rem;
+    transform: skewX(-24deg) rotate(45deg);
+  }
+  /* The speaker is over the balloon, not under it. */
+  .ink-balloon[data-up] {
+    margin-top: 0.625rem;
+    margin-bottom: 0;
+  }
+  .ink-balloon[data-up]::after {
+    top: -0.5rem;
+    bottom: auto;
+    transform: scaleY(-1) skewX(24deg) rotate(45deg);
+  }
+  .ink-balloon[data-up][data-tail="right"]::after {
+    transform: scaleY(-1) skewX(-24deg) rotate(45deg);
+  }
+
+  /* Things that happened one after another, down a page: one thread with a knot at
+     each. The list keeps its own markup and gives its items the room (pl-7), and
+     --knot sets how far down an item its knot sits, to line up with its first words. */
+  .ink-thread > * {
+    position: relative;
+  }
+  .ink-thread > *::before {
+    content: "";
+    position: absolute;
+    top: var(--knot, 0.25rem);
+    left: 0.25rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 1.75px solid var(--text);
+    border-radius: 54% 46% 50% 50% / 48% 54% 46% 52%;
+    background-color: color-mix(
+      in srgb,
+      var(--note, var(--tool-pigment, var(--pigment-accent))) 60%,
+      var(--card)
+    );
+    pointer-events: none;
+  }
+  .ink-thread > *:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--knot, 0.25rem) + 0.8rem);
+    bottom: calc(-1 * var(--knot, 0.25rem));
+    left: calc(0.65rem - 1px);
+    border-left: 2px solid var(--sub);
+    pointer-events: none;
+  }
+
+  /* Steps to follow, and points to take one by one: a plain <ol> or <ul> whose own
+     numbers and bullets are drawn, so it costs a page no markup. The empty string,
+     not `none`, keeps it a list to VoiceOver in Safari. */
+  .ink-steps,
+  .ink-points {
+    list-style-type: "";
+    padding-left: 0;
+  }
+  .ink-steps {
+    counter-reset: ink-step;
+  }
+  .ink-steps > li,
+  .ink-points > li {
+    position: relative;
+    padding-left: 2.25rem;
+  }
+  .ink-points > li {
+    padding-left: 1.25rem;
+  }
+  .ink-steps > li {
+    counter-increment: ink-step;
+  }
+  .ink-steps > li::before,
+  .ink-points > li::before {
+    content: "";
+    position: absolute;
+    top: 0.45em;
+    left: 0.125rem;
+    width: 0.6rem;
+    height: 0.55rem;
+    border: 1.5px solid var(--text);
+    border-radius: 54% 46% 50% 50% / 48% 54% 46% 52%;
+    background-color: color-mix(
+      in srgb,
+      var(--tool-pigment, var(--pigment-accent)) 60%,
+      var(--card)
+    );
+    pointer-events: none;
+  }
+  .ink-steps > li::before {
+    content: counter(ink-step);
+    top: -0.1rem;
+    left: 0;
+    width: 1.55rem;
+    height: 1.5rem;
+    border-width: 1.75px;
+    background-color: color-mix(
+      in srgb,
+      var(--tool-pigment, var(--pigment-accent)) 30%,
+      var(--card)
+    );
+    color: var(--text);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.3rem;
+    text-align: center;
+  }
+  .ink-steps > li:nth-child(2n)::before,
+  .ink-points > li:nth-child(2n)::before {
+    border-radius: 47% 53% 46% 54% / 55% 46% 54% 45%;
+  }
+
+  /* A diagram's lines, paint and words, in an SVG that holds data: unlike
+     .ink-art it stands still, prints, and may be pointed at. .ink-paint fills a
+     shape that carries no words, .ink-tint one that does. */
+  .ink-rule {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ink-paint {
+    stroke: none;
+    opacity: 0.6;
+  }
+  .ink-tint {
+    stroke: none;
+    opacity: 0.2;
+  }
+  .ink-paint.ink-fill-paper,
+  .ink-tint.ink-fill-paper {
+    opacity: 1;
+  }
+  .ink-word {
+    fill: var(--text);
+    font-family: var(--font-inter), system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .ink-word-sub {
+    fill: var(--sub);
+    font-weight: 500;
+  }
+
+  /* A pin on a map, or a lamp: an inked rim round its own colour, and the light
+     on its head. */
+  .ink-dot {
+    position: relative;
+  }
+  /* A number stands where the light would catch it. */
+  .ink-dot[data-mark]::before {
+    background: none;
+  }
+  .ink-dot::before {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border: 1.75px solid var(--text);
+    border-radius: 52% 48% 50% 50% / 49% 52% 48% 51%;
+    background: radial-gradient(
+      circle at 34% 30%,
+      color-mix(in srgb, white 60%, transparent) 0 14%,
+      transparent 15%
+    );
+    pointer-events: none;
+  }
+
+  /* A tree's branches: each part's list hangs from the card above it by a trunk,
+     and a twig curves out of that to every card. --twig is the list's indent. */
+  .ink-tree {
+    --twig: 0.75rem;
+  }
+  .ink-tree > li {
+    position: relative;
+  }
+  .ink-tree > li::before {
+    content: "";
+    position: absolute;
+    top: -0.5rem;
+    left: calc(var(--twig) * -1);
+    width: var(--twig);
+    height: 2rem;
+    border: 0 solid var(--sub);
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 0.85rem 0.95rem;
+    pointer-events: none;
+  }
+  .ink-tree > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 0.5rem;
+    bottom: 0;
+    left: calc(var(--twig) * -1);
+    border-left: 2px solid var(--sub);
+    pointer-events: none;
+  }
+  @media (min-width: 768px) {
+    .ink-tree {
+      --twig: 1.5rem;
+    }
+  }
+
+  /* A playing card's corners. Written by CSS: a second copy of the value in the
+     page would be read out, and found, twice. */
+  .play-index::before,
+  .play-index::after {
+    content: attr(data-index);
+    content: attr(data-index) / "";
+    position: absolute;
+    font-family: var(--font-mono), monospace;
+    font-weight: 700;
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--sub);
+  }
+  .play-index::before {
+    top: 5px;
+    left: 6px;
+  }
+  .play-index::after {
+    right: 6px;
+    bottom: 5px;
+    rotate: 180deg;
+  }
+
+  /* High contrast: outlines and words, no paint, tape or shadow. */
+  .hc :is(.tone-mark, .taped)::before {
+    display: none;
+  }
+  .hc :is(.ink-paint, .ink-tint):not(.ink-fill-paper) {
+    display: none;
+  }
+  .hc :is(.ink-box, .ink-note, .ink-balloon) {
+    --balloon: var(--card);
+    background-color: var(--card);
+    box-shadow: none;
+  }
+  .hc .ink-steps > li::before,
+  .hc .ink-points > li::before,
+  .hc .ink-thread > *::before {
+    background-color: var(--card);
+  }
+}
+
+@media print {
+  .tone-mark::before,
+  .taped::before {
+    display: none;
+  }
+  /* A fill that is data, or that a number is read on. */
+  .meter,
+  .ink-dot {
+    print-color-adjust: exact;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   ON PAPER — any page, printed (DNA-SPEC §9). A white sheet in the light colours,
+   whatever the screen shows (lib/theme/theme.ts switches them as printing starts):
+   the tool's drawing as pen lines beside its title, panels as outlines, and the
+   team's work. The site's own furniture and what can only be pressed stay behind.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+@page {
+  margin: 14mm 12mm;
+}
+
+@media print {
+  :is(
+    [data-chrome="header"],
+    [data-chrome="sidebar"],
+    [data-sidebar-scrim],
+    [data-chrome="network"],
+    [data-chrome="sync-notice"],
+    [data-chrome="newer-copy"],
+    [data-chrome="keep-work"],
+    [data-chrome="tool-toolbar"],
+    [data-chrome="next-step"],
+    [data-chrome="related"],
+    [data-sonner-toaster]
+  ) {
+    display: none !important;
+  }
+  /* Amr stands once, at the end of the last sheet: held to the window's corner, he was
+     printed on every sheet, over its words. What he says and his chat are the screen's. */
+  [data-amr-button] {
+    position: relative !important;
+    inset: auto !important;
+    display: block !important;
+    margin: 0.75rem 0 0 auto !important;
+    break-before: avoid;
+    break-inside: avoid;
+  }
+  [data-amr-button][data-launcher],
+  [data-amr-bubble-region],
+  #amr-panel {
+    display: none !important;
+  }
+  /* A button that shows a choice, or that is a line of words (.text-left), stays. */
+  :is(button, a)[data-variant]:not([aria-pressed], [role], .text-left) {
+    display: none !important;
+  }
+  /* Of a row of tabs, the open one says what is on the sheet. */
+  [role="tab"][data-state="inactive"] {
+    display: none !important;
+  }
+
+  /* One column of paper: boxes that fill a screen would break across pages badly. */
+  .toolkit-shell,
+  .toolkit-shell > div {
+    display: block !important;
+    min-height: 0 !important;
+  }
+  #main-content,
+  .container-tool {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  /* Room for a slip or an outline that reaches a little past its box. */
+  #main-content {
+    padding-inline: 0.25rem !important;
+  }
+  :is([class~="sticky"], [class*=":sticky"]) {
+    position: static !important;
+  }
+  /* Nothing scrolls on paper: a wide table opens out, and the browser scales the
+     sheet down to take it. */
+  :is(
+    [class*="overflow-x-auto"],
+    [class*="overflow-y-auto"],
+    [class~="overflow-auto"],
+    .table-wrap-responsive,
+    .scroll-x-snap,
+    [data-radix-scroll-area-viewport]
+  ) {
+    max-height: none !important;
+    overflow: visible !important;
+    mask-image: none !important;
+  }
+
+  /* Outlines, not shadows. A ring is a shadow too, and says what is chosen. */
+  * {
+    --tw-shadow: 0 0 transparent !important;
+  }
+  .panel {
+    border-color: var(--text);
+    box-shadow: none !important;
+  }
+
+  /* A line, a row or a drawn slip is never cut in two, nor a heading left at a page's foot. */
+  :is(li, tr, figure, blockquote, .taped, .ink-box, .ink-note, .ink-balloon, .ink-stamp) {
+    break-inside: avoid;
+  }
+  /* A folded box is one line: cut in two, its empty edge took a sheet of its own. */
+  details:not([open]) {
+    break-inside: avoid;
+  }
+  :is(h1, h2, h3, h4, caption) {
+    break-after: avoid;
+  }
+  /* A panel's top is one piece with its heading: else its empty edge stayed at a
+     page's foot, and the heading went to the next. */
+  .panel > :first-child:not(:last-child):has(> :is(h2, h3, h4), > div > :is(h2, h3, h4)) {
+    break-inside: avoid;
+    break-after: avoid;
+  }
+  /* A heading that sorts: Chrome leaves a button's box out where a table's head is
+     repeated on the next sheet, but not the words of one without a box. */
+  thead button:not([hidden], .hidden, [class*="print:hidden"]) {
+    display: contents !important;
+  }
+  /* On its own: a browser without :has() drops the whole rule it is in. */
+  .panel:has(.recharts-responsive-container) {
+    break-inside: avoid;
+  }
+
+  /* A chart was measured for the screen, in a box of no size of its own: it
+     shrinks to the sheet if it is wider, its key below it. */
+  .recharts-responsive-container > div {
+    width: 100% !important;
+    height: auto !important;
+  }
+  /* Its box had the screen's height, and left a band of empty paper under it. */
+  .recharts-responsive-container,
+  :has(> .recharts-responsive-container) {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  .recharts-wrapper,
+  .recharts-surface {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .recharts-legend-wrapper {
+    position: static !important;
+    width: 100% !important;
+  }
+  /* What a page colours from its data, and the choice that is made, are ink; the
+     browser may leave out any other fill. A switch that is off is a choice too, and
+     light words need the dark fill they stand on. */
+  :is(
+    [style*="background"],
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [data-state="on"],
+    [role="switch"],
+    [class~="bg-primary"],
+    [class~="bg-accent"],
+    .toolkit-browse
+  ) {
+    print-color-adjust: exact;
+  }
+  [role="switch"] {
+    border-color: var(--border) !important;
+  }
+  /* Where the keyboard was says nothing on paper. */
+  :focus {
+    outline: none !important;
+  }
+  :focus:not([aria-pressed], [aria-checked], [aria-selected], [aria-current]) {
+    --tw-ring-shadow: 0 0 transparent !important;
+  }
+  /* All of what was typed, not the part that was scrolled into view. */
+  textarea {
+    height: auto !important;
+    field-sizing: content;
+  }
+
+  /* A drawing that prints is pen lines: no paint. */
+  [data-paper="lines"]
+    :is(.ink-wash-group, .ink-glaze, .ink-shade, .ink-fill:not(.ink-fill-paper)) {
+    display: none !important;
+  }
+  [data-paper="lines"] .ink-line {
+    animation: none !important;
   }
 }
 
@@ -2028,6 +2685,12 @@ body:has(dialog[open]) [data-sonner-toaster] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  /* Recharts sets a label's size here and reads its width at once. Even 0.01 ms
+     of transition hands it the size before: names wrapped as if they stood at 16 px. */
+  #recharts_measurement_span {
+    transition: none !important;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -2235,6 +2898,10 @@ body:has(dialog[open]) [data-sonner-toaster] {
     textarea:not([data-own-font]),
     select:not([data-own-font]) {
       font-size: max(16px, 1rem) !important;
+    }
+    /* Match the touch font above, including boxes that specify a smaller desktop leading. */
+    textarea:not([data-own-font]) {
+      line-height: 1.5 !important;
     }
   }
 

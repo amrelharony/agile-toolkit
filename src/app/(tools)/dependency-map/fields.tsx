@@ -29,7 +29,9 @@ export function ChoiceField<T extends string>({
   error,
   hint,
   required,
+  showDescriptions,
   className,
+  groupClassName,
 }: {
   label: string;
   options: ToggleOption<T>[];
@@ -38,7 +40,11 @@ export function ChoiceField<T extends string>({
   error?: string;
   hint?: ReactNode;
   required?: boolean;
+  /** Tiles only: what each option means, under its word. */
+  showDescriptions?: boolean;
   className?: string;
+  /** How the options lie, e.g. a grid. */
+  groupClassName?: string;
 }) {
   return (
     <div
@@ -56,6 +62,8 @@ export function ChoiceField<T extends string>({
         options={options}
         value={value}
         onValueChange={onChange}
+        showDescriptions={showDescriptions}
+        className={groupClassName}
       />
       {hint && <p className="text-xs text-sub">{hint}</p>}
       {error && (

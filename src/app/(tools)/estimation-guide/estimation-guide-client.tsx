@@ -66,6 +66,7 @@ import {
   type GuideEntries,
   type ReferenceStory,
 } from "./references";
+import { ScaleCard } from "./guide-art";
 import { ReferenceStoriesField } from "./reference-stories";
 import { isScaleAtDefaults, restoreScale, withScaleReset, type ScaleMaps } from "./scale-reset";
 import { useEstimationGuideStore } from "./store";
@@ -637,9 +638,11 @@ export function EstimationGuideClient() {
       <ReadyFieldset>
         <div
           ref={gridRef}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+          // As many to a row as leave the words beside each card room to be read: the
+          // page is a good deal narrower than the window while the sidebar is open.
+          className="grid grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4"
         >
-          {activeScale.values.map((val) => {
+          {activeScale.values.map((val, i) => {
             const key = String(val);
             const pinned = pinnedOf(val);
             const pinnedIdsHere = pinnedIds(maps.referenceStoryIds, activeScale.name, val);
@@ -647,39 +650,37 @@ export function EstimationGuideClient() {
             return (
               <Card
                 key={key}
-                className="bg-card border-border hover:border-accent-cyan/30 transition-colors duration-200"
+                className="bg-card border-border hover:border-accent-cyan/30 transition-colors duration-200 print:break-inside-avoid"
               >
-                <CardContent className="p-5 space-y-3">
-                  {/* Value */}
-                  <div className="text-center">
-                    <span className="text-4xl font-data font-bold text-accent">{val}</span>
-                  </div>
-
-                  {/* Description */}
-                  <div className="space-y-1">
-                    <label
-                      htmlFor={`${uid}-${key}-description`}
-                      className="text-xs font-medium text-sub uppercase tracking-wider"
-                    >
-                      Description
-                    </label>
-                    <Textarea
-                      id={`${uid}-${key}-description`}
-                      value={descriptionOf(val)}
-                      onChange={(e) =>
-                        handleDescriptionChange(entryKey(activeScale.name, val), e.target.value)
-                      }
-                      placeholder="Describe what this estimate means..."
-                      rows={3}
-                      className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm focus-visible:ring-accent-cyan/50"
-                    />
+                <CardContent className="p-5 space-y-3 @container">
+                  {/* The card itself, and what it means beside it */}
+                  <div className="flex items-start gap-3 @[18rem]:gap-4">
+                    <ScaleCard value={key} turned={i % 2 === 1} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <label
+                        htmlFor={`${uid}-${key}-description`}
+                        className="text-xs font-medium text-sub"
+                      >
+                        Description
+                      </label>
+                      <Textarea
+                        id={`${uid}-${key}-description`}
+                        value={descriptionOf(val)}
+                        onChange={(e) =>
+                          handleDescriptionChange(entryKey(activeScale.name, val), e.target.value)
+                        }
+                        placeholder="Describe what this estimate means..."
+                        rows={5}
+                        className="min-h-[118px] resize-none border-border bg-bg px-2.5 text-text placeholder:text-sub text-sm [field-sizing:content] focus-visible:ring-accent-cyan/50"
+                      />
+                    </div>
                   </div>
 
                   {/* Example */}
                   <div className="space-y-1">
                     <label
                       htmlFor={`${uid}-${key}-example`}
-                      className="text-xs font-medium text-sub uppercase tracking-wider"
+                      className="text-xs font-medium text-sub"
                     >
                       Example
                     </label>
@@ -691,7 +692,7 @@ export function EstimationGuideClient() {
                       }
                       placeholder="Add a team-specific example..."
                       rows={2}
-                      className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm focus-visible:ring-accent-cyan/50"
+                      className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm [field-sizing:content] focus-visible:ring-accent-cyan/50"
                     />
                   </div>
 
@@ -720,7 +721,7 @@ export function EstimationGuideClient() {
           className="mt-6 flex flex-col gap-3 rounded-lg border border-accent/30 bg-accent/5 p-4 sm:flex-row sm:items-center"
         >
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-accent">Next step</p>
+            <p className="text-xs font-semibold text-accent">Next step</p>
             <h2 id={`${uid}-next`} className="mt-0.5 text-sm font-semibold text-text">
               {queued > 0 ? "Estimate the queue in Planning Poker" : "Size the unsized stories"}
             </h2>

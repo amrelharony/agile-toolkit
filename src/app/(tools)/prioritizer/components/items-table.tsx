@@ -26,6 +26,7 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/shared/data-table";
+import { RankMark } from "@/components/ink/ink-circle";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { IconButton } from "@/components/ui/icon-button";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
@@ -150,6 +151,7 @@ export function ItemsTable({
       methodId={id}
       result={r.results[id]}
       period={period}
+      atEnd={view === "card"}
       onSave={(values) => onSaveScores(r.item.id, id, values)}
       triggerRef={id === HUB_EDITED[0] ? triggerRef(view, r.item.id) : undefined}
     />
@@ -179,9 +181,9 @@ export function ItemsTable({
     return place === undefined ? (
       <span className="text-xs text-sub">Not ordered yet</span>
     ) : (
-      <span className="font-data text-sm text-text">
+      <span>
         <span className="sr-only">Rank </span>
-        {place}
+        <RankMark rank={place} />
       </span>
     );
   };
@@ -220,7 +222,12 @@ export function ItemsTable({
 
   return (
     // Focusable only from code: where a delete leaves focus when no row is left.
-    <div ref={box} tabIndex={-1} className="rounded focus:outline-none">
+    // On paper the column of the bins is left out: it prints empty, and the names need its room.
+    <div
+      ref={box}
+      tabIndex={-1}
+      className="rounded focus:outline-none print:[&_:is(td,th)]:px-2 print:[&_:is(td,th):last-child]:hidden"
+    >
       {rows.length === 0 ? (
         emptyState
       ) : (

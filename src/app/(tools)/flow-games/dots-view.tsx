@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ListChecks, Play, Save } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,9 @@ import { runChartData, runTakeaway } from "@/lib/flow-games/model";
 import { DOT_RULES, FLOW_GAMES_LIMITS, type DotRule, type RunOf } from "@/lib/flow-games/state";
 import type { DockClaim } from "./timer";
 import { holderLine } from "./timer";
+import { FinishedNote } from "./dot-note";
 import { FlowClock } from "./flow-clock";
+import { DOT_RULE_ART } from "./pictures";
 import { RunChartView } from "./run-chart";
 
 export interface DotsActions {
@@ -54,18 +57,21 @@ export function DotsView({
   const full = rounds.length >= FLOW_GAMES_LIMITS.dotRounds;
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <ul className="list-disc space-y-1 pl-5 text-sm text-text">
-          {DOT_HOW_TO.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <p className="text-sm font-medium text-text">The rules, one a round:</p>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-sub">
-          {DOT_RULES.map((rule) => (
-            <li key={rule}>{dotRuleText({ rule })}.</li>
-          ))}
-        </ul>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-8">
+        <div className="min-w-0 space-y-2">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-text">
+            {DOT_HOW_TO.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="text-sm font-medium text-text">The rules, one a round:</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-sub">
+            {DOT_RULES.map((rule) => (
+              <li key={rule}>{dotRuleText({ rule })}.</li>
+            ))}
+          </ul>
+        </div>
+        <FinishedNote stations={run.players.length} />
       </div>
 
       {!readOnly && !full && (
@@ -86,12 +92,18 @@ export function DotsView({
         <SectionCard title="Rounds" icon={ListChecks} contentClassName="space-y-4">
           <ol className="space-y-2" aria-label="Rounds played">
             {rounds.map((r) => (
-              <li key={r.n} className="min-w-0 rounded-md border border-border p-3 text-sm">
-                <p className="font-medium text-text">
-                  {dotRoundLabel(r)} · {r.minutes} min
-                </p>
-                <p className="text-sub">{dotRoundLine(r)}</p>
-                {r.note && <p className="break-words text-text">{r.note}</p>}
+              <li
+                key={r.n}
+                className="flex min-w-0 items-start gap-3 rounded-md border border-border p-3 text-sm"
+              >
+                <InkArt drawing={DOT_RULE_ART[r.rule]} still className="h-10 w-10 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium text-text">
+                    {dotRoundLabel(r)} · {r.minutes} min
+                  </p>
+                  <p className="text-sub">{dotRoundLine(r)}</p>
+                  {r.note && <p className="break-words text-text">{r.note}</p>}
+                </div>
               </li>
             ))}
           </ol>
@@ -182,7 +194,11 @@ function NextRound({
             label="Rule"
             value={d.rule}
             onValueChange={(rule) => form.update({ rule })}
-            options={DOT_RULES.map((rule) => ({ value: rule, label: DOT_RULE_NAMES[rule] }))}
+            options={DOT_RULES.map((rule) => ({
+              value: rule,
+              label: DOT_RULE_NAMES[rule],
+              art: DOT_RULE_ART[rule],
+            }))}
           />
           <p className="text-sm text-sub">
             {dotRuleText({

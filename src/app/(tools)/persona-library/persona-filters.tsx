@@ -28,7 +28,7 @@ export function PersonaFiltersBar({
   const active = filters.tier !== "" || filters.evidence !== "" || filters.tag !== "";
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="flex flex-wrap gap-3 [&>*]:flex-1 [&>*]:basis-40">
         <Field label="Tier">
           {(p) => (
             <select

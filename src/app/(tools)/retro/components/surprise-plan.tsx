@@ -11,9 +11,11 @@
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { Play, Shuffle, X } from "lucide-react";
+import { Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiButton } from "@/components/ai";
+import { InkArt } from "@/components/ink/ink-art";
+import { formatPicture } from "@/components/retro/retro-formats/format-art";
 import { surprisePlanTask } from "@/lib/ai/tasks/retro.lite";
 import type { AiSource } from "@/lib/ai/task-types";
 import type { RetroFormat } from "@/lib/constants/retro-formats";
@@ -28,6 +30,10 @@ import {
 } from "@/lib/retro/surprise";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useSurpriseSprint } from "../use-surprise-facts";
+import { ACTIVITY_ART } from "./retro-art";
+import { SurpriseDice, faceOf } from "./surprise-dice";
+
+const BEFORE_THE_THROW = [5, 2] as const;
 
 export interface SurpriseStart {
   plan: SurprisePlan;
@@ -77,10 +83,26 @@ function SurpriseFitButton({
   );
 }
 
-function ActivityLine({ title, activity }: { title: string; activity: RetroActivity }) {
+function ActivityLine({
+  title,
+  activity,
+  kind,
+}: {
+  title: string;
+  activity: RetroActivity;
+  kind: keyof typeof ACTIVITY_ART;
+}) {
   return (
-    <div>
-      <dt className="text-xs font-semibold uppercase tracking-wider text-sub">{title}</dt>
+    <div className="ink-note relative min-h-20 py-3 pl-[4.75rem] pr-3 print:min-h-0 print:pl-3">
+      <dt className="text-xs font-semibold uppercase tracking-wider text-sub">
+        <InkArt
+          drawing={ACTIVITY_ART[kind]}
+          still
+          rich
+          className="absolute left-3 top-3 h-[3.25rem] w-[3.25rem]"
+        />
+        {title}
+      </dt>
       <dd className="text-sm text-text">
         <span className="font-medium">{activity.name}</span>{" "}
         <span className="text-xs text-sub">· {activity.minutes} min</span>
@@ -136,10 +158,16 @@ export function SurprisePlanPanel({
         type="button"
         variant="outline"
         onClick={shuffle}
-        className="gap-1.5"
+        className="gap-2 [&_[data-dice]]:h-7 [&_[data-dice]]:w-[2.7rem]"
         aria-expanded={plan !== null}
       >
-        <Shuffle className="h-4 w-4" aria-hidden="true" />
+        <SurpriseDice
+          faces={
+            plan
+              ? [faceOf(plan.format.id), faceOf(plan.opening.id + plan.closing.id)]
+              : BEFORE_THE_THROW
+          }
+        />
         {plan ? "Shuffle again" : "Surprise me"}
       </Button>
       {plan && (
@@ -148,13 +176,21 @@ export function SurprisePlanPanel({
           className="space-y-3 rounded-lg border border-accent/40 bg-card p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 id={headingId} className="text-sm font-bold text-text">
-                Surprise plan: {plan.format.name}
-              </h3>
-              <p className="text-xs text-sub">
-                {plan.format.columns.map((c) => c.label).join(" · ")}
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <InkArt
+                drawing={formatPicture(plan.format)}
+                still
+                rich
+                className="h-20 w-20 shrink-0"
+              />
+              <div className="min-w-0">
+                <h3 id={headingId} className="text-sm font-bold text-text">
+                  Surprise plan: {plan.format.name}
+                </h3>
+                <p className="text-xs text-sub">
+                  {plan.format.columns.map((c) => c.label).join(" · ")}
+                </p>
+              </div>
             </div>
             <Button
               type="button"
@@ -176,8 +212,8 @@ export function SurprisePlanPanel({
             </p>
           )}
           <dl className="grid gap-3 sm:grid-cols-2">
-            <ActivityLine title="Open with" activity={plan.opening} />
-            <ActivityLine title="Close with" activity={plan.closing} />
+            <ActivityLine title="Open with" activity={plan.opening} kind="opening" />
+            <ActivityLine title="Close with" activity={plan.closing} kind="closing" />
           </dl>
           {why && (
             <p className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-text">

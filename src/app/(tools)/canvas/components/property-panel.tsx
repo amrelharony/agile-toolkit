@@ -51,6 +51,7 @@ import {
   type PropertyBarMode,
 } from "./property-sections";
 import { AlignMenu, type AlignActions } from "./align-menu";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
 import { useCanvasStore } from "../use-canvas-store";
 import { useStylePatch } from "../hooks/use-style-patch";
 
@@ -533,7 +534,9 @@ function BarFrame({
       // has the selection bar and its Style peek instead, for an editor
       // (keepOnCompact).
       className={cn(
-        "flex w-max items-center bg-surface/95 border border-border rounded-lg shadow-lg backdrop-blur-sm max-w-[min(calc(100%-1rem),640px)]",
+        "flex w-max items-center max-w-[min(calc(100%-1rem),640px)]",
+        BAR_CORNERS,
+        BOARD_PAPER,
         !keepOnCompact && "compact-board:!hidden"
       )}
     >

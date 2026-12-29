@@ -20,8 +20,10 @@ import {
   findNodeByLabel,
 } from "@/lib/dependencies/edges";
 import type { Validation } from "@/lib/utils/form";
+import { KIND_ART } from "@/lib/ink/drawings/options/dependency-map";
 import { ChoiceField, SelectField } from "./fields";
 import { EDGE_KINDS, KIND_MEANING, type EdgeKind } from "./graph";
+import { LinkMark } from "./map-art";
 
 /** The map's own caps: a pasted essay shouldn't blow the storage quota. */
 export const LABEL_MAX = 240;
@@ -271,10 +273,20 @@ export function validateEdge(
   };
 }
 
-const KIND_OPTIONS = EDGE_KINDS.map((k) => ({ value: k, label: k, description: KIND_MEANING[k] }));
+const KIND_OPTIONS = EDGE_KINDS.map((k) => ({
+  value: k,
+  label: k,
+  description: KIND_MEANING[k],
+  art: KIND_ART[k],
+}));
 const STATUS_OPTIONS = DEPENDENCY_STATUSES.map((s) => ({
   value: s,
-  label: DEPENDENCY_STATUS_LABEL[s],
+  label: (
+    <span className="inline-flex items-center gap-1.5">
+      <LinkMark state={s} />
+      {DEPENDENCY_STATUS_LABEL[s]}
+    </span>
+  ),
 }));
 
 /** Owner, due date and note: the same in the add form and the editor. */
@@ -346,34 +358,37 @@ export function EdgeAddForm({
       submitLabel="Add dependency"
       submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
     >
-      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
-        <SelectField
-          selectRef={firstRef}
-          label="From"
-          required
-          placeholder="Choose a node"
-          options={options}
-          value={draft.from}
-          onChange={(from) => update({ from })}
-          error={errors.from}
-        />
-        <ChoiceField
-          label="Type"
-          required
-          options={KIND_OPTIONS}
-          value={draft.kind}
-          onChange={(kind) => update({ kind })}
-          error={errors.kind}
-        />
-        <SelectField
-          label="To"
-          required
-          placeholder="Choose a node"
-          options={options}
-          value={draft.to}
-          onChange={(to) => update({ to })}
-          error={errors.to}
-        />
+      {/* The three tiles keep their width: side by side only where both menus have room. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 items-start gap-3 @[48rem]:grid-cols-[1fr_auto_1fr]">
+          <SelectField
+            selectRef={firstRef}
+            label="From"
+            required
+            placeholder="Choose a node"
+            options={options}
+            value={draft.from}
+            onChange={(from) => update({ from })}
+            error={errors.from}
+          />
+          <ChoiceField
+            label="Type"
+            required
+            options={KIND_OPTIONS}
+            value={draft.kind}
+            onChange={(kind) => update({ kind })}
+            error={errors.kind}
+          />
+          <SelectField
+            label="To"
+            required
+            placeholder="Choose a node"
+            options={options}
+            value={draft.to}
+            onChange={(to) => update({ to })}
+            error={errors.to}
+          />
+        </div>
       </div>
       {/* Read back as a sentence: "needs" and "blocks" point opposite ways. */}
       <p className="min-h-5 text-xs text-sub" aria-live="polite">

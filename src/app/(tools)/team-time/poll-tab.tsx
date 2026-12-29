@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "@/components/motion/transition-link";
 import { CalendarPlus, Check, Plus, Sparkles, Trash2, Vote, Wand2 } from "lucide-react";
+import { DayClock } from "@/components/ink/day-clock";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
@@ -52,6 +53,8 @@ import { undoable } from "@/lib/utils/undoable";
 import { putBackDoc } from "@/lib/utils/put-back-doc";
 import { keptNote, undoNote } from "@/lib/utils/undo-note";
 import type { TeamTimeCtx } from "./context";
+import { SlotLeaf } from "./slot-leaf";
+import { VoteHands } from "./vote-hands";
 import { SELECT_CLASS } from "./fields";
 
 /** How many ranked times "Suggest times" shows. */
@@ -557,7 +560,8 @@ function PollCard({
 
   return (
     <li
-      className="space-y-2 rounded-lg border border-border bg-card p-3"
+      // With its answers open a poll is as long as a page: it may run on, its times may not.
+      className="space-y-2 rounded-lg border border-border bg-card p-3 print:break-inside-auto"
       aria-labelledby={headingId}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -640,24 +644,34 @@ function PollCard({
           // The best of poor times isn't one that most can make.
           const most = tally.yes + tally.maybe > poll.answers.length / 2;
           return (
-            <li key={s.id} className="rounded-md border border-border p-2">
+            <li key={s.id} className="rounded-md border border-border p-2 print:break-inside-avoid">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-text">
-                    {localDateTimeText(ctx.zone, start)}{" "}
-                    <span className="text-xs font-normal text-sub">({slotLabel(s.start)})</span>
-                    {isBest && (
-                      <span className="ml-2 text-xs text-success">
-                        {most ? "most can make it" : "best so far"}
-                      </span>
-                    )}
-                    {poll.chosenSlotId === s.id && (
-                      <span className="ml-2 text-xs text-success">chosen</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-sub">
-                    {tally.yes} yes · {tally.maybe} if needed · {tally.no} no
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <SlotLeaf
+                    day={localClock(ctx.zone, start).day}
+                    mark={poll.chosenSlotId === s.id ? "chosen" : isBest ? "best" : null}
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-medium text-text">
+                      {localDateTimeText(ctx.zone, start)}{" "}
+                      <span className="text-xs font-normal text-sub">({slotLabel(s.start)})</span>
+                      {isBest && (
+                        <span className="ml-2 text-xs text-success">
+                          {most ? "most can make it" : "best so far"}
+                        </span>
+                      )}
+                      {poll.chosenSlotId === s.id && (
+                        <span className="ml-2 text-xs text-success">chosen</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-sub">
+                      {tally.yes} yes · {tally.maybe} if needed · {tally.no} no
+                    </p>
+                    <VoteHands
+                      tally={tally}
+                      waiting={ctx.people.filter((p) => pickOf(p.id, s.id) === "").length}
+                    />
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <Button
@@ -703,10 +717,17 @@ function PollCard({
                     const label = `${ctx.name(p.id)}, ${slotLabel(s.start)}`;
                     return (
                       <li key={p.id} className="grid grid-cols-[1fr_auto] items-center gap-2">
-                        <span className="min-w-0 text-sm text-text">
-                          {ctx.name(p.id)}{" "}
-                          <span className="text-xs text-sub">
-                            {localDateTimeText(p.timeZone, start)}, {BURDEN_LABEL[b]}
+                        <span className="flex min-w-0 items-center gap-2">
+                          <DayClock
+                            minute={localClock(p.timeZone, start).minute}
+                            off={b > 0}
+                            className="h-8 w-8"
+                          />
+                          <span className="min-w-0 text-sm text-text">
+                            {ctx.name(p.id)}{" "}
+                            <span className="text-xs text-sub">
+                              {localDateTimeText(p.timeZone, start)}, {BURDEN_LABEL[b]}
+                            </span>
                           </span>
                         </span>
                         <select
@@ -788,7 +809,7 @@ function PollCard({
               {addError}
             </p>
           )}
-          <p className="text-sm">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <Link
               href={pollLinkHref(poll.title, quickVoteLabels(poll))}
               className="inline-flex items-center gap-1 text-accent underline underline-offset-2"

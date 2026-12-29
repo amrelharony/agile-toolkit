@@ -13,7 +13,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { dotMark } from "@/components/charts/marks";
+import { ruledNet, ruledRows } from "@/components/charts/ruled-grid";
 import { BAND_LABEL, SEISMOGRAPH_BANDS, type SeismographBand } from "@/lib/retro/seismograph";
 
 export interface SeismographPoint {
@@ -50,8 +52,6 @@ export function dayTicks(lastDay: number): number[] {
   return out;
 }
 
-const axis = { fill: chartTheme.axisColor, fontSize: 12 };
-
 /** The cards as dots: x the day, y the band's lane. */
 export function SeismographChart({
   points,
@@ -63,27 +63,23 @@ export function SeismographChart({
   return (
     <ResponsiveContainer width="100%" height={220}>
       <ScatterChart margin={{ top: 10, right: 8, left: 0, bottom: 0 }} accessibilityLayer={false}>
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" />
+        <CartesianGrid {...ruledNet} />
         <XAxis
+          {...baseAxis}
           type="number"
           dataKey="x"
           name="Day"
           domain={[0, Math.max(1, lastDay)]}
           ticks={dayTicks(lastDay)}
           allowDecimals={false}
-          tick={axis}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
         />
         <YAxis
+          {...valueAxis}
           type="number"
           dataKey="y"
           domain={[0.5, 3.5]}
           ticks={[1, 2, 3]}
           tickFormatter={(v: number) => LANE_LABEL[v] ?? ""}
-          tick={axis}
-          axisLine={false}
-          tickLine={false}
           width={56}
         />
         <Tooltip
@@ -129,26 +125,16 @@ export function MoodStripChart({
         margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid {...ruledRows} />
         <XAxis
+          {...baseAxis}
           type="number"
           dataKey="day"
           domain={[0, Math.max(1, lastDay)]}
           ticks={dayTicks(lastDay)}
           allowDecimals={false}
-          tick={axis}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          tickLine={false}
         />
-        <YAxis
-          type="number"
-          domain={[1, 5]}
-          ticks={[1, 3, 5]}
-          tick={axis}
-          axisLine={false}
-          tickLine={false}
-          width={56}
-        />
+        <YAxis {...valueAxis} type="number" domain={[1, 5]} ticks={[1, 3, 5]} width={56} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           labelFormatter={(day) => `Day ${day}`}
@@ -160,7 +146,7 @@ export function MoodStripChart({
           name="Team mood"
           stroke={colors.purple}
           strokeWidth={2}
-          dot={{ r: 3 }}
+          dot={dotMark(colors.purple)}
           isAnimationActive={false}
         />
       </LineChart>

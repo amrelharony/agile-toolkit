@@ -12,9 +12,10 @@
  */
 
 import { useId, useMemo } from "react";
-import { Check, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { TickBox } from "@/components/ink/tick-box";
+import { OwnerBadge } from "@/components/retro/owner-badge";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
@@ -110,28 +111,26 @@ export function LastRetroActions({
           return (
             <li
               key={action.id}
-              className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-cardH px-2.5 py-1.5"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border bg-cardH px-2.5 py-1.5"
             >
-              <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
-                {action.text}
+              <span className="flex min-w-0 flex-1 basis-40 items-center gap-2.5 text-sm text-text">
+                <TickBox state={done ? "done" : carried.has(action.id) ? "carried" : "open"} />
+                <span className="min-w-0 break-words">{action.text}</span>
               </span>
               {action.assignee && (
-                <span className="min-w-0 text-xs text-sub">{action.assignee}</span>
-              )}
-              {done && (
-                <span className="inline-flex items-center gap-1 text-xs text-success">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Done
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-sub">
+                  <OwnerBadge name={action.assignee} className="h-7 w-7" />
+                  <span className="min-w-0 break-words">{action.assignee}</span>
                 </span>
               )}
+              {done && <span className="text-xs font-medium text-success">Done</span>}
               {/* A done action isn't carried: its copy would be open work again. */}
               {carried.has(action.id) ? (
                 <span
                   data-carried=""
                   tabIndex={-1}
-                  className="inline-flex items-center gap-1 rounded-sm text-xs text-success focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-sm text-xs font-medium text-success focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Carried over
                 </span>
               ) : done ? null : (

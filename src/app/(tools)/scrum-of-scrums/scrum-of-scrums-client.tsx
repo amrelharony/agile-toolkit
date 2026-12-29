@@ -19,6 +19,8 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -47,6 +49,12 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SCRUM_OF_SCRUMS_ACTIONS } from "@/lib/history/event-actions";
+import {
+  LINKED_RINGS,
+  MEETING_DAY,
+  SAND_RUNNING,
+} from "@/lib/ink/drawings/options/scrum-of-scrums";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
 import { AMR_SCRUM_OF_SCRUMS } from "@/lib/mascot/pictures/scrum-of-scrums";
 import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
 import { cn } from "@/lib/utils";
@@ -81,11 +89,12 @@ import {
   meetingDay,
   staleBlockers,
   statusOf,
-  type EntryKind,
   type TrackedStatus,
 } from "./agenda";
 import { EntryAddForm, EntryEditor, type EntryValues } from "./entry-form";
+import { DaysOpen, daysScale } from "./days-open";
 import { buildExample, withoutExampleEdges } from "./example";
+import { KIND_ART, KIND_NOTE, RESOLVED_NOTE } from "./kind-art";
 import {
   edgeForEntry,
   entryRef,
@@ -95,15 +104,9 @@ import {
   syncEntryEdge,
 } from "./links";
 import { toMinutes } from "./markdown";
+import { MeetingLeaves } from "./meeting-leaves";
+import { TeamWaits } from "./team-waits";
 import { meetingVerdict } from "./verdict";
-
-/** Theme tokens per kind (text and the card's left edge). */
-const KIND_TONE: Record<EntryKind, { text: string; border: string }> = {
-  blocker: { text: "text-danger", border: "border-l-danger" },
-  dependency: { text: "text-warning", border: "border-l-warning" },
-  decision: { text: "text-accent-magenta", border: "border-l-accent-magenta" },
-  update: { text: "text-accent", border: "border-l-accent" },
-};
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -155,8 +158,12 @@ export function ScrumOfScrumsClient() {
   const groups = entriesOn(entries, selected);
   /** The agenda as it stands on the page, top to bottom. */
   const agenda = [...carried, ...groups.flatMap((g) => g.entries)];
+  const daysMax = daysScale(
+    agenda.filter((e) => status(e) === "open").map((e) => ageDays(e, today) ?? 0)
+  );
   const stale = staleBlockers(entries, today, status);
   const openBlockers = entries.filter((e) => e.kind === "blocker" && status(e) === "open");
+  const entriesAt = (day: string) => entries.filter((e) => meetingDay(e) === day).length;
   const openDeps = entries.filter((e) => e.kind === "dependency" && status(e) === "open");
   const teams = uniqueTeams([...entries.flatMap((e) => [e.team, e.blockedBy]), ...piTeams]);
 
@@ -387,6 +394,7 @@ export function ScrumOfScrumsClient() {
 
   const rowProps = {
     today,
+    daysMax,
     teams,
     impediments,
     status,
@@ -424,27 +432,35 @@ export function ScrumOfScrumsClient() {
           />
         </ActionRow>
 
-        <KpiGrid cols={4} marginBottom="none">
+        <KpiGrid cols={[2, 2, 2, 4]} marginBottom="none">
           <StatCard
             variant="compact"
             label="Open blockers"
             value={openBlockers.length}
+            art={BARRIER}
             tone={openBlockers.length > 0 ? "danger" : "default"}
           />
           <StatCard
             variant="compact"
             label="Open dependencies"
             value={openDeps.length}
+            art={LINKED_RINGS}
             tone={openDeps.length > 0 ? "warning" : "default"}
           />
           <StatCard
             variant="compact"
             label="Stale blockers"
             value={stale.length}
+            art={SAND_RUNNING}
             hint="open 3+ days"
             tone={stale.length > 0 ? "danger" : "default"}
           />
-          <StatCard variant="compact" label="Meetings" value={meetingDates(entries).length} />
+          <StatCard
+            variant="compact"
+            label="Meetings"
+            value={meetingDates(entries).length}
+            art={MEETING_DAY}
+          />
         </KpiGrid>
 
         {stale.length > 0 && (
@@ -456,7 +472,7 @@ export function ScrumOfScrumsClient() {
               </strong>{" "}
               {stale
                 .slice(0, 3)
-                .map((e) => `${e.team}: ${short(e.text)}`)
+                .map((e) => `${e.team}: ${e.text}`)
                 .join(" · ")}
             </AmrBeside>
           </CalloutAlert>
@@ -465,13 +481,14 @@ export function ScrumOfScrumsClient() {
         <SectionCard title="Meeting" icon={CalendarDays}>
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
-            <div className="flex flex-wrap items-end gap-3">
+            <MeetingLeaves days={meetings} selected={selected} countOf={entriesAt} />
+            <div className="flex flex-wrap items-start gap-3 @container/meeting">
               {meetings.length > 0 && (
                 <SelectField
                   label="Show meeting"
                   className="w-full sm:w-64"
                   options={meetings.map((d) => {
-                    const n = entries.filter((e) => meetingDay(e) === d).length;
+                    const n = entriesAt(d);
                     return {
                       value: d,
                       label: `${dayLabel(d, true)} (${n} ${n === 1 ? "entry" : "entries"})`,
@@ -502,7 +519,7 @@ export function ScrumOfScrumsClient() {
               <Button
                 type="button"
                 variant="outline"
-                className="gap-1"
+                className="gap-1 @[44rem]/meeting:mt-[1.625rem]"
                 disabled={!parseDay(startDate)}
                 onClick={startMeeting}
               >
@@ -535,9 +552,12 @@ export function ScrumOfScrumsClient() {
         ) : (
           <SectionCard title={`Agenda — ${dayLabel(selected, true)}`} icon={ListChecks}>
             <div className="space-y-5">
-              <p className="text-sm font-medium text-text">
-                {meetingVerdict(entries, selected, today, status)}
-              </p>
+              <div className="flex items-center gap-3">
+                <CalendarLeaf date={selected} />
+                <p className="min-w-0 text-sm font-medium text-text">
+                  {meetingVerdict(entries, selected, today, status)}
+                </p>
+              </div>
               {carried.length > 0 && (
                 <EntryGroup
                   title={`Carried forward (${carried.length})`}
@@ -571,6 +591,8 @@ export function ScrumOfScrumsClient() {
 
 interface RowProps {
   today: string;
+  /** How many days the rulers go to. */
+  daysMax: number;
   teams: readonly string[];
   impediments: Workspace["impediments"];
   status: (e: SosEntry) => TrackedStatus | null;
@@ -628,6 +650,7 @@ function EntryRow({
   entry,
   carried,
   today,
+  daysMax,
   impediments,
   status,
   edgeOf,
@@ -638,7 +661,6 @@ function EntryRow({
   onRaise,
   onAddToMap,
 }: RowProps & { entry: SosEntry; carried: boolean }) {
-  const tone = KIND_TONE[entry.kind];
   const s = status(entry);
   const resolved = s === "resolved";
   const edge = edgeOf.get(entry.id);
@@ -654,40 +676,56 @@ function EntryRow({
 
   return (
     <div
-      className={cn(
-        "space-y-1.5 rounded-lg border border-l-4 border-border bg-surface p-3",
-        tone.border,
-        resolved && "opacity-70"
-      )}
+      className="ink-note relative flex flex-col gap-1.5 p-3 pl-[3.75rem] sm:pl-[4.25rem]"
+      style={resolved ? RESOLVED_NOTE : KIND_NOTE[entry.kind]}
     >
+      <InkArt
+        drawing={KIND_ART[entry.kind]}
+        still
+        rich
+        prints
+        className="absolute left-2.5 top-3 h-10 w-10 sm:left-3 sm:h-11 sm:w-11"
+      />
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <div className="min-w-0 flex-1 basis-56 space-y-0.5">
+        <div className="min-w-0 flex-1 basis-56 space-y-1">
           <p className="flex flex-wrap items-center gap-x-2 text-xs">
-            <span className={cn("font-medium uppercase", tone.text)}>
-              {KIND_LABEL[entry.kind].one}
+            <span className="font-medium text-text">{KIND_LABEL[entry.kind].one}</span>
+            <span className="min-w-0 break-words font-display text-base font-semibold leading-snug text-text">
+              {entry.team}
             </span>
-            <span className="min-w-0 font-semibold text-text">{entry.team}</span>
             {s && (
-              <span className={resolved ? "text-success" : "text-sub"}>
+              <span className={resolved ? "ink-stamp text-success" : "text-sub"}>
                 {resolved ? "Resolved" : "Open"}
               </span>
             )}
           </p>
           <p className="whitespace-pre-wrap break-words text-sm text-text">{entry.text}</p>
           {entry.blockedBy && isTracked(entry.kind) && (
-            <p className="text-xs text-warning">
-              {entry.kind === "dependency" ? "Waits on" : "Blocked by"} {entry.blockedBy}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
+              <TeamWaits
+                team={entry.team}
+                needs={entry.blockedBy}
+                blocked={entry.kind === "blocker"}
+              />
+              <p className="min-w-0 break-words text-xs text-text">
+                {entry.kind === "dependency" ? "Waits on" : "Blocked by"} {entry.blockedBy}
+              </p>
+            </div>
           )}
           {isTracked(entry.kind) && (
-            <p className="text-xs text-sub">
-              {carried ? "Raised" : "Logged"}{" "}
-              {dayLabel(meetingDay(entry) || entry.meetingDate, true)}
-              {!resolved &&
-                age !== null &&
-                age > 0 &&
-                ` · open ${age} ${age === 1 ? "day" : "days"}`}
-            </p>
+            <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
+              <p className="text-xs text-sub">
+                {carried ? "Raised" : "Logged"}{" "}
+                {dayLabel(meetingDay(entry) || entry.meetingDate, true)}
+                {!resolved &&
+                  age !== null &&
+                  age > 0 &&
+                  ` · open ${age} ${age === 1 ? "day" : "days"}`}
+              </p>
+              {!resolved && age !== null && age > 0 && (
+                <DaysOpen age={age} scale={daysMax} blocker={entry.kind === "blocker"} />
+              )}
+            </div>
           )}
         </div>
         <span className="ml-auto flex shrink-0 items-center">

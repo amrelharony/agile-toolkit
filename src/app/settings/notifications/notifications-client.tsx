@@ -1,7 +1,25 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { CheckCheck, Eye, Moon, RotateCcw, Trash2 } from "lucide-react";
+import {
+  Bell,
+  CheckCheck,
+  Eye,
+  Lightbulb,
+  MessageSquareCheck,
+  Moon,
+  PartyPopper,
+  RotateCcw,
+  Trash2,
+  Trophy,
+  Vibrate,
+  Volume2,
+  type LucideIcon,
+} from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
+import { MiniDial } from "@/components/ink/mini-dial";
+import { Ruler } from "@/components/ink/ruler";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -20,9 +38,12 @@ import {
   type CelebrationLevel,
 } from "@/lib/notify/prefs";
 import { previewMoment } from "@/lib/notify/moment-scheduler";
+import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import type { HapticCategory, HapticsMode } from "@/lib/haptics/types";
 import type { SonificationMode } from "@/lib/sonification/types";
+import { BALANCED, LIVELY, QUIET, SWITCHED_ON } from "@/lib/ink/drawings/options/notifications";
+import type { InkDrawing } from "@/lib/ink/types";
 
 /**
  * 44 px tap targets on touch. `min-touch-coarse` alone loses to the small
@@ -31,10 +52,25 @@ import type { SonificationMode } from "@/lib/sonification/types";
 const TAP = "min-touch-coarse [@media(pointer:coarse)]:min-h-11";
 const TAP_GROUP = "[@media(pointer:coarse)]:[&>button]:min-h-11";
 
-const LEVEL_OPTIONS: { value: CelebrationLevel; label: string; description: string }[] = [
-  { value: "quiet", label: "Quiet", description: "Activity only, never a moment." },
-  { value: "balanced", label: "Balanced", description: "A short moment with Amr for rare items." },
-  { value: "lively", label: "Lively", description: "A moment for every unlock, 2 min apart." },
+const LEVEL_OPTIONS: {
+  value: CelebrationLevel;
+  label: string;
+  description: string;
+  art: InkDrawing;
+}[] = [
+  { value: "quiet", label: "Quiet", description: "Activity only, never a moment.", art: QUIET },
+  {
+    value: "balanced",
+    label: "Balanced",
+    description: "A short moment with Amr for rare items.",
+    art: BALANCED,
+  },
+  {
+    value: "lively",
+    label: "Lively",
+    description: "A moment for every unlock, 2 min apart.",
+    art: LIVELY,
+  },
 ];
 
 const LEVEL_HINT: Record<CelebrationLevel, string> = {
@@ -75,6 +111,19 @@ const FOCUS_OPTIONS: { label: string; ms: number | null }[] = [
   { label: "Until I turn it off", ms: null },
 ];
 
+/** How long a Focus runs, on dials of an hour: half of one, one, two; a switch when it has no end. */
+function FocusLength({ ms }: { ms: number | null }) {
+  if (ms === null) return <InkArt drawing={SWITCHED_ON} still rich className="h-7 w-7 shrink-0" />;
+  const hours = ms / (60 * MINUTE);
+  return (
+    <span className="flex shrink-0 -space-x-2.5" aria-hidden="true">
+      {Array.from({ length: Math.ceil(hours) }, (_, i) => (
+        <MiniDial key={i} left={Math.min(1, hours - i)} className="h-7 w-7" />
+      ))}
+    </span>
+  );
+}
+
 /** "15:30", local time, matching the 24-hour quiet-hours inputs. */
 export function formatClock(ms: number): string {
   const d = new Date(ms);
@@ -89,26 +138,63 @@ export function focusStatus(focusUntil: number | null, now: number): string | nu
     : `Until ${formatClock(focusUntil)}`;
 }
 
+/** Hours from midnight in "HH:MM", or null. */
+function hoursOf(time: string): number | null {
+  const at = /^(\d{2}):(\d{2})$/.exec(time);
+  return at ? Number(at[1]) + Number(at[2]) / 60 : null;
+}
+
+/** The day from midnight to midnight with its quiet hours painted: two stretches when they run past it. */
+function QuietDay({ start, end }: { start: string; end: string }) {
+  const from = hoursOf(start);
+  const to = hoursOf(end);
+  if (from === null || to === null || from === to) return null;
+  const color = "var(--pigment-accent2)";
+  return (
+    <div aria-hidden="true" className="max-w-md" data-testid="quiet-day">
+      <Ruler
+        max={24}
+        ticks={12}
+        marks={
+          from < to
+            ? [{ kind: "range", from, to, color }]
+            : [
+                { kind: "range", from: 0, to, color },
+                { kind: "range", from, to: 24, color },
+              ]
+        }
+      />
+      <div className="mt-1 flex justify-between px-0.5 text-xs tabular-nums text-sub">
+        {["00", "06", "12", "18", "24"].map((h) => (
+          <span key={h}>{h}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Section({
   id,
   title,
+  icon,
   description,
   children,
 }: {
   id: string;
   title: string;
+  icon: LucideIcon;
   description?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby={`${id}-heading`}
-      className="rounded-lg border border-border bg-card p-4 sm:p-5 space-y-4"
-    >
+    <section aria-labelledby={`${id}-heading`} className="panel space-y-4 p-4 sm:p-5">
       <div className="space-y-1">
-        <h2 id={`${id}-heading`} className="font-medium text-text">
-          {title}
-        </h2>
+        <div className="flex items-center gap-2.5">
+          <HeadingIcon icon={icon} seed={title} />
+          <h2 id={`${id}-heading`} className="font-medium text-text">
+            {title}
+          </h2>
+        </div>
         {description && <p className="text-sm text-sub max-w-xl">{description}</p>}
       </div>
       {children}
@@ -149,7 +235,7 @@ function SwitchRow({
         onCheckedChange={onCheckedChange}
         disabled={disabled}
         aria-describedby={description ? `${id}-desc` : undefined}
-        className="min-touch-coarse shrink-0"
+        className="shrink-0"
       />
     </div>
   );
@@ -188,7 +274,7 @@ export function NotificationsClient() {
   }, []);
 
   return (
-    <div className="space-y-6 max-w-2xl" data-testid="notifications-settings">
+    <div className="space-y-6" data-testid="notifications-settings">
       <CelebrationsSection hydrated={hydrated} />
       <ProgressSection hydrated={hydrated} />
       <ConfirmationsSection hydrated={hydrated} />
@@ -209,6 +295,7 @@ function CelebrationsSection({ hydrated }: { hydrated: boolean }) {
     <Section
       id="celebrations"
       title="Celebrations"
+      icon={PartyPopper}
       description="Levels, badges and finished challenges. Nothing ever pops up in the middle of a ceremony, while presenting or while you type."
     >
       <ToggleGroup
@@ -221,6 +308,7 @@ function CelebrationsSection({ hydrated }: { hydrated: boolean }) {
           value: o.value,
           label: o.label,
           description: o.description,
+          art: o.art,
           disabled: !hydrated,
         }))}
       />
@@ -241,7 +329,7 @@ function ProgressSection({ hydrated }: { hydrated: boolean }) {
   const setEnabled = useNotificationPrefsStore((s) => s.setGamificationEnabled);
   const setShowXpBar = useNotificationPrefsStore((s) => s.setShowXpBar);
   return (
-    <Section id="progress" title="Progress">
+    <Section id="progress" title="Progress" icon={Trophy}>
       <SwitchRow
         id="gamification-enabled"
         label="XP, levels and badges"
@@ -266,7 +354,7 @@ function ConfirmationsSection({ hydrated }: { hydrated: boolean }) {
   const asToasts = useNotificationPrefsStore((s) => s.confirmationsAsToasts);
   const set = useNotificationPrefsStore((s) => s.setConfirmationsAsToasts);
   return (
-    <Section id="confirmations" title="Confirmations">
+    <Section id="confirmations" title="Confirmations" icon={MessageSquareCheck}>
       <SwitchRow
         id="confirmations-as-toasts"
         label="Show “Copied” and “Exported” as pop-ups"
@@ -285,7 +373,7 @@ function SoundSection({ hydrated }: { hydrated: boolean }) {
   const setEnabled = useSonificationStore((s) => s.setEnabled);
   const setMode = useSonificationStore((s) => s.setMode);
   return (
-    <Section id="sound" title="Sound">
+    <Section id="sound" title="Sound" icon={Volume2}>
       <SwitchRow
         id="sound-enabled"
         label="Interface sounds"
@@ -321,6 +409,7 @@ function HapticsSection({ hydrated }: { hydrated: boolean }) {
     <Section
       id="haptics"
       title="Vibration"
+      icon={Vibrate}
       description="Essential vibrates for errors, timers ending and milestones only."
     >
       <ToggleGroup
@@ -363,11 +452,11 @@ function QuietTimeSection({ hydrated }: { hydrated: boolean }) {
     <Section
       id="quiet-time"
       title="Quiet time"
+      icon={Moon}
       description="No moments, no pop-ups that can wait, no vibration except a timer ending. Everything still lands in Activity."
     >
       <div className="space-y-2">
         <div className="flex items-center gap-2 text-sm text-text">
-          <Moon className="w-4 h-4 text-accent" aria-hidden="true" />
           <span id="focus-label">Focus</span>
           <span className="text-xs text-sub" aria-live="polite" data-testid="focus-status">
             {status ?? "Off"}
@@ -379,10 +468,11 @@ function QuietTimeSection({ hydrated }: { hydrated: boolean }) {
               key={o.label}
               variant="outline"
               size="sm"
-              className={TAP}
+              className={cn(TAP, "h-auto gap-2 py-1 pl-2 md-fine:h-auto [&_svg]:size-7")}
               disabled={!hydrated}
               onClick={() => startFocus(o.ms)}
             >
+              <FocusLength ms={o.ms} />
               {o.label}
             </Button>
           ))}
@@ -436,6 +526,7 @@ function QuietTimeSection({ hydrated }: { hydrated: boolean }) {
           />
         </div>
       </div>
+      {quietHours.enabled && <QuietDay start={hours.start} end={hours.end} />}
       <p className="text-xs text-sub">Always quiet in live ceremonies and while presenting.</p>
     </Section>
   );
@@ -448,6 +539,7 @@ function TipsSection({ hydrated }: { hydrated: boolean }) {
     <Section
       id="tips"
       title="Tips"
+      icon={Lightbulb}
       description={
         muted === 0
           ? "Dismiss the same tip three times and it stops showing. None are hidden right now."
@@ -507,6 +599,7 @@ function ActivitySection({ hydrated }: { hydrated: boolean }) {
     <Section
       id="activity"
       title="Activity"
+      icon={Bell}
       description={
         total === 0
           ? "Activity is empty."

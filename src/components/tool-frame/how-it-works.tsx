@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef } from "react";
-import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronUp, Timer } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { Button } from "@/components/ui/button";
 import { SITE_PERSON } from "@/lib/site/owner";
 import { useToolGuide } from "./tool-guide-context";
@@ -62,7 +63,7 @@ export function HowItWorks({
         ref={summaryRef}
         className="flex scroll-mt-6 cursor-pointer select-none list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden"
       >
-        <BookOpen className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+        <HeadingIcon icon={BookOpen} />
         <h2 className="text-sm font-medium text-text">How this works</h2>
         {/* The row's gap and the quieter colour set it off from the heading:
             no dash, which this site's wording doesn't use. */}
@@ -105,27 +106,26 @@ function GuideText({ guide }: { guide: NonNullable<ReturnType<typeof useToolGuid
       <div className="space-y-4">
         <p className="text-text">{guide.summary}</p>
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-            When to use it
-          </h3>
-          <ul className="list-disc space-y-1 pl-5 text-text">
+          <h3 className="mb-2 font-semibold text-text">When to use it</h3>
+          <ul className="ink-points space-y-1.5 text-text">
             {guide.whenToUse.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>
         </div>
         {guide.timebox && (
-          <p className="text-sub">
-            <span className="font-medium text-text">Timebox:</span> {guide.timebox}
+          <p className="flex items-start gap-2.5 text-sub">
+            <HeadingIcon icon={Timer} />
+            <span className="min-w-0">
+              <span className="font-medium text-text">Timebox:</span> {guide.timebox}
+            </span>
           </p>
         )}
       </div>
       <div className="space-y-4">
         <div>
-          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-            How to run it
-          </h3>
-          <ol className="list-decimal space-y-1 pl-5 text-text">
+          <h3 className="mb-2 font-semibold text-text">How to run it</h3>
+          <ol className="ink-steps space-y-2.5 text-text">
             {guide.steps.map((s) => (
               <li key={s}>{s}</li>
             ))}
@@ -133,9 +133,7 @@ function GuideText({ guide }: { guide: NonNullable<ReturnType<typeof useToolGuid
         </div>
         {guide.scales?.map((scale) => (
           <div key={scale.name}>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-              {scale.name}
-            </h3>
+            <h3 className="mb-2 font-semibold text-text">{scale.name}</h3>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
               {scale.values.map((v) => (
                 <div key={v.value} className="contents">
@@ -148,8 +146,8 @@ function GuideText({ guide }: { guide: NonNullable<ReturnType<typeof useToolGuid
         ))}
         {guide.tips && guide.tips.length > 0 && (
           <div>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sub">Tips</h3>
-            <ul className="list-disc space-y-1 pl-5 text-sub">
+            <h3 className="mb-2 font-semibold text-text">Tips</h3>
+            <ul className="ink-points space-y-1.5 text-sub">
               {guide.tips.map((t) => (
                 <li key={t}>{t}</li>
               ))}

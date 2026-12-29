@@ -36,8 +36,12 @@ export function BookIntro({ latest }: { latest: BookIntroStory | null }) {
           <div className={styles.push}>
             <div className={styles.glide}>
               <div className={styles.book}>
+                <span aria-hidden="true" className={styles.ground} />
+                <span aria-hidden="true" className={styles.boardBack} />
+                <span aria-hidden="true" className={styles.spine} />
                 <span aria-hidden="true" className={cn(styles.leaf, styles.leafBack)} />
                 <span aria-hidden="true" className={cn(styles.leaf, styles.leafMid)} />
+                <span aria-hidden="true" className={cn(styles.leaf, styles.leafTop)} />
                 <InsidePage latest={latest} />
                 <BookCover />
                 <WavingAmr alone={!latest} />
@@ -80,6 +84,9 @@ function InsidePage({ latest }: { latest: BookIntroStory | null }) {
   );
 }
 
+/** The lines the endpaper is ruled with. */
+const ENDPAPER_LINES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
 /** The front cover, and the inside of it once it has turned. */
 function BookCover() {
   return (
@@ -108,7 +115,11 @@ function BookCover() {
         />
       </div>
       <span aria-hidden="true" className={cn(styles.face, styles.back)}>
-        <span className={styles.endpaper} />
+        <span className={styles.endpaper}>
+          {ENDPAPER_LINES.map((line) => (
+            <span key={line} className={styles.endRule} />
+          ))}
+        </span>
       </span>
     </div>
   );

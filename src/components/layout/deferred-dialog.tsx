@@ -1,7 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
-import { Loader2 } from "lucide-react";
+import { InkSpinner } from "@/components/ink/ink-spinner";
 import { toast } from "@/lib/utils/toast";
 import { ErrorBoundary } from "./error-boundary";
 
@@ -102,10 +102,7 @@ function Opening({ label }: { label: string }) {
       role="status"
       className="panel fixed left-1/2 top-[20%] z-modal flex -translate-x-1/2 items-center gap-2 whitespace-nowrap px-4 py-3 text-sm text-text"
     >
-      <Loader2
-        className="h-4 w-4 shrink-0 text-accent motion-safe:animate-spin"
-        aria-hidden="true"
-      />
+      <InkSpinner className="h-4 w-4 text-accent" />
       Opening {label}…
     </p>
   );

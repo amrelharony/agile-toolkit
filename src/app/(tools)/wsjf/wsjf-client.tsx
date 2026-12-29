@@ -27,7 +27,6 @@ import { WSJF, type Values } from "@/lib/prioritization/methods";
 import { WSJF_KEYS, WSJF_LABEL, type WsjfKey } from "@/lib/prioritization/methods/wsjf";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
-import { cutText } from "@/lib/utils/cut-text";
 import { ColumnScoring, type SaveCell } from "./column-mode";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -231,15 +230,11 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
           plotClassName="h-72"
         >
           <WsjfScoreChart
-            data={top.map((r) => {
-              // Rank-prefixed, so two features with the same (or the same
-              // truncated) title stay two bars.
-              const t = r.row.title.length > 16 ? `${cutText(r.row.title, 16)}…` : r.row.title;
-              return {
-                title: `#${r.rank} ${t}`,
-                score: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
-              };
-            })}
+            data={top.map((r) => ({
+              // Rank-prefixed, so two features with the same title stay two bars.
+              title: `#${r.rank} ${r.row.title}`,
+              score: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
+            }))}
           />
         </ChartFigure>
       ) : (
@@ -307,6 +302,7 @@ export const WSJF_TOOL: MethodToolConfig = {
     generateWsjfPrompts({ rows, verdict: wsjfVerdict(rows) }, workspace),
   Inputs: WsjfInputs,
   RowValues: WsjfRowValues,
+  wideValues: true,
   BeforeList: WsjfColumnScoring,
   Panels: WsjfPanels,
 };

@@ -24,6 +24,8 @@ import {
 import { followUntouched } from "@/lib/utils/follow-untouched";
 import { parseNumber, type FormErrors, type Validation } from "@/lib/utils/form";
 import { numberText } from "@/lib/utils/typed-number";
+import { InkArt } from "@/components/ink/ink-art";
+import { CATEGORY_ART } from "./cost-art";
 import { money } from "./view";
 
 /** What each category covers, under its field. */
@@ -322,65 +324,68 @@ export function PeriodForm({
                   ? `= ${money(worked)} at ${money(hourlyRate as number)} an hour`
                   : HINT[c];
             return (
-              <div key={c} className="flex min-w-0 flex-col gap-1.5" data-category={c}>
-                {byHours ? (
-                  <Field
-                    label={`${label} hours`}
-                    hint={hoursHint}
-                    error={
-                      errors[`hours-${c}`] ??
-                      (h !== undefined && hourlyRate === undefined && kept === undefined
-                        ? "Enter the hourly rate first."
-                        : undefined)
-                    }
-                  >
-                    {(props) => (
-                      <Input
-                        {...props}
-                        inputMode="decimal"
-                        value={draft.hours[c]}
-                        onChange={(e) => setCategory("hours", c, e.target.value)}
-                        className="font-data"
-                      />
-                    )}
-                  </Field>
-                ) : (
-                  <Field label={label} hint={HINT[c]} error={errors[c]}>
-                    {(props) => (
-                      <div className="relative">
-                        <span
-                          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
-                          aria-hidden="true"
-                        >
-                          $
-                        </span>
+              <div key={c} className="flex min-w-0 gap-3 lg:flex-col lg:gap-1.5" data-category={c}>
+                <InkArt drawing={CATEGORY_ART[c]} still className="h-10 w-10 shrink-0" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  {byHours ? (
+                    <Field
+                      label={`${label} hours`}
+                      hint={hoursHint}
+                      error={
+                        errors[`hours-${c}`] ??
+                        (h !== undefined && hourlyRate === undefined && kept === undefined
+                          ? "Enter the hourly rate first."
+                          : undefined)
+                      }
+                    >
+                      {(props) => (
                         <Input
                           {...props}
                           inputMode="decimal"
-                          value={draft.amounts[c]}
-                          onChange={(e) => setCategory("amounts", c, e.target.value)}
-                          className="pl-6 font-data"
+                          value={draft.hours[c]}
+                          onChange={(e) => setCategory("hours", c, e.target.value)}
+                          className="font-data"
                         />
-                      </div>
-                    )}
-                  </Field>
-                )}
-                {/* Named for what it does next, so no aria-pressed: "pressed"
+                      )}
+                    </Field>
+                  ) : (
+                    <Field label={label} hint={HINT[c]} error={errors[c]}>
+                      {(props) => (
+                        <div className="relative">
+                          <span
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
+                            aria-hidden="true"
+                          >
+                            $
+                          </span>
+                          <Input
+                            {...props}
+                            inputMode="decimal"
+                            value={draft.amounts[c]}
+                            onChange={(e) => setCategory("amounts", c, e.target.value)}
+                            className="pl-6 font-data"
+                          />
+                        </div>
+                      )}
+                    </Field>
+                  )}
+                  {/* Named for what it does next, so no aria-pressed: "pressed"
                     beside a name that flips would read the wrong way round.
                     Each name holds the visible text, so it can be said to
                     speech input as it reads. */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="self-start"
-                  aria-label={
-                    byHours ? `Enter an amount for ${label}` : `Work out ${label} as hours × rate`
-                  }
-                  onClick={() => setCategory("byHours", c, !byHours)}
-                >
-                  {byHours ? "Enter an amount" : "Hours × rate"}
-                </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="self-start"
+                    aria-label={
+                      byHours ? `Enter an amount for ${label}` : `Work out ${label} as hours × rate`
+                    }
+                    onClick={() => setCategory("byHours", c, !byHours)}
+                  >
+                    {byHours ? "Enter an amount" : "Hours × rate"}
+                  </Button>
+                </div>
               </div>
             );
           })}

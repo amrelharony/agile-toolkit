@@ -1,9 +1,13 @@
+import { Fragment } from "react";
 import type { Metadata } from "next";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { Card, CardContent } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { KEPT, LEAVES, PART_ART } from "@/lib/ink/drawings/options/privacy";
 import { keyArt } from "@/lib/ink/drawings/pages/key";
+import type { InkDrawing } from "@/lib/ink/types";
 import { TOOLS_STAY_FREE } from "@/lib/site/disclosures";
 import { CONTACT_EMAIL, PRIVACY_TITLE, SITE_OWNER } from "@/lib/site/owner";
 import {
@@ -32,26 +36,40 @@ export const dynamic = "force-static";
 const H2 = "font-display text-lg font-semibold text-text";
 
 /*
- * Both tables are real tables, so one pasted into an email stays a table. Below
- * md each row stacks: a cell becomes a block, the header row is kept for
+ * Both tables are real tables, so one pasted into an email stays a table. In a
+ * card under 40rem wide each row stacks: a cell becomes a block, the header row is kept for
  * screen readers only, and each cell shows its column's name above it. A table
  * element that is displayed as a block loses its table meaning in some
- * browsers, so every part carries its role.
+ * browsers, so every part carries its role. On paper a row may run on to
+ * the next sheet: some hold more than a sheet has room for.
  */
-const TABLE = "block w-full border-collapse text-left text-sm md:table";
-const THEAD = "max-md:sr-only md:table-header-group";
-const TBODY = "block md:table-row-group";
-const TR = "block border-t border-rule px-4 py-4 max-md:first:border-t-0 md:table-row md:p-0";
-const TH_COL = "px-4 py-3 align-bottom text-xs font-semibold text-sub";
-const TH_ROW = "block font-semibold text-text md:table-cell md:px-4 md:py-4 md:align-top";
-const TD = "mt-3 block md:mt-0 md:table-cell md:px-4 md:py-4 md:align-top";
+const TABLE = "block w-full border-collapse text-left text-sm @[40rem]:table";
+const THEAD = "sr-only @[40rem]:not-sr-only @[40rem]:table-header-group";
+const TBODY = "block @[40rem]:table-row-group";
+const TR =
+  "block border-t border-rule px-4 py-4 first:border-t-0 print:!break-inside-auto @[40rem]:table-row @[40rem]:p-0 @[40rem]:first:border-t";
+const TH_COL = "px-4 py-3 align-middle text-xs font-semibold text-sub";
+const TH_ROW =
+  "block font-semibold text-text @[40rem]:table-cell @[40rem]:px-4 @[40rem]:py-4 @[40rem]:align-top";
+const TD =
+  "mt-3 block @[40rem]:mt-0 @[40rem]:table-cell @[40rem]:px-4 @[40rem]:py-4 @[40rem]:align-top";
 
 /** A column's name above its cell, for the stacked rows. The header row names it for screen readers. */
 function CellLabel({ children }: { children: string }) {
   return (
-    <Eyebrow aria-hidden="true" className="mb-1 md:hidden">
+    <Eyebrow aria-hidden="true" className="mb-1 @[40rem]:hidden">
       {children}
     </Eyebrow>
+  );
+}
+
+/** A column's name with its picture, for the header row. */
+function ColumnName({ art, children }: { art: InkDrawing; children: string }) {
+  return (
+    <span className="flex items-center gap-2">
+      <InkArt drawing={art} still className="h-8 w-8 shrink-0" />
+      {children}
+    </span>
   );
 }
 
@@ -103,21 +121,21 @@ export default function PrivacyPage() {
             sends when you use it, and what is kept afterwards. Where the site already tells you
             this at the time, the row quotes those words.
           </p>
-          <Card>
+          <Card className="@container">
             <table role="table" className={TABLE}>
               <caption className="sr-only">
                 What leaves your browser and what is kept, for each part of the site
               </caption>
               <thead role="rowgroup" className={THEAD}>
                 <tr role="row">
-                  <th role="columnheader" scope="col" className={`${TH_COL} md:w-48`}>
+                  <th role="columnheader" scope="col" className={`${TH_COL} @[40rem]:w-[20%]`}>
                     Part of the site
                   </th>
                   <th role="columnheader" scope="col" className={TH_COL}>
-                    What leaves your browser
+                    <ColumnName art={LEAVES}>What leaves your browser</ColumnName>
                   </th>
-                  <th role="columnheader" scope="col" className={`${TH_COL} md:w-[36%]`}>
-                    What is kept
+                  <th role="columnheader" scope="col" className={`${TH_COL} @[40rem]:w-[36%]`}>
+                    <ColumnName art={KEPT}>What is kept</ColumnName>
                   </th>
                 </tr>
               </thead>
@@ -125,8 +143,23 @@ export default function PrivacyPage() {
                 {rows.map((row) => (
                   <tr key={row.id} role="row" data-row={row.id} className={TR}>
                     <th role="rowheader" scope="row" className={TH_ROW}>
-                      {row.part}
-                      <span className="mt-1 block text-xs font-normal text-sub">{row.when}</span>
+                      {/* Beside the name on a phone, over it in the table's narrow first column. */}
+                      <span className="flex items-center gap-3 @[40rem]:block">
+                        {PART_ART[row.id] && (
+                          <InkArt
+                            drawing={PART_ART[row.id]}
+                            still
+                            rich
+                            className="h-12 w-12 shrink-0 @[40rem]:mb-2"
+                          />
+                        )}
+                        <span>
+                          <span data-part-name="">{row.part}</span>
+                          <span className="mt-1 block text-xs font-normal text-sub">
+                            {row.when}
+                          </span>
+                        </span>
+                      </span>
                     </th>
                     <td role="cell" className={TD}>
                       <CellLabel>What leaves your browser</CellLabel>
@@ -244,17 +277,17 @@ export default function PrivacyPage() {
             The Content-Security-Policy header names every host a page may contact. This list is
             built from the same file as the header, so it is the whole of it.
           </p>
-          <Card>
+          <Card className="@container">
             <table role="table" aria-labelledby="hosts-heading" className={TABLE}>
               <thead role="rowgroup" className={THEAD}>
                 <tr role="row">
                   <th role="columnheader" scope="col" className={TH_COL}>
                     Host
                   </th>
-                  <th role="columnheader" scope="col" className={`${TH_COL} md:w-44`}>
+                  <th role="columnheader" scope="col" className={`${TH_COL} @[40rem]:w-44`}>
                     Whose it is
                   </th>
-                  <th role="columnheader" scope="col" className={`${TH_COL} md:w-[42%]`}>
+                  <th role="columnheader" scope="col" className={`${TH_COL} @[40rem]:w-[42%]`}>
                     When it is used
                   </th>
                 </tr>
@@ -263,7 +296,19 @@ export default function PrivacyPage() {
                 {securityHosts().map((host) => (
                   <tr key={host.source} role="row" data-host={host.source} className={TR}>
                     <th role="rowheader" scope="row" className={TH_ROW}>
-                      <span className="break-all font-mono text-xs">{host.source}</span>
+                      <span className="break-words font-mono text-xs">
+                        {/* A long address breaks before a dot, not inside a name. */}
+                        {host.source.split(".").map((part, i) => (
+                          <Fragment key={i}>
+                            {i > 0 && (
+                              <>
+                                <wbr />.
+                              </>
+                            )}
+                            {part}
+                          </Fragment>
+                        ))}
+                      </span>
                       <span className="mt-1 block font-mono text-xs font-normal text-sub">
                         {host.directives.join(", ")}
                       </span>

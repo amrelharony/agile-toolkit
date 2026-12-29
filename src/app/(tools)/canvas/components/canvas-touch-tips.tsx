@@ -2,8 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { useCompactBoard } from "@/hooks/use-compact-board";
+import { FINGERS } from "@/lib/ink/drawings/options/canvas-tools";
+import type { InkDrawing } from "@/lib/ink/types";
 import { BOARD_Z } from "../lib/layers";
+import { BOARD_PAPER, DOCK_CORNERS } from "./bar-parts";
 
 /** Set once the tips have shown on this device (cleared by "Clear data"). */
 export const TOUCH_TIPS_SEEN_KEY = "agile-toolkit:canvas-touch-tips-seen";
@@ -41,6 +45,13 @@ export function touchTipsCopy(readOnly: boolean, dock: TouchTipsDock = null): st
   return tips.join(" · ");
 }
 
+/** The gestures of that copy, drawn, in its order. */
+function touchTipsPictures(readOnly: boolean, dock: TouchTipsDock): readonly InkDrawing[] {
+  const { drag, tap, doubleTap, pickUp, twoTap, pinch, hold } = FINGERS;
+  if (dock === "tools") return [drag, tap, pickUp, twoTap];
+  return readOnly ? [drag, pinch, hold] : [drag, pinch, hold, doubleTap, twoTap];
+}
+
 /**
  * On a compact board: right under its top bar, across the board. Its
  * bottom has the dock, and over that the colours, the board's notes, the
@@ -48,6 +59,14 @@ export function touchTipsCopy(readOnly: boolean, dock: TouchTipsDock = null): st
  * there at the top.
  */
 export const TOUCH_TIPS_COMPACT = "compact-board:!top-[4.25rem] compact-board:!inset-x-2";
+
+/**
+ * While a session timer runs its pill stands at the top centre too, over
+ * the tips: they start 8 px under where it ends (SESSION_TIMER_END_VAR),
+ * if that is lower than their own place (7.5rem, 4.25rem on a compact board).
+ */
+export const TOUCH_TIPS_UNDER_TIMER =
+  "mt-[max(0px,calc(var(--session-timer-end,0px)-7rem))] compact-board:!mt-[max(0px,calc(var(--session-timer-end,0px)-3.75rem))]";
 
 function rememberSeen() {
   try {
@@ -165,9 +184,19 @@ export function CanvasTouchTips({
     >
       <div
         ref={cardRef}
-        className="flex max-w-sm items-start rounded-lg border border-border bg-surface/95 pl-3 shadow-lg backdrop-blur-sm"
+        className={`flex max-w-sm items-start pl-3 ${TOUCH_TIPS_UNDER_TIMER} ${DOCK_CORNERS} ${BOARD_PAPER}`}
       >
-        <p className="py-3 text-xs text-text">{touchTipsCopy(readOnly, dock)}</p>
+        <div className="min-w-0 py-3">
+          <div
+            className="mb-1.5 flex flex-wrap gap-x-3 [@media(max-height:479px)]:hidden"
+            aria-hidden="true"
+          >
+            {touchTipsPictures(readOnly, dock).map((drawing) => (
+              <InkArt key={drawing.name} drawing={drawing} still className="h-11 w-11" />
+            ))}
+          </div>
+          <p className="text-xs text-text">{touchTipsCopy(readOnly, dock)}</p>
+        </div>
         <button
           type="button"
           onClick={() => {

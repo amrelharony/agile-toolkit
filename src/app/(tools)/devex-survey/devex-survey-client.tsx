@@ -22,14 +22,23 @@ import { Plus, Trash2, Activity, MessageSquare, Brain } from "lucide-react";
 import { focusBeside } from "@/lib/utils/focus-soon";
 import { focusFirstInvalid, unreadableMessage, type FormErrors } from "@/lib/utils/form";
 import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
-import { devexChangeText, readDevexSurvey, type DevexDimension } from "@/lib/devex/rounds";
+import {
+  devexChangeText,
+  HIGHER_IS_BETTER,
+  readDevexSurvey,
+  type DevexDimension,
+} from "@/lib/devex/rounds";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { DEVEX_ACTIONS } from "@/lib/history/event-actions";
+import { FEEDBACK_ART, FLOW_ART, LOAD_ART } from "@/lib/ink/drawings/options/devex-survey";
+import type { InkDrawing } from "@/lib/ink/types";
 import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
 import { useShallow } from "zustand/react/shallow";
+import { cn } from "@/lib/utils";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, DevexResponse } from "@/lib/stores/workspace-types";
+import { AverageTrack } from "./average-track";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
@@ -86,7 +95,17 @@ function makeDraft(): DraftState {
   };
 }
 
-const SCORE_STEPS: ScaleStep[] = [1, 2, 3, 4, 5].map((value) => ({ value }));
+const SCORE_ART: Record<Question, InkDrawing[]> = {
+  flowState: FLOW_ART,
+  feedbackLoops: FEEDBACK_ART,
+  cognitiveLoad: LOAD_ART,
+};
+const pictured = (art: InkDrawing[]): ScaleStep[] => art.map((a, i) => ({ value: i + 1, art: a }));
+const SCORE_STEPS: Record<Question, ScaleStep[]> = {
+  flowState: pictured(FLOW_ART),
+  feedbackLoops: pictured(FEEDBACK_ART),
+  cognitiveLoad: pictured(LOAD_ART),
+};
 
 const QUESTIONS: { id: Question; label: string; hint: string }[] = [
   {
@@ -222,6 +241,19 @@ export function DevexSurveyClient() {
 
   const hint = (d: DevexDimension, sense: string) =>
     reading?.previous ? devexChangeText(reading, d) : sense;
+  /** The picture of the score nearest the average. */
+  const pictureOf = (d: DevexDimension) =>
+    latest ? SCORE_ART[d][Math.round(latest.averages[d]) - 1] : undefined;
+  const average = (d: DevexDimension) => (
+    <>
+      {latest ? latest.averages[d].toFixed(2) : "—"}
+      <AverageTrack
+        now={latest?.averages[d] ?? null}
+        before={reading?.previous?.averages[d] ?? null}
+        higherIsBetter={HIGHER_IS_BETTER[d]}
+      />
+    </>
+  );
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -296,16 +328,18 @@ export function DevexSurveyClient() {
         <StatCard
           variant="compact"
           icon={Activity}
+          art={pictureOf("flowState")}
           label="Flow state (avg)"
-          value={!latest ? "—" : avgFlow.toFixed(2)}
+          value={average("flowState")}
           hint={hint("flowState", "Higher is better")}
           tone={avgFlow >= 4 ? "success" : avgFlow > 0 && avgFlow <= 2 ? "danger" : "default"}
         />
         <StatCard
           variant="compact"
           icon={MessageSquare}
+          art={pictureOf("feedbackLoops")}
           label="Feedback loops (avg)"
-          value={!latest ? "—" : avgFeedback.toFixed(2)}
+          value={average("feedbackLoops")}
           hint={hint("feedbackLoops", "Higher is better")}
           tone={
             avgFeedback >= 4
@@ -318,8 +352,9 @@ export function DevexSurveyClient() {
         <StatCard
           variant="compact"
           icon={Brain}
+          art={pictureOf("cognitiveLoad")}
           label="Cognitive load (avg)"
-          value={!latest ? "—" : avgCognitive.toFixed(2)}
+          value={average("cognitiveLoad")}
           hint={hint("cognitiveLoad", "Lower is better")}
           tone={
             avgCognitive > 0 && avgCognitive <= 2
@@ -331,7 +366,8 @@ export function DevexSurveyClient() {
         />
       </KpiGrid>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      {/* The form has the whole row until there is a chart to stand beside it. */}
+      <div className={cn("grid grid-cols-1 gap-6", latest && "xl:grid-cols-2")}>
         <SectionCard title="Log a response" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div ref={formRef} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -373,19 +409,22 @@ export function DevexSurveyClient() {
               </div>
             </div>
             {/* Not answered until picked; Clear takes an answer back. */}
-            <div className="space-y-4">
-              {QUESTIONS.map((q) => (
-                <ScalePicker
-                  key={q.id}
-                  label={q.label}
-                  steps={SCORE_STEPS}
-                  value={draft[q.id]}
-                  onValueChange={(v) => setDraft((d) => ({ ...d, [q.id]: v }))}
-                  onClear={() => setDraft((d) => ({ ...d, [q.id]: null }))}
-                  hint={q.hint}
-                  error={errors[q.id]}
-                />
-              ))}
+            <div className="@container">
+              <div className="grid gap-4 @4xl:grid-cols-3">
+                {QUESTIONS.map((q) => (
+                  <ScalePicker
+                    key={q.id}
+                    label={q.label}
+                    steps={SCORE_STEPS[q.id]}
+                    optionsClassName="grid max-w-md grid-cols-5 [&>button]:min-w-0 [&>button]:px-1"
+                    value={draft[q.id]}
+                    onValueChange={(v) => setDraft((d) => ({ ...d, [q.id]: v }))}
+                    onClear={() => setDraft((d) => ({ ...d, [q.id]: null }))}
+                    hint={q.hint}
+                    error={errors[q.id]}
+                  />
+                ))}
+              </div>
             </div>
             <div>
               <Label htmlFor="devex-comments" className="text-xs text-sub">
@@ -411,9 +450,12 @@ export function DevexSurveyClient() {
           </div>
         </SectionCard>
 
-        <ChartCard title="Score distribution, latest round" height={320}>
-          <DevexScoreDistributionChart data={distribution} />
-        </ChartCard>
+        {/* It waits for the first answer: until then it would be a pair of empty axes. */}
+        {latest && (
+          <ChartCard title="Score distribution, latest round" height={320}>
+            <DevexScoreDistributionChart data={distribution} />
+          </ChartCard>
+        )}
       </div>
 
       {sorted.length > 0 && (

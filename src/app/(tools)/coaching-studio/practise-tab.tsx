@@ -19,6 +19,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Drama, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import { blankPlan, type PracticeValues } from "@/lib/coaching/practice";
 import { readPracticePlans } from "@/lib/coaching/rows";
 import { PRACTICE_STANCE_INFO, sceneName } from "@/lib/coaching/scenes";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { sceneArt } from "@/lib/ink/drawings/options/coaching-studio-practice";
 import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
 import { COACHING_SUPPORT_LINE } from "@/lib/site/coaching-disclosure";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -44,6 +46,7 @@ import { undoable } from "@/lib/utils/undoable";
 import type { CoachingLog, RecordHandle } from "./coaching-handle";
 import { PracticeSetup } from "./practice-setup";
 import { PracticeView } from "./practice-view";
+import { ListBeside } from "@/components/shared/list-beside";
 
 export interface PractiseTabProps {
   /** A plan to open (`?practice=<id>`), or null. */
@@ -185,7 +188,7 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+    <ListBeside>
       <nav aria-label="Practice plans" className="space-y-2">
         <ul className="space-y-1.5">
           {plans.map((p) => (
@@ -199,23 +202,26 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
                   focus.current = "plan";
                 }}
                 className={cn(
-                  "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   plan?.id === p.id
                     ? "border-accent bg-accent/10"
                     : "border-border bg-card hover:border-accent/40"
                 )}
               >
-                <span className="block break-words text-sm font-medium text-text">
-                  {sceneName(p.scene)}
-                </span>
-                <span className="block break-words text-xs text-sub">
-                  {[
-                    p.who,
-                    PRACTICE_STANCE_INFO[p.stance].label,
-                    dayLabel(localStampDay(p.createdAt)),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                <InkArt drawing={sceneArt(p.scene)} still className="mt-0.5 h-8 w-8 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-sm font-medium text-text">
+                    {sceneName(p.scene)}
+                  </span>
+                  <span className="block break-words text-xs text-sub">
+                    {[
+                      p.who,
+                      PRACTICE_STANCE_INFO[p.stance].label,
+                      dayLabel(localStampDay(p.createdAt)),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </span>
               </button>
             </li>
@@ -259,6 +265,6 @@ export function PractiseTab({ openId, onOpened, log }: PractiseTabProps) {
           </section>
         )}
       </div>
-    </div>
+    </ListBeside>
   );
 }

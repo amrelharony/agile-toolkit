@@ -25,6 +25,7 @@ import { closeLinkField, openLinkField, useEditSessionStore } from "../hooks/use
 import type { ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
 import { openWebLink, typedLink } from "../lib/object-link";
+import { BAR_CORNERS, BOARD_PAPER, BarDivider } from "./bar-parts";
 import { BAR_EDGE_MARGIN, anchorScreenY, clampBarCenterX, useElementWidth } from "./property-panel";
 
 /** The bar an editor's blur may land in without ending the edit (tiptap-inline-editor). */
@@ -101,7 +102,11 @@ export function FormatBar({
         }
         if (e.target instanceof HTMLInputElement) rich.finish();
       }}
-      className="absolute flex w-max -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border bg-surface/95 px-1.5 py-0.5 shadow-lg backdrop-blur-sm compact-board:!hidden"
+      className={cn(
+        "absolute flex w-max -translate-x-1/2 items-center gap-0.5 px-1.5 py-0.5 compact-board:!hidden",
+        BAR_CORNERS,
+        BOARD_PAPER
+      )}
       style={{
         left: clampBarCenterX(
           left + barWidth / 2,
@@ -149,7 +154,7 @@ export function FormatBar({
             on={marks.strike}
             onPress={() => rich.toggle("strike")}
           />
-          <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border" />
+          <BarDivider className="h-5" />
           <FormatButton
             label="Bulleted list"
             keys="Mod+Shift+8"
@@ -164,7 +169,7 @@ export function FormatBar({
             on={marks.list === "numbered"}
             onPress={() => rich.list("numbered")}
           />
-          <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border" />
+          <BarDivider className="h-5" />
           <FormatButton
             label="Link"
             keys="Mod+k"

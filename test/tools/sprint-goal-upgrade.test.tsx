@@ -1337,7 +1337,7 @@ describe("Sprint Goal step tabs in a narrow bar", () => {
     ["Key Results", "Results"],
   ];
 
-  it("shows a word under each icon where the bar is narrow, and keeps each tab's full name", () => {
+  it("shows a word under each picture where the bar is narrow, and keeps each tab's full name", () => {
     renderGoal();
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual(STEP_TABS.map(([f]) => f));
@@ -1354,8 +1354,8 @@ describe("Sprint Goal step tabs in a narrow bar", () => {
       expect(full).toContain(short);
       // The full label still shows where it fits.
       expect(within(tab).getByText(full, { exact: true })).toHaveClass("hidden", "@[40rem]:inline");
-      // Icon over word in a narrow bar, side by side in a wide one.
-      expect(tab).toHaveClass("flex-col", "@[40rem]:flex-row");
+      // The step's picture stands on the trail over the word, at every width.
+      expect(tab).toHaveClass("flex-col");
     });
   });
 

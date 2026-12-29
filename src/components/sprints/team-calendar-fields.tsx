@@ -3,6 +3,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -22,11 +23,13 @@ import {
   type HolidayBreak,
   type WorkingCalendar,
 } from "@/lib/sprints/calendar";
+import { DAY_OFF } from "@/lib/ink/drawings/options/sprints";
 import { sprintDates } from "@/lib/sprints/hub-view";
 import { undoable } from "@/lib/utils/undoable";
 
+/** As tall as an Input: the two stand side by side here. */
 export const SELECT_CLASS =
-  "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-base pointer-fine:md:text-sm text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 /** Monday first, as teams read a week. */
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -246,14 +249,18 @@ function HolidayFields({
   };
 
   return (
-    <div role="group" aria-labelledby={headingId} className="sm:col-span-2 lg:col-span-4">
+    <div
+      role="group"
+      aria-labelledby={headingId}
+      className="@container/holidays sm:col-span-2 lg:col-span-4"
+    >
       <p id={headingId} className="text-sm font-medium text-text">
         Team holidays
       </p>
       <p className="mt-1 text-xs text-sub">
         Days nobody works. They come out of ideal lines, capacity and forecasts.
       </p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,12rem)_auto] sm:items-start">
+      <div className="mt-3 grid items-start gap-3 @[22rem]/holidays:grid-cols-[minmax(10rem,12rem)_minmax(10rem,12rem)] @[35rem]/holidays:grid-cols-[minmax(10rem,12rem)_minmax(10rem,12rem)_auto]">
         <Field label="First day off" error={error.first}>
           {(control) => (
             <Input
@@ -284,7 +291,12 @@ function HolidayFields({
             />
           )}
         </Field>
-        <Button type="button" variant="outline" onClick={add} className="sm:mt-[1.625rem]">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={add}
+          className="justify-self-start @[35rem]/holidays:mt-[1.625rem]"
+        >
           <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
           Add holiday
         </Button>
@@ -296,11 +308,9 @@ function HolidayFields({
           className="mt-3 flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border"
         >
           {breaks.map((b, i) => (
-            <li
-              key={b.from}
-              className="flex items-center justify-between gap-3 py-1 pl-3 pr-1 text-sm text-text"
-            >
-              <span>
+            <li key={b.from} className="flex items-center gap-3 py-1 pl-3 pr-1 text-sm text-text">
+              <InkArt drawing={DAY_OFF} still className="h-9 w-9 shrink-0" />
+              <span className="min-w-0 flex-1">
                 {breakText(b)}{" "}
                 <span className="text-sub">
                   · {b.workingDays > 0 ? workingDaysOff(b.workingDays) : "a day off anyway"}

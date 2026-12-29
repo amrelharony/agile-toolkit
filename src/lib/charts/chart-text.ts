@@ -69,6 +69,11 @@ function glyphWidth(ch: string): number {
   return ch === ch.toLowerCase() ? 7 : 8.8;
 }
 
+/** How wide a name stands at 12 px, a little more rather than less. */
+export function textWidth(name: string): number {
+  return Array.from(name).reduce((sum, ch) => sum + glyphWidth(ch), 0);
+}
+
 /**
  * A name at 12 px, or as much of it as `room` pixels hold, ending in "…".
  * By width, not letter count: a name in capitals ran past a cut that fits

@@ -8,6 +8,7 @@ import {
   type MethodToolConfig,
 } from "@/components/prioritization/method-tool";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { InkArt } from "@/components/ink/ink-art";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { part } from "@/components/shared/page-part";
@@ -17,6 +18,7 @@ import { useToday } from "@/hooks/use-today";
 import { generateCostOfDelayPrompts } from "@/lib/ai-prompts/cost-of-delay";
 import type { ChartText } from "@/lib/charts/chart-text";
 import { COD_ACTIONS } from "@/lib/history/event-actions";
+import { COINS_THROUGH_THE_GLASS } from "@/lib/ink/drawings/options/cost-of-delay";
 import { AMR_TIME_COSTS } from "@/lib/mascot/pictures/time-costs";
 import { COST_OF_DELAY } from "@/lib/prioritization/methods";
 import { formatNumber } from "@/lib/prioritization/methods/fields";
@@ -24,7 +26,7 @@ import { COD_URGENCY_LABEL, type CodUrgency } from "@/lib/prioritization/methods
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { leadSentence, leaders } from "@/lib/prioritization/ties";
 import { todayIso } from "@/lib/sprints/series";
-import { cutText } from "@/lib/utils/cut-text";
+import { LANE_ART } from "./cod-art";
 import { CodInputs, CodRowValues } from "./cod-inputs";
 import { buildExample } from "./example";
 import { codGroups, fixedDateStart, laneOf, waitingPerWeek } from "./lanes";
@@ -97,10 +99,21 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
     <SectionCard title={`Top ${CHART_TOP} by CD3`} icon={BarChart3}>
       <div className="space-y-4">
         {count > 0 && (
-          <p className="text-sm text-text">
-            Waiting costs <span className="font-mono font-medium">${formatNumber(perWeek, 2)}</span>{" "}
-            per week across {count} scored {count === 1 ? "initiative" : "initiatives"}.
-          </p>
+          <div className="taped mt-2 flex items-center gap-3 rounded-lg border border-border bg-surface p-3 sm:gap-4 sm:p-4">
+            <InkArt
+              drawing={COINS_THROUGH_THE_GLASS}
+              still
+              rich
+              className="h-12 w-12 shrink-0 sm:h-24 sm:w-24"
+            />
+            <p className="min-w-0 text-sm text-text">
+              Waiting costs{" "}
+              <span className="block break-words font-data text-2xl font-bold [overflow-wrap:anywhere] sm:text-4xl">
+                ${formatNumber(perWeek, 2)}
+              </span>{" "}
+              per week across {count} scored {count === 1 ? "initiative" : "initiatives"}.
+            </p>
+          </div>
         )}
         {text ? (
           <ChartFigure
@@ -111,11 +124,10 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
             plotClassName="h-72"
           >
             <CostOfDelayChart
-              data={top.map((r) => {
-                const t = r.row.title.length > 18 ? `${cutText(r.row.title, 18)}…` : r.row.title;
-                const cd3 = Number((r.result.score as number).toFixed(2 + r.extraPlaces));
-                return { title: t, cd3 };
-              })}
+              data={top.map((r) => ({
+                title: r.row.title,
+                cd3: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
+              }))}
             />
           </ChartFigure>
         ) : (
@@ -191,7 +203,8 @@ export const COD_TOOL: MethodToolConfig = {
     generateCostOfDelayPrompts({ rows, verdict: codVerdict(rows) }, workspace),
   Inputs: CodInputs,
   RowValues: CodRowValues,
-  groups: codGroups,
+  wideValues: true,
+  groups: (rows) => codGroups(rows).map((g) => ({ ...g, art: LANE_ART[g.id] })),
   Panels: CodPanels,
 };
 

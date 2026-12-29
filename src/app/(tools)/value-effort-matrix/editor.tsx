@@ -10,6 +10,7 @@ import {
   type MethodToolConfig,
   type MethodValidateContext,
 } from "@/components/prioritization/method-tool";
+import { DUMBBELL, GEM } from "@/lib/ink/drawings/options/value-effort-matrix";
 import { VALUE_EFFORT } from "@/lib/prioritization/methods";
 import { toNumber } from "@/lib/prioritization/methods/fields";
 import type { RankedRow } from "@/lib/prioritization/rank";
@@ -27,6 +28,9 @@ const LinkedItem = createContext<Linked | null>(null);
 
 const blank = (v: unknown) => v === undefined || (typeof v === "string" && v.trim() === "");
 
+/** What the two scales ask about, drawn before their names (the add form has them too). */
+export const VE_INPUT_ART = { value: { label: GEM }, effort: { label: DUMBBELL } } as const;
+
 /**
  * The editor's inputs: the method's value and effort pickers, and, for a
  * row linked to a backlog item whose draft blanks both, what saving does to
@@ -38,7 +42,7 @@ function VeEditorInputs(props: MethodInputsSlotProps) {
   const toTray = linked !== null && blank(props.draft.value) && blank(props.draft.effort);
   return (
     <>
-      <MethodInputs {...props} className="xl:grid-cols-2" />
+      <MethodInputs {...props} art={VE_INPUT_ART} className="xl:grid-cols-2" />
       <p role="status" className={toTray ? "text-xs text-warning" : "sr-only"}>
         {toTray && linked ? trayNote(linked.name, linked.at) : ""}
       </p>

@@ -20,6 +20,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Calculator, Plus, Undo2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Tally } from "@/components/ink/tally";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -319,9 +320,18 @@ export function MeritSlips({
           )}
         </fieldset>
         {mode === "slips" && (
-          <p className="text-sm text-text">
-            {tally.ballots === 0 ? "No slips added yet." : `${slipsText(tally.ballots)} added.`}
-          </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-sm text-text">
+              {tally.ballots === 0 ? "No slips added yet." : `${slipsText(tally.ballots)} added.`}
+            </p>
+            {/* Dashed up to the fewest that make a total. */}
+            <Tally
+              count={tally.ballots}
+              of={Math.max(MERIT_MIN_SLIPS, tally.ballots)}
+              shape="slip"
+              itemClassName="h-6 w-6"
+            />
+          </div>
         )}
         {formError && (
           <p role="alert" className="text-sm text-danger">

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, MessageCircleQuestion, RotateCcw } from "lucide-react";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { AnswerTrail, roomMarks } from "@/components/quiz/answer-marks";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
@@ -15,6 +17,8 @@ import {
   type WhichColleagueGame,
 } from "@/lib/vip/which-colleague";
 import { CastCardView } from "../meet-the-cast/cast-card";
+import { CastThing } from "../meet-the-cast/pictures";
+import { PASS_ROUND, QUESTION_ART, TALK } from "@/lib/ink/drawings/options/which-colleague";
 import { balloonArt } from "@/lib/ink/drawings/pages/balloon";
 
 /**
@@ -77,7 +81,7 @@ export function WhichColleagueClient({
     >
       <div className="space-y-4">
         {index === null ? (
-          <SectionCard title="How it works" icon={MessageCircleQuestion}>
+          <SectionCard title="How it works" art={PASS_ROUND}>
             <p className="text-sm text-text">{game.intro}</p>
             <Button type="button" className="mt-4 gap-1" onClick={() => setIndex(0)}>
               Start
@@ -88,21 +92,34 @@ export function WhichColleagueClient({
 
         {question && index !== null ? (
           <fieldset className="space-y-3">
-            <legend className="mb-3 space-y-1">
-              <span className="block text-xs font-semibold uppercase tracking-wider text-sub">
-                Question {index + 1} of {questions.length}
-              </span>
-              <span className="block font-display text-lg font-semibold text-text">
-                {question.prompt}
+            <legend className="mb-3">
+              <span className="flex items-center gap-3 sm:gap-4">
+                {QUESTION_ART[question.id] ? (
+                  <InkArt
+                    drawing={QUESTION_ART[question.id]}
+                    still
+                    rich
+                    className="size-14 shrink-0 sm:size-20"
+                  />
+                ) : null}
+                <span className="block min-w-0 space-y-1">
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-sub">
+                    Question {index + 1} of {questions.length}
+                  </span>
+                  <span className="block font-display text-lg font-semibold text-text">
+                    {question.prompt}
+                  </span>
+                </span>
               </span>
             </legend>
+            <AnswerTrail marks={roomMarks({ n: index + 1, of: questions.length })} />
             <ul className="grid list-none gap-2 sm:grid-cols-2">
               {question.answers.map((option) => (
                 <li key={option.id}>
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-full min-h-11 w-full justify-start whitespace-normal text-left"
+                    className="h-full min-h-11 w-full justify-start whitespace-normal text-left md-fine:h-full"
                     onClick={() => answer(option.id)}
                   >
                     {option.text}
@@ -118,13 +135,24 @@ export function WhichColleagueClient({
             <p className="font-display text-lg font-semibold text-text">
               {game.resultLead} {card.name}
             </p>
-            <CastCardView card={card} />
+            <CastCardView card={card} cast={cast} />
             <p className="text-sm text-sub">{game.dignityNote}</p>
-            <SectionCard title="Talk about it" icon={MessageCircleQuestion}>
+            <SectionCard title="Talk about it" art={TALK}>
               <p className="text-sm text-text">{game.discussion}</p>
             </SectionCard>
             {round.length > 1 ? (
-              <p className="text-sm text-sub">So far this round: {round.join(", ")}.</p>
+              <div className="space-y-2">
+                <p className="text-sm text-sub">So far this round: {round.join(", ")}.</p>
+                <div className="flex flex-wrap gap-2" aria-hidden="true" data-round={round.length}>
+                  {round.map((name, i) => (
+                    <CastThing
+                      key={i}
+                      card={cast.find((c) => c.name === name) ?? { id: "", name }}
+                      className="size-9"
+                    />
+                  ))}
+                </div>
+              </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button type="button" className="gap-1" onClick={nextPerson}>

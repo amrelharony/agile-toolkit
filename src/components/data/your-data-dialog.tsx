@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, Download, HardDrive, Upload } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -412,14 +414,20 @@ export function YourDataDialog({
                 {info.usedBytes === null ? "—" : formatBytes(info.usedBytes)}
               </dd>
             </div>
-            <div>
-              <dt className="text-xs text-sub">Last backup</dt>
-              <dd className="font-medium text-text">{formatDate(lastBackup)}</dd>
+            <div className="flex items-center gap-3">
+              {lastBackup && <CalendarLeaf date={lastBackup} className="-my-1.5" />}
+              <div>
+                <dt className="text-xs text-sub">Last backup</dt>
+                <dd className="font-medium text-text">{formatDate(lastBackup)}</dd>
+              </div>
             </div>
           </dl>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-text">Back up</h3>
+            <h3 className="flex items-center gap-2.5 text-sm font-semibold text-text">
+              <HeadingIcon icon={Download} seed="Back up" />
+              Back up
+            </h3>
             <p className="text-sm text-sub">
               Download a file with all your boards, lists and settings. Your AI API keys are never
               included. Nothing is backed up on its own: the file is only as new as your last
@@ -432,7 +440,10 @@ export function YourDataDialog({
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-text">Restore</h3>
+            <h3 className="flex items-center gap-2.5 text-sm font-semibold text-text">
+              <HeadingIcon icon={Upload} seed="Restore" />
+              Restore
+            </h3>
             <p className="text-sm text-sub">
               Replace this browser&apos;s toolkit data with a backup file
               {isOwner ? ". This also replaces the copy in your account." : "."}
@@ -475,7 +486,10 @@ export function YourDataDialog({
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-text">Keep it on this device</h3>
+            <h3 className="flex items-center gap-2.5 text-sm font-semibold text-text">
+              <HeadingIcon icon={HardDrive} seed="Keep it on this device" />
+              Keep it on this device
+            </h3>
             <div className="flex items-center gap-3">
               {/* One of him at a time: a refused file just above matters more. */}
               {!wrongFile && <AmrStill picture={AMR_KEEP_SAFE} size="sm" decorative />}

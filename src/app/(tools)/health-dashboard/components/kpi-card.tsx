@@ -2,17 +2,19 @@
 
 /**
  * One KPI: its name and light, the value (or what is missing for one),
- * where it comes from, the team's limits, and a link to the source tool.
- * Theme tokens only; the light's name is always written beside its colour.
+ * where it comes from, the team's limits, and a link to the source tool. The
+ * dial's bands are those limits. The light's name is always written beside it.
  */
 
 import Link from "@/components/motion/transition-link";
 import { ExternalLink, type LucideIcon } from "lucide-react";
+import { TrafficLight } from "@/components/ink/traffic-light";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import type { HealthKpi } from "@/lib/health-dashboard/kpis";
 import { limitText } from "@/lib/health-dashboard/settings";
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL, STATUS_SURFACE, STATUS_TEXT } from "../status-config";
+import { STATUS_LABEL, STATUS_TEXT } from "../status-config";
+import { KpiDial } from "./kpi-dial";
 
 const UNIT: Record<HealthKpi["unit"], (v: number) => string> = {
   percent: () => "%",
@@ -26,29 +28,27 @@ export function KpiCard({ kpi, icon: Icon }: { kpi: HealthKpi; icon: LucideIcon 
   return (
     <article
       aria-labelledby={titleId}
-      className={cn(
-        "flex min-w-0 flex-col rounded-xl border p-4",
-        lit ? STATUS_SURFACE[kpi.status!] : "border-border bg-surface-deep"
-      )}
+      className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 print:break-inside-avoid"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Icon className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+        <div className="flex min-w-0 flex-1 basis-32 items-start gap-2">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
           <h3 id={titleId} className="text-sm font-medium text-text">
             {kpi.name}
           </h3>
         </div>
         <span
           className={cn(
-            "rounded px-1.5 py-0.5 text-xs font-medium",
+            "inline-flex items-center gap-1.5 text-xs font-medium",
             lit ? STATUS_TEXT[kpi.status!] : "text-sub"
           )}
         >
+          <TrafficLight lit={kpi.status} className="h-7" />
           {lit ? STATUS_LABEL[kpi.status!] : kpi.hasData ? "Not enough data" : "No data"}
         </span>
       </div>
 
-      <div className="mt-3 min-h-[2.5rem]">
+      <div className="mt-3 flex min-h-[4.5rem] items-center justify-between gap-3">
         {kpi.value !== null ? (
           <p className={cn("font-data text-4xl font-bold leading-none", STATUS_TEXT[kpi.status!])}>
             {kpi.value}
@@ -69,6 +69,9 @@ export function KpiCard({ kpi, icon: Icon }: { kpi: HealthKpi; icon: LucideIcon 
             <span aria-hidden="true">—</span>
             <span className="sr-only">No value</span>
           </p>
+        )}
+        {!kpi.need && (
+          <KpiDial id={kpi.id} limits={kpi.threshold} value={kpi.value} className="h-[4.5rem]" />
         )}
       </div>
 

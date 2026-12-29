@@ -4,6 +4,9 @@ import { useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { Quote } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { ChosenTick } from "@/components/ink/choice-picture";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -26,6 +29,13 @@ import { sendHandoff } from "@/lib/handoffs/send";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { INTERVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import {
+  NOTEBOOK,
+  PICK_A_SLIP,
+  SAID,
+  TAKING_PART,
+} from "@/lib/ink/drawings/options/user-interviews";
+import { unpainted } from "@/lib/ink/unpainted";
 import {
   UI_ID,
   participantCount,
@@ -63,6 +73,7 @@ import {
 } from "./form";
 import { InterviewPane } from "./interview-pane";
 import { interviewsToMarkdown } from "./markdown";
+import { QuoteMarks, SpeakerBadge } from "./marks";
 import { NewInterviewForm } from "./new-interview-form";
 import { TaggedQuotes, ThemePanel } from "./themes";
 import { compareInterviews, logView } from "./view";
@@ -72,6 +83,8 @@ import { compareInterviews, logView } from "./view";
 const NO_LOGS: UserInterviewLog[] = [];
 const NO_TREES: OpportunityTree[] = [];
 const NONE: Interview[] = [];
+
+const NOTHING_SAID = unpainted(SAID);
 
 const keyOf = (i: Interview) => i.id;
 const nameOf = (i: Pick<Interview, "participant">) =>
@@ -469,14 +482,25 @@ export function UserInterviewsClient() {
           <>
             <p className="text-sm font-medium text-text">{view.verdict}</p>
             <KpiGrid cols={3}>
-              <StatCard variant="compact" label="Interviews" value={interviews.length} />
+              <StatCard
+                variant="compact"
+                label="Interviews"
+                value={interviews.length}
+                art={NOTEBOOK}
+              />
               <StatCard
                 variant="compact"
                 label="Participants"
                 value={people}
+                art={TAKING_PART}
                 hint="matched by name"
               />
-              <StatCard variant="compact" label="Quotes" value={quoteCount} />
+              <StatCard
+                variant="compact"
+                label="Quotes"
+                value={quoteCount}
+                art={quoteCount > 0 ? SAID : NOTHING_SAID}
+              />
             </KpiGrid>
 
             {themes.length > 0 && (
@@ -511,68 +535,91 @@ export function UserInterviewsClient() {
               />
             )}
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-[280px_1fr] lg:grid-cols-[320px_1fr]">
-              <div className="min-w-0 space-y-2">
-                {tag && (
-                  <p className="text-xs text-sub" role="status">
-                    {plural(ordered.length, "interview")} with “{view.tag(tag)}”
-                  </p>
-                )}
-                <ResortChip isStale={isStale} onResort={resort} what="Dates" />
-                <ul className="space-y-2" aria-label="Interviews, newest first">
-                  {ordered.map((i) => {
-                    // Filtered by a theme, the list sits beside its quotes: it
-                    // names people as they do, so no row maps a pseudonym to
-                    // a name. Opening the interview shows who it was with.
-                    const who = tag ? shownAs(i) : i;
-                    return (
-                      <li key={i.id}>
-                        <button
-                          type="button"
-                          onClick={() => open(i.id)}
-                          aria-pressed={selected === i.id}
-                          className={cn(
-                            "w-full rounded-lg border p-3 text-left transition hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                            selected === i.id
-                              ? "border-accent/60 bg-accent/5"
-                              : "border-border bg-surface"
+            {/* By the room it has: beside an open menu on a tablet the pane was one letter wide. */}
+            <div className="@container">
+              <div className="grid grid-cols-1 gap-4 @[44rem]:grid-cols-[280px_minmax(0,1fr)] @[56rem]:grid-cols-[320px_minmax(0,1fr)]">
+                <div className="min-w-0 space-y-2">
+                  {tag && (
+                    <p className="text-xs text-sub" role="status">
+                      {plural(ordered.length, "interview")} with “{view.tag(tag)}”
+                    </p>
+                  )}
+                  <ResortChip isStale={isStale} onResort={resort} what="Dates" />
+                  <ul className="space-y-2" aria-label="Interviews, newest first">
+                    {ordered.map((i) => {
+                      // Filtered by a theme, the list sits beside its quotes: it
+                      // names people as they do, so no row maps a pseudonym to
+                      // a name. Opening the interview shows who it was with.
+                      const who = tag ? shownAs(i) : i;
+                      return (
+                        <li key={i.id} className="relative">
+                          <button
+                            type="button"
+                            onClick={() => open(i.id)}
+                            aria-pressed={selected === i.id}
+                            className={cn(
+                              "w-full rounded-lg border py-3 pl-14 pr-14 text-left transition hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                              selected === i.id
+                                ? "border-accent/60 bg-accent/5"
+                                : "border-border bg-surface"
+                            )}
+                          >
+                            <span className="line-clamp-2 text-sm font-semibold text-text [overflow-wrap:anywhere]">
+                              {who.participant?.trim() || "(unnamed)"}
+                            </span>
+                            <span className="block text-xs text-sub">
+                              {(i.date ?? "").slice(0, 10) || "undated"} ·{" "}
+                              {plural((i.quotes ?? []).length, "quote")}
+                            </span>
+                            <QuoteMarks count={(i.quotes ?? []).length} className="mt-1.5" />
+                          </button>
+                          {/* Over the button, not in it: a press goes through, and its name stays its words. */}
+                          <span className="pointer-events-none absolute left-3 top-3 leading-none">
+                            <SpeakerBadge name={who.participant} />
+                          </span>
+                          <CalendarLeaf
+                            date={(i.date ?? "").slice(0, 10)}
+                            small
+                            className="absolute right-3 top-3"
+                          />
+                          {selected === i.id && (
+                            <ChosenTick className="absolute -right-1.5 -top-1.5 h-6 w-6" />
                           )}
-                        >
-                          <span className="block truncate text-sm font-semibold text-text">
-                            {who.participant?.trim() || "(unnamed)"}
-                          </span>
-                          <span className="block text-xs text-sub">
-                            {(i.date ?? "").slice(0, 10) || "undated"} ·{" "}
-                            {plural((i.quotes ?? []).length, "quote")}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
 
-              <div className="min-w-0">
-                {active ? (
-                  <InterviewPane
-                    key={active.id}
-                    ref={paneRef}
-                    interview={active}
-                    interviews={interviews}
-                    today={today}
-                    nodes={nodes}
-                    onSave={saveInterview}
-                    onRemove={removeInterview}
-                    onAddQuote={addQuote}
-                    onSaveQuote={saveQuote}
-                    onRemoveQuote={removeQuote}
-                    onSendQuote={sendQuote}
-                  />
-                ) : (
-                  <p className="rounded-lg border border-dashed border-border p-4 text-sm text-sub">
-                    Pick an interview to see and add its quotes.
-                  </p>
-                )}
+                <div className="min-w-0">
+                  {active ? (
+                    <InterviewPane
+                      key={active.id}
+                      ref={paneRef}
+                      interview={active}
+                      interviews={interviews}
+                      today={today}
+                      nodes={nodes}
+                      onSave={saveInterview}
+                      onRemove={removeInterview}
+                      onAddQuote={addQuote}
+                      onSaveQuote={saveQuote}
+                      onRemoveQuote={removeQuote}
+                      onSendQuote={sendQuote}
+                    />
+                  ) : (
+                    <div className="flex items-center gap-4 rounded-lg border border-dashed border-border p-4 text-sm text-sub">
+                      {/* Beside the list only: under it, on a phone, it would point at nothing. */}
+                      <InkArt
+                        drawing={PICK_A_SLIP}
+                        still
+                        rich
+                        className="hidden h-16 w-16 shrink-0 @[44rem]:block"
+                      />
+                      <p>Pick an interview to see and add its quotes.</p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </>

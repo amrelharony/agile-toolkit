@@ -20,7 +20,9 @@
 
 import { useRef, useState } from "react";
 import { undoNote } from "@/lib/utils/undo-note";
-import { Merge, Plus } from "lucide-react";
+import { Check, Inbox, Merge, Plus, Search, X } from "lucide-react";
+import { StepLink, StepMark, type StepState } from "@/components/ink/ink-circle";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionCard } from "@/components/shared/section-card";
 import { Field } from "@/components/ui/field";
@@ -56,9 +58,32 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { shortText, type CanvasHandle } from "../boxes";
+import { Heads } from "../canvas-art";
 import { SELECT_CLASS } from "../select-class";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The way through the inbox: logged, looked at, and a yes or a no at its end. */
+function Path({ status }: { status: TriageStatus }) {
+  const at = status === "new" ? 0 : status === "assessing" ? 1 : 2;
+  const state = (i: number): StepState => (i < at ? "done" : i === at ? "now" : "next");
+  const End = status === "declined" ? X : Check;
+  return (
+    <div className="flex max-w-[14rem] items-center gap-1 pb-1" aria-hidden="true">
+      <StepMark state={state(0)} seed={1} className="h-8 w-8">
+        <Inbox className="h-4 w-4" />
+      </StepMark>
+      <StepLink done={at > 0} />
+      <StepMark state={state(1)} seed={2} className="h-8 w-8">
+        <Search className="h-4 w-4" />
+      </StepMark>
+      <StepLink done={at > 1} />
+      <StepMark state={status === "accepted" ? "done" : state(2)} seed={3} className="h-8 w-8">
+        <End className="h-4 w-4" />
+      </StepMark>
+    </div>
+  );
+}
 
 export function IntakePanel({ handle }: { handle: CanvasHandle }) {
   const { canvas, write, log, world, put, open } = handle;
@@ -185,7 +210,8 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
 
   return (
     <SectionCard title="In the inbox" contentClassName="space-y-4">
-      <div className="space-y-1">
+      <div className="space-y-2">
+        {intake.status !== "merged" && <Path status={intake.status} />}
         <p
           ref={standsRef}
           tabIndex={-1}
@@ -196,8 +222,18 @@ export function IntakePanel({ handle }: { handle: CanvasHandle }) {
           {" · "}asked for {plural(intake.demand, "time")}
           {" · "}from {IDEA_SOURCE_LABEL[intake.source].toLowerCase()}
         </p>
+        <Heads count={intake.demand} limit={12} className="flex" />
         {intake.requesters.length > 0 ? (
-          <p className="break-words text-xs text-sub">Who asked: {intake.requesters.join(", ")}</p>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="flex gap-1">
+              {intake.requesters.slice(0, 6).map((r, i) => (
+                <PersonBadge key={i} name={r} className="h-7 w-7" />
+              ))}
+            </span>
+            <p className="min-w-0 break-words text-xs text-sub">
+              Who asked: {intake.requesters.join(", ")}
+            </p>
+          </div>
         ) : (
           <p className="text-xs text-sub">Nobody named yet.</p>
         )}

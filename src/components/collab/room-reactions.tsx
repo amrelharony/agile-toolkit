@@ -8,7 +8,7 @@
  *   <ReactionLayer reactions={extras.reactions} className="inset-x-0 bottom-0 h-64" />
  *
  * The band sits inside the room's own panel (never fixed or full-screen),
- * is decorative (`aria-hidden`, click-through) and keeps nothing: each emoji
+ * is decorative (`aria-hidden`, click-through) and keeps nothing: each sticker
  * rises for 2.4 s and is gone. Under reduced motion, and on the big screen
  * (`still`: Present mode doesn't move by itself), they show still, spread
  * along the band, for the same time. They carry no names.
@@ -21,6 +21,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { Sticker } from "@/components/ink/sticker";
 import {
   ROOM_REACTIONS,
   REACTION_LIMITS,
@@ -51,9 +52,9 @@ export function ReactionBar({ onReact, disabled = false, className }: ReactionBa
           aria-label={`React: ${r.label}`}
           title={r.label}
           onClick={() => onReact(i)}
-          className="min-touch-coarse inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-lg transition-colors hover:border-accent hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          className="min-touch-coarse inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card transition-colors hover:border-accent hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
         >
-          <span aria-hidden="true">{r.emoji}</span>
+          <Sticker emoji={r.emoji} />
         </button>
       ))}
     </div>
@@ -71,8 +72,8 @@ export interface ReactionLayerProps {
 }
 
 const BAND = {
-  md: { height: "h-40", rise: "-11rem", emoji: "text-3xl" },
-  lg: { height: "h-72", rise: "-19rem", emoji: "text-6xl" },
+  md: { height: "h-40", rise: "-11rem", sticker: "h-9 w-9 text-3xl" },
+  lg: { height: "h-72", rise: "-19rem", sticker: "h-20 w-20 text-6xl" },
 } as const;
 
 /** The person's "reduce motion" setting, followed live. False where it can't be read. */
@@ -108,7 +109,8 @@ export function ReactionLayer({
         const emoji = ROOM_REACTIONS[r.r]?.emoji;
         if (!emoji) return null;
         const left = `${Math.round(r.lane * 100)}%`;
-        const cls = cn("absolute bottom-1 select-none leading-none", band.emoji);
+        const cls = "absolute bottom-1 flex select-none leading-none";
+        const sticker = <Sticker emoji={emoji} className={band.sticker} />;
         return reduce ? (
           // Still: spread up the band by lane instead of rising.
           <span
@@ -117,7 +119,7 @@ export function ReactionLayer({
             className={cn(cls, "-translate-x-1/2")}
             style={{ left, bottom: `${Math.round(r.lane * 50)}%` }}
           >
-            {emoji}
+            {sticker}
           </span>
         ) : (
           <motion.span
@@ -130,7 +132,7 @@ export function ReactionLayer({
             animate={{ y: band.rise }}
             transition={{ duration: REACTION_LIMITS.showMs / 1000, ease: "easeOut" }}
           >
-            {emoji}
+            {sticker}
           </motion.span>
         );
       })}

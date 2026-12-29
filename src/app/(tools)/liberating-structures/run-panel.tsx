@@ -35,6 +35,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import {
   FORCE_FIELD_ID,
   HOW_NOW_WOW_ID,
+  STAR_ID,
   collectSections,
   voteRooms,
   type LsCaptureSectionDef,
@@ -69,6 +70,7 @@ import {
   type RunWrite,
 } from "./run-handle";
 import { RunHeader } from "./run-header";
+import { ColourDot, ForceFieldPicture, HowNowWowMap, StarPicture } from "./run-pictures";
 import { runToMarkdown } from "./run-markdown";
 import { RunSection } from "./run-section";
 import { lineSource, sendRunBatch, type RunBatchItem } from "./run-send";
@@ -155,12 +157,9 @@ function Balance({ run }: { run: WorkshopRun }) {
   const pushShare = total > 0 ? Math.round((b.push / total) * 100) : 50;
   return (
     <div className="space-y-1.5">
-      <div
-        className="flex h-3 overflow-hidden rounded-full border border-border"
-        aria-hidden="true"
-      >
-        <div className="bg-success" style={{ width: `${pushShare}%` }} />
-        <div className="flex-1 bg-danger" />
+      <div className="meter h-3.5" aria-hidden="true">
+        <div className="meter-fill bg-success" style={{ width: `${pushShare}%` }} />
+        <div className="meter-fill flex-1 bg-danger" />
       </div>
       <p className="text-sm font-medium text-text">{balanceText(b)}</p>
       {b.unrated > 0 && (
@@ -292,6 +291,7 @@ export function RunPanel({
   const format = formatOfRun(run);
   const done = handle.done;
   const gaps = runGaps(run);
+  const ideasOfRun = itemsOf(run, "ideas");
   const collectIds = new Set(collectSections(format).map((d) => d.id));
 
   /**
@@ -433,9 +433,18 @@ export function RunPanel({
     return buttons.length > 0 ? <span className="flex flex-wrap gap-2">{buttons}</span> : undefined;
   };
 
+  /** How-Now-Wow: an idea's number on the map, beside its words in the list. */
+  const colourMark = (item: WorkshopRunItem): ReactNode =>
+    item.colour && item.text.trim() ? (
+      <ColourDot colour={item.colour} n={ideasOfRun.indexOf(item) + 1} />
+    ) : null;
+
   /** A section's extras under its lines. */
   const sectionExtras = (def: LsCaptureSectionDef): ReactNode => {
     const parts: ReactNode[] = [];
+    if (def.id === "ratings" && run.structureId === STAR_ID) {
+      parts.push(<StarPicture key="star" ratings={itemsOf(run, "ratings")} />);
+    }
     if (def.id === "hmw" && !done) parts.push(<RunReframe key="reframe" handle={handle} />);
     if (def.id === "ideas" && run.structureId === HOW_NOW_WOW_ID) {
       /**
@@ -551,9 +560,13 @@ export function RunPanel({
       ) : (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
           <span>{format.name}</span>
-          <Badge variant="outline" className="text-xs">
-            {done ? "Done" : "Open"}
-          </Badge>
+          {done ? (
+            <span className="ink-stamp text-success">Done</span>
+          ) : (
+            <Badge variant="outline" className="text-xs">
+              Open
+            </Badge>
+          )}
           {example && (
             <Badge variant="outline" className="text-xs">
               Example
@@ -581,7 +594,13 @@ export function RunPanel({
         </SectionCard>
       )}
 
-      {!gone && run.structureId === FORCE_FIELD_ID && <Balance run={run} />}
+      {!gone && run.structureId === FORCE_FIELD_ID && (
+        <div className="space-y-3">
+          <ForceFieldPicture run={run} />
+          <Balance run={run} />
+        </div>
+      )}
+      {!gone && run.structureId === HOW_NOW_WOW_ID && <HowNowWowMap ideas={ideasOfRun} />}
 
       {/* A room open on the run stays mounted, even if the run is marked done or deleted
           elsewhere (Amr, another tab): it is only ever taken away by the page's ask-first end. */}
@@ -632,6 +651,9 @@ export function RunPanel({
               handle={handle}
               def={def}
               actions={roomButtons(def)}
+              itemLabel={
+                def.id === "ideas" && run.structureId === HOW_NOW_WOW_ID ? colourMark : undefined
+              }
             >
               {sectionExtras(def)}
             </RunSection>

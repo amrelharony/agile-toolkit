@@ -54,12 +54,9 @@ export function HistoryCard({ rounds, onRemove, onStartOver, focusWhenEmpty }: H
         The next round avoids everyone who has already been together here. Start over to forget
         them.
       </p>
-      <ol ref={listRef} className="space-y-2" aria-label="Rounds so far">
+      <ol ref={listRef} className="ink-thread space-y-2" aria-label="Rounds so far">
         {numbered.map(({ r, n }, index) => (
-          <li
-            key={r.id}
-            className="flex items-start gap-2 rounded-md border border-border bg-card px-3 py-2"
-          >
+          <li key={r.id} className="flex items-start gap-2 py-1 pl-7">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-text">
                 Round {n}

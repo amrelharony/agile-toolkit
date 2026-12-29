@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { BookOpenText, ListChecks, Pencil, Play, Send, Trash2, Users } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -44,11 +45,13 @@ import { AMR_OPEN_BOOK } from "@/lib/mascot/pictures/open-book";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { currentStep, runSeconds } from "@/lib/timer/step-timer";
 import { editedOver } from "@/lib/utils/edited-over";
+import { cn } from "@/lib/utils";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { removeWithUndo } from "@/lib/utils/undoable";
 import { ActionEditForm, ActionFields } from "./action-form";
 import { EXAMPLE_EP, buildExample } from "./example";
 import { toMarkdown, type SessionEpisode } from "./markdown";
+import { SessionPlan } from "./session-plan";
 import {
   SESSION_STEPS,
   SQUAD_SESSION_PATH,
@@ -351,18 +354,7 @@ export function SquadSessionClient({
               </SectionCard>
             ) : (
               <SectionCard title="The session" icon={Users}>
-                <ol className="list-none space-y-1 text-sm text-text">
-                  {SESSION_STEPS.map((s, i) => (
-                    <li key={s.id} className="flex items-baseline justify-between gap-3">
-                      <span>
-                        {i + 1}. {s.label}
-                      </span>
-                      <span className="shrink-0 font-mono text-xs text-sub">
-                        {durationText(s.seconds)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
+                <SessionPlan steps={SESSION_STEPS} />
                 <Button
                   ref={refFor("session:start")}
                   type="button"
@@ -416,12 +408,16 @@ export function SquadSessionClient({
                   ref={refFor("actions:list")}
                   tabIndex={-1}
                   aria-label="Agreed actions"
-                  className="mt-4 list-none space-y-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="mt-4 list-none space-y-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {actions.map((action) => (
                     <li
                       key={action.id}
-                      className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3"
+                      className={cn(
+                        "ink-note flex flex-wrap items-center gap-2 p-3",
+                        // Plain paper while it is edited: Save is too faint on a dark theme's paint.
+                        editingId === action.id && "[--note:var(--card)]"
+                      )}
                     >
                       {editingId === action.id ? (
                         <ActionEditForm
@@ -431,38 +427,53 @@ export function SquadSessionClient({
                         />
                       ) : (
                         <>
-                          <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
-                            {action.title}
+                          <span className="flex min-w-0 flex-1 basis-48 items-center gap-2.5">
                             {action.owner ? (
-                              <span className="block text-xs text-sub">{action.owner}</span>
+                              <PersonBadge name={action.owner} className="h-8 w-8" />
                             ) : null}
+                            <span className="min-w-0 flex-1 break-words text-sm text-text">
+                              {action.title}
+                              <span className="flex flex-wrap items-center gap-x-2 text-xs text-sub">
+                                {action.owner ? (
+                                  <span className="min-w-0">{action.owner}</span>
+                                ) : null}
+                                {/* The send button's name says it too. */}
+                                {liveLink(action.sentTo, "retro-action") ? (
+                                  <span className="ink-stamp mt-2 text-success" aria-hidden="true">
+                                    Sent
+                                  </span>
+                                ) : null}
+                              </span>
+                            </span>
                           </span>
-                          <SendToMenu
-                            routes={["retro-action"]}
-                            disabled={isExampleId(action.id)}
-                            item={handoffSource(action)}
-                            sentTo={action.sentTo}
-                            getLinks={() => linksOf(action.id)}
-                            onLinksChange={(fn) => updateLinks(action.id, fn)}
-                          />
-                          <IconButton
-                            ref={refFor(`edit:${action.id}`)}
-                            label={`Edit ${action.title}`}
-                            icon={<Pencil aria-hidden="true" />}
-                            onClick={() => setEditingId(action.id)}
-                          />
-                          <IconButton
-                            label={`Remove ${action.title}`}
-                            icon={<Trash2 aria-hidden="true" />}
-                            data-remove-row=""
-                            onClick={(e) =>
-                              removeFocusedRow(
-                                e.currentTarget,
-                                () => removeAction(action),
-                                () => form.formRef.current?.querySelector("input")
-                              )
-                            }
-                          />
+                          <span className="flex items-center gap-2">
+                            <SendToMenu
+                              routes={["retro-action"]}
+                              disabled={isExampleId(action.id)}
+                              item={handoffSource(action)}
+                              sentTo={action.sentTo}
+                              getLinks={() => linksOf(action.id)}
+                              onLinksChange={(fn) => updateLinks(action.id, fn)}
+                            />
+                            <IconButton
+                              ref={refFor(`edit:${action.id}`)}
+                              label={`Edit ${action.title}`}
+                              icon={<Pencil aria-hidden="true" />}
+                              onClick={() => setEditingId(action.id)}
+                            />
+                            <IconButton
+                              label={`Remove ${action.title}`}
+                              icon={<Trash2 aria-hidden="true" />}
+                              data-remove-row=""
+                              onClick={(e) =>
+                                removeFocusedRow(
+                                  e.currentTarget,
+                                  () => removeAction(action),
+                                  () => form.formRef.current?.querySelector("input")
+                                )
+                              }
+                            />
+                          </span>
                         </>
                       )}
                     </li>

@@ -25,7 +25,7 @@ import {
 } from "@/lib/notebook/model";
 import { toolNameOf } from "@/lib/notebook/tools";
 import type { NotebookEntry } from "@/lib/stores/workspace-types";
-import { cn } from "@/lib/utils";
+import { THREAD, THREAD_ITEM, TagButton, WeekFlag } from "./marks";
 import { NoteCard, type NoteCardProps } from "./note-card";
 import { SELECT_CLASS } from "./note-form";
 
@@ -125,26 +125,18 @@ export function NotesView({
           <p id={tagsLabelId} className="text-xs font-medium text-sub">
             Filter by tag
           </p>
-          <div role="group" aria-labelledby={tagsLabelId} className="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-labelledby={tagsLabelId}
+            className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-0"
+          >
             {chips.map((tag) => {
               const pressed = tags.includes(tag);
               const count = counts.find((c) => c.tag === tag)?.count ?? 0;
               return (
-                <button
-                  key={tag}
-                  type="button"
-                  aria-pressed={pressed}
-                  onClick={() => toggleTag(tag)}
-                  className={cn(
-                    // A long unbroken tag wraps rather than pushing the page sideways.
-                    "min-touch-coarse max-w-full rounded-full border px-2.5 py-1 text-left text-xs transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    pressed
-                      ? "border-accent/60 bg-accent/10 text-text"
-                      : "border-border text-sub hover:text-text"
-                  )}
-                >
+                <TagButton key={tag} pressed={pressed} onClick={() => toggleTag(tag)}>
                   {tag} <span className="tabular-nums">({count})</span>
-                </button>
+                </TagButton>
               );
             })}
           </div>
@@ -205,13 +197,16 @@ function WeekGroup({
 }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="space-y-2">
-      <h3 id={headingId} className="text-sm font-semibold text-text">
+    <section aria-labelledby={headingId} className="relative space-y-2">
+      <WeekFlag />
+      <h3 id={headingId} className="pl-7 text-sm font-semibold text-text">
         {title} <span className="font-normal text-sub">· {plural(notes.length, "note")}</span>
       </h3>
-      <ul className="space-y-2">
+      <ul className={THREAD}>
         {notes.map((n) => (
-          <li key={n.id}>{render(n)}</li>
+          <li key={n.id} className={THREAD_ITEM}>
+            {render(n)}
+          </li>
         ))}
       </ul>
     </section>

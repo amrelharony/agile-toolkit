@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Pencil, Trash2 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/quality/flaky";
 import type { FlakyStatus, FlakyTest } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { StatusArt } from "./status-art";
 import { TestForm, type TestValues } from "./test-form";
 import { quarantineText, rateText } from "./view";
 
@@ -98,37 +100,48 @@ export function TestCard({
   return (
     <article
       aria-labelledby={titleId}
-      className="space-y-2 rounded-lg border border-border bg-card p-3"
+      className="space-y-2 rounded-lg border border-border bg-card p-3 @container/flaky"
     >
-      <div className="flex flex-wrap items-start gap-2">
-        <h3
-          id={titleId}
-          className="min-w-0 flex-1 basis-40 break-words text-sm font-medium text-text"
-        >
-          {t.name}
-        </h3>
-        {t.suite && (
-          <Badge
-            variant="outline"
-            className="max-w-full font-data text-xs [overflow-wrap:anywhere]"
-          >
-            {t.suite}
-          </Badge>
-        )}
-      </div>
-      <div className="flex items-center gap-2">
-        <span
-          className="relative h-2 min-w-0 flex-1 overflow-hidden rounded bg-surface"
-          aria-hidden="true"
-        >
-          <span
-            className={cn("absolute inset-y-0 left-0 rounded", high ? "bg-danger" : "bg-accent")}
-            style={{ width: `${Math.round((rate ?? 0) * 100)}%` }}
-          />
-        </span>
-        <span className={cn("shrink-0 text-xs font-data", high ? "text-danger" : "text-sub")}>
-          {rateText(t)}
-        </span>
+      <div className="flex items-center gap-3">
+        <StatusArt status={t.status} days={days} tooLong={longQuarantine} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start gap-2">
+            <h3
+              id={titleId}
+              className="min-w-0 flex-1 basis-40 break-words text-sm font-medium text-text"
+            >
+              {t.name}
+            </h3>
+            {t.suite && (
+              <Badge
+                variant="outline"
+                className="max-w-full font-data text-xs [overflow-wrap:anywhere]"
+              >
+                {t.suite}
+              </Badge>
+            )}
+          </div>
+          <div className="grid items-end gap-x-2 gap-y-1 @[26rem]/flaky:grid-cols-[minmax(0,1fr)_13rem]">
+            {/* The flag marks a high rate. A rate from few runs, or none, is a
+                guess: its tube is only dashed in. */}
+            <Meter
+              value={rate ?? 0}
+              max={1}
+              flag={FLAKY_HIGH_RATE}
+              flagColor="var(--danger)"
+              fill={cn(high && "bg-danger", !!rate && "min-w-[3px]")}
+              className={cn("min-w-0", (rate === null || fewRuns(t)) && "[&_.meter]:border-dashed")}
+            />
+            <span
+              className={cn(
+                "min-w-0 break-words font-data text-xs leading-4",
+                high ? "text-danger" : "text-sub"
+              )}
+            >
+              {rateText(t)}
+            </span>
+          </div>
+        </div>
       </div>
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-sub">
         {notes.map((n) => (
@@ -150,8 +163,12 @@ export function TestCard({
       {t.description && (
         <p className="whitespace-pre-wrap break-words text-xs text-sub">{t.description}</p>
       )}
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label={`Status for ${t.name}`} hideLabel className="w-40">
+      <div className="flex flex-wrap items-end gap-1.5">
+        <Field
+          label={`Status for ${t.name}`}
+          hideLabel
+          className="min-w-0 max-w-48 flex-1 basis-28"
+        >
           {(props) => (
             <select
               {...props}
@@ -167,23 +184,25 @@ export function TestCard({
             </select>
           )}
         </Field>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-edit-test={t.id}
-          aria-label={`Edit ${t.name}`}
-          onClick={onEdit}
-        >
-          <Pencil aria-hidden="true" />
-          Edit
-        </Button>
-        <IconButton
-          label={`Delete ${t.name}`}
-          icon={<Trash2 aria-hidden="true" />}
-          onClick={onRemove}
-          className="text-sub hover:text-danger"
-        />
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-edit-test={t.id}
+            aria-label={`Edit ${t.name}`}
+            onClick={onEdit}
+          >
+            <Pencil aria-hidden="true" />
+            Edit
+          </Button>
+          <IconButton
+            label={`Delete ${t.name}`}
+            icon={<Trash2 aria-hidden="true" />}
+            onClick={onRemove}
+            className="text-sub hover:text-danger"
+          />
+        </div>
       </div>
     </article>
   );

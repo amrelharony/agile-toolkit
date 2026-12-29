@@ -15,6 +15,9 @@ import Link from "@/components/motion/transition-link";
 import { CalendarCheck, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
+import { InkArt } from "@/components/ink/ink-art";
+import { Tally } from "@/components/ink/tally";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -47,6 +50,7 @@ import {
   type SessionValues,
 } from "@/lib/community/model";
 import { COMMUNITY_OF_PRACTICE_ACTIONS } from "@/lib/history/event-actions";
+import { FORMAT_ART } from "@/lib/ink/drawings/options/community-of-practice";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -202,9 +206,9 @@ function LogSession({
         form={form}
         submitLabel="Log the session"
         submitIcon={<CalendarCheck className="h-4 w-4" aria-hidden="true" />}
-        className="space-y-3 rounded-md border border-dashed border-border p-3"
+        className="space-y-3 rounded-md border border-dashed border-border p-3 @container"
       >
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid gap-3 @lg:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_minmax(0,12rem)]">
           <Field label="Day" error={errors.date} required className="min-w-0">
             {(props) => (
               <Input
@@ -277,7 +281,7 @@ function LogSession({
             )}
           </fieldset>
         )}
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 @[22rem]:grid-cols-2">
           <PersonPicker
             label="Host"
             value={draft.host}
@@ -333,6 +337,9 @@ function LogSession({
     </section>
   );
 }
+
+/** The most heads drawn for who came: the line above them says the number. */
+const HEADS_MAX = 16;
 
 /* ── One session ─────────────────────────────────────────────────── */
 
@@ -427,10 +434,14 @@ function SessionCard({
       tabIndex={-1}
       data-session={s.id}
       aria-labelledby={`${s.id}-title`}
-      className="space-y-2 rounded-md border border-border bg-card p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="space-y-2 rounded-md border border-border bg-card p-3 @container focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
-        <div className="min-w-0 flex-1 basis-48">
+      <div className="flex items-start gap-3">
+        <span className="flex shrink-0 flex-col items-center gap-1.5 @md:flex-row @md:gap-3">
+          <CalendarLeaf date={s.date} />
+          <InkArt drawing={FORMAT_ART[s.format]} still rich className="h-11 w-11" />
+        </span>
+        <div className="min-w-0 flex-1">
           <h4 id={`${s.id}-title`} className="break-words text-sm font-semibold text-text">
             {s.title}
           </h4>
@@ -446,6 +457,16 @@ function SessionCard({
               .filter(Boolean)
               .join(" · ")}
           </p>
+          {typeof s.attendees === "number" && (
+            <Tally
+              shape="head"
+              count={s.attendees}
+              limit={HEADS_MAX}
+              tone="accent2"
+              className="mt-1.5"
+              itemClassName="h-[1.125rem] w-[1.125rem]"
+            />
+          )}
         </div>
         <IconButton
           label={`Delete the session ${name}`}
@@ -460,20 +481,22 @@ function SessionCard({
       {takeaways.length > 0 && (
         <ul aria-label={`Takeaways of ${name}`} className="space-y-1.5">
           {takeaways.map((t, i) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
-                {t.text}
-              </span>
-              <SendToMenu
-                routes={TAKEAWAY_ROUTES}
-                item={takeawaySource(c.name, s, t)}
-                sentTo={t.sentTo}
-                getLinks={() => freshSession(s.id)?.takeaways?.find((x) => x.id === t.id)?.sentTo}
-                onLinksChange={setLinks(t.id)}
-                itemLabels={ROUTE_LABELS}
-                disabled={sendWhy !== null}
-                disabledReason={sendWhy && showReason && i === 0 ? sendWhy : null}
-              />
+            <li key={t.id} className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
+                  {t.text}
+                </span>
+                <SendToMenu
+                  routes={TAKEAWAY_ROUTES}
+                  item={takeawaySource(c.name, s, t)}
+                  sentTo={t.sentTo}
+                  getLinks={() => freshSession(s.id)?.takeaways?.find((x) => x.id === t.id)?.sentTo}
+                  onLinksChange={setLinks(t.id)}
+                  itemLabels={ROUTE_LABELS}
+                  disabled={sendWhy !== null}
+                  disabledReason={sendWhy && showReason && i === 0 ? sendWhy : null}
+                />
+              </div>
               <IconButton
                 label={`Delete the takeaway ${shortText(t.text, 60)}`}
                 icon={<Trash2 className="h-4 w-4" />}
@@ -494,7 +517,7 @@ function SessionCard({
         </ul>
       )}
       {takeaways.length < TOOL_LIST_MAX.communitySessionTakeaways && (
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+        <div className="flex min-w-0 flex-col gap-2 @md:flex-row">
           <Input
             aria-label={`New takeaway for ${name}`}
             value={typed}
@@ -507,7 +530,7 @@ function SessionCard({
                 addTakeaway();
               }
             }}
-            className="min-w-0 sm:flex-1"
+            className="min-w-0 @md:flex-1"
           />
           <Button
             type="button"

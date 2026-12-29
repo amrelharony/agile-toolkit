@@ -11,6 +11,9 @@
  *
  * The feelings wheel picks in two steps here, a core feeling and then a
  * finer word for it. Reduced motion: the card swaps faces without moving.
+ * They are drawn as playing cards: a lattice back with the format on it, and
+ * a face with the answer's hand, thumb or face over its words. The face-down
+ * side says which format, never which card.
  * The big text is sized by its longest word, so a word never breaks in the
  * middle on a 375 px phone (only really long typed options wrap anywhere).
  */
@@ -19,6 +22,13 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { choiceArt } from "@/components/collab/vote-room/answer-art";
+import { InkArt } from "@/components/ink/ink-art";
+import { CardBack } from "@/components/ink/play-card";
+import { Ruler } from "@/components/ink/ruler";
+import { Tally } from "@/components/ink/tally";
+import { draftBox } from "@/lib/ink/draft";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { FEELINGS, feelingCore } from "@/lib/quick-vote/presets";
 
@@ -26,6 +36,12 @@ import { FEELINGS, feelingCore } from "@/lib/quick-vote/presets";
 export interface CardAnswer {
   text: string;
   hint?: string;
+  /** The answer's own picture, from the vote kit; none for the host's own words. */
+  art?: InkDrawing;
+  /** A step of a plain scale: which one, of how many. */
+  step?: { at: number; of: number };
+  /** Value poker: what the card is worth, in coins. */
+  coins?: number;
 }
 
 export interface HoldUpCardsProps {
@@ -39,7 +55,14 @@ export interface HoldUpCardsProps {
   answers: readonly CardAnswer[];
   /** The feelings wheel: pick a core feeling, then one of its finer words. */
   feelings?: boolean;
+  /** The format's drawing, on the back of the cards. */
+  formatArt?: InkDrawing;
 }
+
+const CORES = FEELINGS.map((f) => ({ text: f.core }));
+const CORE_ART = choiceArt({ id: "qv:feelings", options: CORES });
+const coreArt = (core: string | null) =>
+  CORE_ART?.[CORES.findIndex((c) => c.text === core)] ?? undefined;
 
 /**
  * The text a card shows big: a scale's "3: I can go with it" shows "3",
@@ -60,7 +83,8 @@ function longestWord(text: string): number {
  * 375 px: 24 px type fits nine letters, so a longer word drops to 18 px.
  */
 export function gridBigClass(text: string): string {
-  return longestWord(text) > 9 ? "text-lg" : "text-2xl";
+  // A whole sentence is set smaller too: at 24 px it makes a card of four lines.
+  return longestWord(text) > 9 || text.length > 24 ? "text-lg" : "text-2xl";
 }
 
 /**
@@ -70,10 +94,64 @@ export function gridBigClass(text: string): string {
  */
 export function faceBigClass(text: string): string {
   const n = longestWord(text);
+  // A value of one or two digits has room to be read from the far end of the room.
+  if (text.length <= 2) return "text-9xl";
   if (n <= 6) return "text-6xl sm:text-8xl";
   if (n <= 10) return "text-5xl sm:text-7xl";
   if (n <= 14) return "text-4xl sm:text-6xl";
   return "text-3xl [overflow-wrap:anywhere] sm:text-5xl";
+}
+
+/** What a card has in its corners: its number, when it has one. */
+const cardIndex = (big: string) => (/^\d{1,3}$/.test(big) ? big : undefined);
+
+/** The same corner numbers as the small cards', at the size of the big one. */
+const BIG_INDEX =
+  "play-index before:left-6 before:top-6 before:text-2xl before:content-[attr(data-index)] after:bottom-6 after:right-6 after:text-2xl after:content-[attr(data-index)]";
+
+/** A thin nib line inside a card's edge. */
+const FRAME = draftBox(0.6, 0.4, 98.8, 99.2, { seed: 6, r: 3 });
+
+/**
+ * What a card pictures over its words: the answer's own drawing, a value in
+ * coins, or its place on a plain scale. Nothing for the host's own options.
+ */
+function CardPicture({ answer, large = false }: { answer: CardAnswer; large?: boolean }) {
+  if (answer.art) {
+    return (
+      <InkArt
+        drawing={answer.art}
+        still
+        rich
+        className={cn("shrink-0", large ? "h-32 w-32 sm:h-40 sm:w-40" : "h-14 w-14")}
+      />
+    );
+  }
+  if (answer.coins) {
+    return (
+      <Tally
+        count={answer.coins}
+        shape="coin"
+        tone="warning"
+        // Seven to a row keeps clear of the number in the card's corner.
+        className={cn("justify-center", large ? "max-w-[14rem] gap-1" : "max-w-[7.25rem]")}
+        itemClassName={large ? "h-7 w-7" : "h-3.5 w-3.5"}
+      />
+    );
+  }
+  if (answer.step) {
+    const { at, of } = answer.step;
+    return (
+      <Ruler
+        min={1}
+        max={of}
+        ticks={of - 1}
+        marks={[{ kind: "now", at }]}
+        className={large ? "w-64 max-w-full" : "w-full max-w-[8.5rem]"}
+      />
+    );
+  }
+  return null;
 }
 
 export function HoldUpCards({
@@ -83,6 +161,7 @@ export function HoldUpCards({
   title,
   answers,
   feelings = false,
+  formatArt,
 }: HoldUpCardsProps) {
   const [core, setCore] = useState<string | null>(null);
   const [picked, setPicked] = useState<CardAnswer | null>(null);
@@ -108,7 +187,8 @@ export function HoldUpCards({
 
   const coreWords = feelingCore(core)?.finer;
   const choices: readonly CardAnswer[] = feelings
-    ? (coreWords ?? FEELINGS.map((f) => f.core)).map((text) => ({ text }))
+    ? (coreWords?.map((text) => ({ text })) ??
+      CORES.map((c) => ({ text: c.text, art: coreArt(c.text) })))
     : answers;
   const face = picked ? cardFace(picked.text, picked.hint) : null;
 
@@ -118,7 +198,8 @@ export function HoldUpCards({
       focusGrid();
       return;
     }
-    setPicked(answer);
+    // A finer word wears its core feeling's face once it is held up.
+    setPicked(feelings ? { ...answer, art: coreArt(core) } : answer);
     setShown(false);
   };
 
@@ -166,16 +247,35 @@ export function HoldUpCards({
                   : "Your card, face down. Tap to show it."
               }
               onClick={() => setShown((s) => !s)}
+              data-index={shown ? cardIndex(face.big) : undefined}
               className={cn(
-                "flex min-h-[60dvh] w-full min-w-0 flex-col items-center justify-center gap-4 rounded-2xl border-4 border-text p-6 text-center shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring",
-                shown ? "bg-card text-text" : "bg-accent/10 text-text"
+                "relative mx-auto flex min-h-[60dvh] w-full min-w-0 max-w-[34rem] flex-col items-center justify-center gap-4 border-4 border-text bg-card p-6 text-center text-text shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring",
+                "rounded-[22px_17px_24px_16px/17px_23px_16px_21px]",
+                shown && BIG_INDEX
               )}
             >
+              {shown && (
+                <svg
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute left-3 top-3 h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)]"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path
+                    className="ink-rule ink-tone-sub"
+                    d={FRAME}
+                    strokeWidth={1.75}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </svg>
+              )}
               {shown ? (
                 <span
                   key="up"
-                  className="flex max-w-full flex-col items-center gap-3 motion-safe:animate-in motion-safe:zoom-in-95"
+                  className="relative flex max-w-full flex-col items-center gap-3 motion-safe:animate-in motion-safe:zoom-in-95"
                 >
+                  <CardPicture answer={picked} large />
                   <span
                     className={cn(
                       "max-w-full break-normal font-display font-bold leading-none",
@@ -193,12 +293,16 @@ export function HoldUpCards({
               ) : (
                 <span
                   key="down"
-                  className="flex flex-col items-center gap-3 motion-safe:animate-in motion-safe:fade-in-0"
+                  className="absolute inset-0 flex items-center justify-center rounded-[inherit] motion-safe:animate-in motion-safe:fade-in-0"
                 >
-                  <span aria-hidden="true" className="font-display text-7xl font-bold leading-none">
-                    ?
+                  <CardBack />
+                  {/* As big as the round mark in the middle of the back, which it covers. */}
+                  <span className="ink-box relative flex min-h-[32%] w-1/2 flex-col items-center justify-center gap-2 px-3 py-4">
+                    {formatArt && (
+                      <InkArt drawing={formatArt} still rich className="h-20 w-20 shrink-0" />
+                    )}
+                    <span className="text-xl font-semibold">Tap to show</span>
                   </span>
-                  <span className="text-xl font-semibold">Tap to show</span>
                 </span>
               )}
             </button>
@@ -247,15 +351,17 @@ export function HoldUpCards({
               {choices.map((answer) => {
                 const f = cardFace(answer.text, answer.hint);
                 return (
-                  <Button
+                  // A plain button with the outline button's behaviour: that one sizes every drawing in it.
+                  <button
                     key={answer.text}
                     type="button"
-                    variant="outline"
+                    data-variant="outline"
+                    data-haptic="tick"
+                    data-index={cardIndex(f.big)}
                     onClick={() => pick(answer)}
-                    // The default size is 36 px tall on a desktop with a mouse: md-fine:h-auto lifts it, and
-                    // md:min-h-24 (a screen variant, sorted after md-fine:min-h-9) keeps the card size.
-                    className="h-auto min-h-24 min-w-0 flex-col gap-1 whitespace-normal p-3 text-center md-fine:h-auto md:min-h-24"
+                    className="play-index active-press relative flex min-h-28 min-w-0 flex-col items-center justify-center gap-1 rounded-[13px_10px_14px_9px/10px_14px_9px_13px] border-2 border-text/70 bg-card p-3 text-center text-text shadow-sm transition-[border-color,box-shadow,transform] hover:border-accent hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-x-px active:translate-y-px active:shadow-none"
                   >
+                    <CardPicture answer={answer} />
                     <span
                       className={cn(
                         "max-w-full font-display font-bold [overflow-wrap:anywhere]",
@@ -265,11 +371,12 @@ export function HoldUpCards({
                       {f.big}
                     </span>
                     {f.small && (
-                      <span className="max-w-full text-xs font-normal text-sub [overflow-wrap:anywhere]">
+                      // Clear of the number in the card's corner.
+                      <span className="max-w-full px-2 text-xs text-sub [overflow-wrap:anywhere]">
                         {f.small}
                       </span>
                     )}
-                  </Button>
+                  </button>
                 );
               })}
             </div>

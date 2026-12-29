@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Activity, Plus, Trash2, CheckCircle2, RotateCcw } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -21,6 +21,10 @@ import { OODA_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { formatDate, savedDay, savedTime } from "@/lib/utils/formatters";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import { InkArt } from "@/components/ink/ink-art";
+import { PIGMENT_VAR } from "@/lib/ink/types";
+import { cn } from "@/lib/utils";
+import { BlankLoop, LoopRing, OnToTheNext, STAGES } from "./loop-art";
 
 /**
  * Per-stage textarea with a local string draft so typing doesn't fire
@@ -58,6 +62,14 @@ function StageTextarea({
     />
   );
 }
+
+/** The panes lie the way the loop runs: clockwise from the top left. */
+const PANES = [
+  "@xl:col-start-1 @xl:row-start-1",
+  "@xl:col-start-3 @xl:row-start-1",
+  "@xl:col-start-3 @xl:row-start-3",
+  "@xl:col-start-1 @xl:row-start-3",
+];
 
 export function OodaLoopClient() {
   const list = useWorkspaceStore((s) => s.oodaCycles ?? []);
@@ -217,6 +229,7 @@ export function OodaLoopClient() {
               </p>
             )}
           </ReadyFieldset>
+          {list.length === 0 && <BlankLoop className="mx-auto mt-6" />}
         </SectionCard>
 
         {list.length > 0 && (
@@ -244,7 +257,14 @@ export function OodaLoopClient() {
                     className={`border rounded p-3 ${c.completedAt ? "bg-success/5 border-success/30" : "bg-surface-deep border-border"}`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                      <span className="font-medium text-text min-w-0 break-words">{c.topic}</span>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <LoopRing
+                          written={STAGES.map((s) => !!c[s.key]?.trim())}
+                          completed={!!c.completedAt}
+                          className="h-12 w-12"
+                        />
+                        <span className="font-medium text-text min-w-0 break-words">{c.topic}</span>
+                      </span>
                       {/* On a touch screen a completed cycle's start time, badge,
                           Reopen and trash need about 400 px; a phone's card
                           leaves about 265. Capped at the card's width
@@ -256,7 +276,7 @@ export function OodaLoopClient() {
                           {`${savedDay(c.startedAt ?? "")} ${savedTime(c.startedAt ?? "")}`.trim()}
                         </span>
                         {c.completedAt && (
-                          <span className="rounded border border-success/40 px-1.5 py-0.5 text-xs font-medium text-success">
+                          <span className="ink-stamp text-xs text-success">
                             Completed {formatDate(c.completedAt)}
                           </span>
                         )}
@@ -303,62 +323,34 @@ export function OodaLoopClient() {
                         </span>
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <label
-                          htmlFor={`${uid}-${c.id}-observe`}
-                          className="block text-accent font-bold mb-1"
-                        >
-                          Observe
-                        </label>
-                        <StageTextarea
-                          id={`${uid}-${c.id}-observe`}
-                          value={c.observe ?? ""}
-                          onCommit={(v) => update(c, "observe", v)}
-                          placeholder="What's happening?"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`${uid}-${c.id}-orient`}
-                          className="block text-success font-bold mb-1"
-                        >
-                          Orient
-                        </label>
-                        <StageTextarea
-                          id={`${uid}-${c.id}-orient`}
-                          value={c.orient ?? ""}
-                          onCommit={(v) => update(c, "orient", v)}
-                          placeholder="What does it mean? Context, biases, mental models."
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`${uid}-${c.id}-decide`}
-                          className="block text-warning font-bold mb-1"
-                        >
-                          Decide
-                        </label>
-                        <StageTextarea
-                          id={`${uid}-${c.id}-decide`}
-                          value={c.decide ?? ""}
-                          onCommit={(v) => update(c, "decide", v)}
-                          placeholder="What's the call?"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`${uid}-${c.id}-act`}
-                          className="block text-accent-magenta font-bold mb-1"
-                        >
-                          Act
-                        </label>
-                        <StageTextarea
-                          id={`${uid}-${c.id}-act`}
-                          value={c.act ?? ""}
-                          onCommit={(v) => update(c, "act", v)}
-                          placeholder="What did we do? Outcome."
-                        />
+                    <div className="@container">
+                      <div className="grid grid-cols-1 gap-1.5 @xl:grid-cols-[minmax(0,1fr)_3.25rem_minmax(0,1fr)] @xl:gap-x-2">
+                        {STAGES.map((s, i) => {
+                          const id = `${uid}-${c.id}-${s.key}`;
+                          return (
+                            <Fragment key={s.key}>
+                              <div
+                                className={cn("ink-note min-w-0 p-3 text-xs", PANES[i])}
+                                style={{ "--note": PIGMENT_VAR[s.tone] } as CSSProperties}
+                              >
+                                <label
+                                  htmlFor={id}
+                                  className="mb-1.5 flex items-center gap-2 text-sm font-bold text-text"
+                                >
+                                  <InkArt drawing={s.art} still className="h-10 w-10 shrink-0" />
+                                  {s.label}
+                                </label>
+                                <StageTextarea
+                                  id={id}
+                                  value={c[s.key] ?? ""}
+                                  onCommit={(v) => update(c, s.key, v)}
+                                  placeholder={s.placeholder}
+                                />
+                              </div>
+                              <OnToTheNext index={i} painted={!!c[s.key]?.trim()} />
+                            </Fragment>
+                          );
+                        })}
                       </div>
                     </div>
                   </li>

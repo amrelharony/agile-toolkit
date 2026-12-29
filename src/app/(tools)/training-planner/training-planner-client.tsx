@@ -95,10 +95,12 @@ import { cn } from "@/lib/utils";
 import { trainingToMarkdown } from "./markdown";
 import { PlanForm } from "./plan-form";
 import type { PlanHandle, PlanWrite } from "./plan-handle";
+import { PlanLineSmall } from "./plan-strip";
 import { PlanView, ROTI_PANEL_ID } from "./plan-view";
 import { advanceModuleRun, runIsLive, startModuleRun, stopModuleRun, useTrainingRun } from "./run";
 import { SkillChips, type SkillChip } from "./skill-chips";
 import { cantLoad } from "@/lib/utils/cant-load";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const TOOL_ID = "training-planner";
 const NONE: readonly never[] = [];
@@ -717,7 +719,7 @@ export function TrainingPlannerClient() {
               {startCard}
             </>
           ) : (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <ListBeside>
               <nav aria-label="Training plans" className="min-w-0 space-y-2">
                 <ul className="space-y-1.5">
                   {plans.map((p) => {
@@ -742,6 +744,7 @@ export function TrainingPlannerClient() {
                             {countOf(p.modules.length, "module")}
                             {isExampleId(p.id) ? " · example" : ""}
                           </span>
+                          <PlanLineSmall plan={p} />
                         </button>
                       </li>
                     );
@@ -808,7 +811,7 @@ export function TrainingPlannerClient() {
                   </section>
                 )}
               </div>
-            </div>
+            </ListBeside>
           )}
 
           {rotiPlanId && (

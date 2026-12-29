@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { nanoid } from "nanoid";
 import { Eye, EyeOff, Lightbulb, Send } from "lucide-react";
@@ -53,6 +53,8 @@ import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import type { PracticeState } from "@/lib/quiz/practice";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { undoable } from "@/lib/utils/undoable";
+import { EscapeDoor } from "../components/escape-door";
+import { Padlock, type LockState } from "../components/padlock";
 import { updateGameSession, useIcebreakerGameTab } from "../game-store";
 import { clockText } from "../markdown";
 import { useIcebreakerSession } from "../store";
@@ -69,6 +71,29 @@ const PracticeRunner = dynamic(
 
 /** The one built-in chain. */
 const CHAIN: EscapeChainId = "stuck-release";
+
+/** The locks before anyone has tried one. */
+const SHUT: readonly LockState[] = ESCAPE_LOCK_IDS.map(() => null);
+
+/**
+ * The locks as a run on this screen leaves them so far: opened, tried and still
+ * shut, the one the team is on, and the ones after it.
+ */
+export function lockStates(tried: Readonly<Record<string, boolean>>): LockState[] {
+  const now = ESCAPE_LOCK_IDS.find((id) => tried[id] === undefined);
+  return ESCAPE_LOCK_IDS.map((id) =>
+    tried[id] === undefined ? (id === now ? "now" : "waiting") : tried[id] ? "open" : "stuck"
+  );
+}
+
+/** The locks as a saved result has them: a lock nobody got to is still shut. */
+export function resultLocks(row: Pick<IcebreakerEscapeResult, "right" | "answered">): LockState[] {
+  return row.right.map((n, i) => (n > 0 ? "open" : row.answered[i] > 0 ? "stuck" : "waiting"));
+}
+
+/** Hints shown for each lock, in the locks' order. */
+const hintsByLock = (run: Pick<EscapeRun, "hints">) =>
+  ESCAPE_LOCK_IDS.map((id) => run.hints[id] ?? 0);
 
 /** Under a finished run's summary once Undo took its saved result back. */
 export const ESCAPE_NOT_SAVED = "This result isn't saved.";
@@ -239,7 +264,12 @@ function EscapeSetup({ api, log }: { api: GameApi; log: Log }) {
       <h3 id="ib-escape-setup" className="text-base font-semibold text-text">
         Set up the game
       </h3>
-      <p className="text-sm text-text">{chain.story}</p>
+      <div className="@container">
+        <div className="flex flex-col gap-4 @lg:flex-row @lg:items-center">
+          <EscapeDoor locks={SHUT} className="max-w-72 shrink-0 @lg:w-64" />
+          <p className="min-w-0 text-sm text-text">{chain.story}</p>
+        </div>
+      </div>
       <div className="space-y-1">
         <p className="text-sm text-text" aria-hidden="true">
           How many players
@@ -361,22 +391,25 @@ function EveryClue() {
       {chain.locks.map((lock) => {
         const clues = chain.fragments.filter((f) => f.lock === lock.id);
         return (
-          <div key={lock.id} className="min-w-0 space-y-1">
-            <p className="text-sm font-semibold text-text">
-              {lock.label}, {lock.title.toLowerCase()}
-            </p>
-            <p className="text-sm text-text">{lock.question}</p>
-            {clues.length > 0 ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-sm text-sub">
-                {clues.map((c) => (
-                  <li key={c.text} className="break-words">
-                    {c.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-sub">This lock uses what the other three opened.</p>
-            )}
+          <div key={lock.id} className="flex min-w-0 items-start gap-3">
+            <Padlock number={chain.locks.indexOf(lock) + 1} className="h-9" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-semibold text-text">
+                {lock.label}, {lock.title.toLowerCase()}
+              </p>
+              <p className="text-sm text-text">{lock.question}</p>
+              {clues.length > 0 ? (
+                <ul className="list-disc space-y-0.5 pl-5 text-sm text-sub">
+                  {clues.map((c) => (
+                    <li key={c.text} className="break-words">
+                      {c.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-sub">This lock uses what the other three opened.</p>
+              )}
+            </div>
           </div>
         );
       })}
@@ -403,7 +436,7 @@ function ClockLine({ activity, run }: { activity: IceBreaker; run: EscapeRun }) 
 }
 
 /** The hints, two a lock, on this screen only. */
-function Hints({ run }: { run: EscapeRun }) {
+function Hints({ run, locks }: { run: EscapeRun; locks?: readonly LockState[] }) {
   const chain = escapeChain(CHAIN);
   const rootRef = useRef<HTMLElement>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -430,12 +463,13 @@ function Hints({ run }: { run: EscapeRun }) {
         On this screen only. Each hint adds a minute to the time with hints.
       </p>
       <ul className="space-y-2">
-        {chain.locks.map((lock) => {
+        {chain.locks.map((lock, i) => {
           const shown = Math.min(ESCAPE_HINTS_PER_LOCK, run.hints[lock.id] ?? 0);
           const hints = escapeHints(CHAIN, lock.id).slice(0, shown);
           return (
             <li key={lock.id} className="min-w-0 space-y-1 rounded-md border border-border p-2">
               <div className="flex flex-wrap items-center gap-2">
+                <Padlock state={locks?.[i]} number={i + 1} className="h-8" />
                 <p className="min-w-0 flex-1 text-sm text-text">
                   {lock.label}, {lock.title.toLowerCase()}
                 </p>
@@ -487,6 +521,8 @@ function EscapeSummary({ run, takeFocus = true }: { run: EscapeRun; takeFocus?: 
   const hints = hintsShown(run);
   const opened = run.opened ?? 0;
   const locks = ESCAPE_LOCK_IDS.length;
+  // Which locks opened is in the saved result; without one only their count is known.
+  const saved = useIcebreakerGames((s) => s.escapeResults.find((x) => x.id === run.resultId));
   return (
     <section aria-labelledby="ib-escape-done" className="space-y-3">
       <AmrBeside picture={AMR_WELL_PLAYED}>
@@ -508,16 +544,44 @@ function EscapeSummary({ run, takeFocus = true }: { run: EscapeRun; takeFocus?: 
         </div>
       </AmrBeside>
       {!run.resultId && <p className="text-sm text-sub">{ESCAPE_NOT_SAVED}</p>}
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-text">Talk it over</p>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-text">
-          {ESCAPE_DEBRIEF.map((q) => (
-            <li key={q}>{q}</li>
-          ))}
-        </ul>
+      <div className="@container">
+        <div className="flex flex-col gap-4 @xl:flex-row @xl:items-center">
+          <EscapeDoor
+            locks={
+              saved
+                ? resultLocks(saved)
+                : ESCAPE_LOCK_IDS.map((_, i) => (i < opened ? "open" : "waiting"))
+            }
+            hints={saved ? hintsByLock(run) : undefined}
+            numbered={Boolean(saved)}
+            className="max-w-sm shrink-0 @xl:w-80"
+          />
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-semibold text-text">Talk it over</p>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-text">
+              {ESCAPE_DEBRIEF.map((q) => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
       </div>
     </section>
   );
+}
+
+/** The runner keeps its answers to itself: this sits in its answered slot and passes one on. */
+function LockTried({
+  id,
+  right,
+  onTried,
+}: {
+  id: string;
+  right: boolean;
+  onTried: (id: string, right: boolean) => void;
+}) {
+  useEffect(() => onTried(id, right), [id, right, onTried]);
+  return null;
 }
 
 function EscapeHere({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log }) {
@@ -530,6 +594,12 @@ function EscapeHere({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log 
     escapeGame(CHAIN, { id: `ib-escape-${Date.now()}`, title: api.activity.name })
   );
   const [all, setAll] = useState(false);
+  const [tried, setTried] = useState<Record<string, boolean>>({});
+  const onTried = useCallback(
+    (id: string, right: boolean) => setTried((t) => (t[id] === right ? t : { ...t, [id]: right })),
+    []
+  );
+  const locks = lockStates(tried);
   // The summary takes focus when the run ends here, never on a reload.
   const finishedHere = useRef(false);
 
@@ -573,7 +643,16 @@ function EscapeHere({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log 
         <EscapeSummary run={run} takeFocus={finishedHere.current} />
       ) : (
         <>
-          <Hints run={run} />
+          <div className="@container">
+            <div className="grid items-center gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] @5xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+              <Hints run={run} locks={locks} />
+              <EscapeDoor
+                locks={locks}
+                hints={hintsByLock(run)}
+                className="order-first max-w-sm justify-self-center @3xl:order-none @3xl:max-w-none"
+              />
+            </div>
+          </div>
           <div className="space-y-2">
             <Button
               type="button"
@@ -588,7 +667,12 @@ function EscapeHere({ api, run, log }: { api: GameApi; run: EscapeRun; log: Log 
             </Button>
             {all && <EveryClue />}
           </div>
-          <PracticeRunner game={game} onFinish={onFinish} headingLevel={3} />
+          <PracticeRunner
+            game={game}
+            onFinish={onFinish}
+            headingLevel={3}
+            afterAnswer={(q, { right }) => <LockTried id={q.id} right={right} onTried={onTried} />}
+          />
         </>
       )}
       <Button

@@ -16,6 +16,7 @@ import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { CalendarCheck, Map as MapIcon, Pencil, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { SectionCard } from "@/components/shared/section-card";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ import { undoable } from "@/lib/utils/undoable";
 import { savedDay } from "@/lib/utils/formatters";
 import { undoNote } from "@/lib/utils/undo-note";
 import { mapChangeUndone } from "./map-undo";
+import { ChangeTrail, QuarterCards } from "./change-picture";
 import { ChecklistCard } from "./checklist-card";
 import { DetailsForm, withDetails, type DetailsValues } from "./details-form";
 import { SELECT_CLASS } from "./fields";
@@ -298,6 +300,7 @@ export function ReteamingView({
         {r.notes && !editing && (
           <p className="whitespace-pre-wrap break-words text-sm text-sub">{r.notes}</p>
         )}
+        <ChangeTrail r={r} today={today} />
         <div className="flex min-w-0 flex-wrap items-end gap-2">
           <Field label="Status" className="w-44">
             {(props) => (
@@ -427,38 +430,41 @@ export function ReteamingView({
             <h3 id={`${r.id}-settle`} className="text-sm font-medium text-text">
               How the teams settle
             </h3>
-            {due ? (
-              <div className="space-y-1">
-                <p className="text-sm font-medium text-warning">Check-in due</p>
-                {mapLinks.length > 0 ? (
-                  <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm">
-                    {mapLinks.map((t) => (
-                      <li key={t.id}>
-                        <Link
-                          href={`/team-topologies?team=${encodeURIComponent(t.id)}`}
-                          className="inline-flex min-h-11 max-w-full items-center text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline pointer-fine:min-h-0"
-                        >
-                          Check {t.name}&apos;s load
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-sub">
-                    Ask the new teams how they&apos;re doing, or put them on the team map to check
-                    their load.
-                  </p>
-                )}
-              </div>
-            ) : checkIn ? (
-              <p className="text-sm text-sub">
-                Check how the new teams are doing on {dayLabel(checkIn)}.
-              </p>
-            ) : (
-              <p className="text-sm text-sub">
-                Give the change a day, and its check-in follows four weeks on.
-              </p>
-            )}
+            <div className="flex min-w-0 items-center gap-3">
+              {checkIn && <CalendarLeaf date={checkIn} tone={due ? "warning" : undefined} />}
+              {due ? (
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-medium text-warning">Check-in due</p>
+                  {mapLinks.length > 0 ? (
+                    <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-sm">
+                      {mapLinks.map((t) => (
+                        <li key={t.id}>
+                          <Link
+                            href={`/team-topologies?team=${encodeURIComponent(t.id)}`}
+                            className="inline-flex min-h-11 max-w-full items-center text-accent underline-offset-2 [overflow-wrap:anywhere] hover:underline pointer-fine:min-h-0"
+                          >
+                            Check {t.name}&apos;s load
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-sub">
+                      Ask the new teams how they&apos;re doing, or put them on the team map to check
+                      their load.
+                    </p>
+                  )}
+                </div>
+              ) : checkIn ? (
+                <p className="min-w-0 text-sm text-sub">
+                  Check how the new teams are doing on {dayLabel(checkIn)}.
+                </p>
+              ) : (
+                <p className="min-w-0 text-sm text-sub">
+                  Give the change a day, and its check-in follows four weeks on.
+                </p>
+              )}
+            </div>
             {stability && <p className="text-sm text-sub">{stability}</p>}
             {quarters.length > 0 && (
               <p className="text-sm text-sub">
@@ -466,6 +472,7 @@ export function ReteamingView({
                 {quarters.map((q) => `${q.quarter}: ${plural(q.count, "change")}`).join(", ")}.
               </p>
             )}
+            <QuarterCards quarters={quarters} />
           </section>
 
           {links.length > 0 && (

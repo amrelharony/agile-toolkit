@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, Shuffle, Square, Timer } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Eye, Shuffle, Square } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { InkArt } from "@/components/ink/ink-art";
+import { MiniDial } from "@/components/ink/mini-dial";
+import { CardBack } from "@/components/ink/play-card";
 import { DockOvertime } from "@/components/timer/dock-overtime";
 import { DockPauseButton } from "@/components/timer/dock-pause-button";
 import { Button } from "@/components/ui/button";
@@ -26,6 +29,7 @@ import { createBag, drawFromBag, type Bag } from "@/lib/utils/random";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { cn } from "@/lib/utils";
 import { SELECT_CLASS } from "./fields";
+import { KIND_ART } from "./hiring-art";
 
 /** The page that owns Practice's timer on the dock. */
 const HREF = "/hiring-kit";
@@ -140,19 +144,24 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
       </div>
 
       {current ? (
-        <div className="space-y-3 rounded-lg border border-border bg-card p-4">
-          <p className="text-xs text-sub">
-            Question {done} of {deck.length}
-            {bag && bag.round > 1 ? ` · round ${bag.round}` : ""} ·{" "}
-            {HIRING_KIND_LABEL[current.kind]}
-          </p>
-          <p
-            ref={questionRef}
-            tabIndex={-1}
-            className="font-display text-lg text-text outline-none"
-          >
-            {current.text}
-          </p>
+        <DeckCard left={bag?.remaining.length ?? 0}>
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-xs text-sub">
+                Question {done} of {deck.length}
+                {bag && bag.round > 1 ? ` · round ${bag.round}` : ""} ·{" "}
+                {HIRING_KIND_LABEL[current.kind]}
+              </p>
+              <p
+                ref={questionRef}
+                tabIndex={-1}
+                className="font-display text-lg text-text outline-none"
+              >
+                {current.text}
+              </p>
+            </div>
+            <InkArt drawing={KIND_ART[current.kind]} still rich className="h-14 w-14 shrink-0" />
+          </div>
           <PracticeTimer onStart={(m) => announce(`Timer started: ${m} minutes.`)} />
           {reveal ? (
             <div ref={answerRef} className="space-y-2">
@@ -185,7 +194,7 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
               {current.followUps.length > 0 && (
                 <div className="text-sm">
                   <p className="font-medium text-text">Follow-ups to expect</p>
-                  <ul className="list-disc space-y-0.5 pl-5 text-sub">
+                  <ul className="ink-points space-y-0.5 text-sub">
                     {current.followUps.map((f, i) => (
                       <li key={i}>{f}</li>
                     ))}
@@ -207,15 +216,63 @@ export function PracticeTab({ plan }: { plan: HiringPlan | null }) {
               Show what a strong answer covers
             </Button>
           )}
-        </div>
+        </DeckCard>
       ) : (
-        <p className="text-sm text-sub">
-          {deck.length === 0
-            ? "There are no questions to practise here yet."
-            : `${plural(deck.length, "question")}, each drawn once a round. Press Next question to start.`}
-        </p>
+        <div className="flex items-center gap-4">
+          {deck.length > 0 && <FaceDownDeck />}
+          <p className="min-w-0 text-sm text-sub">
+            {deck.length === 0
+              ? "There are no questions to practise here yet."
+              : `${plural(deck.length, "question")}, each drawn once a round. Press Next question to start.`}
+          </p>
+        </div>
       )}
     </section>
+  );
+}
+
+/** Card edges that still read as edges; the count is written on the card. */
+const EDGES_MAX = 3;
+
+/** The question drawn, on top of the ones still to come this round. */
+function DeckCard({ left, children }: { left: number; children: ReactNode }) {
+  const edges = Math.min(EDGES_MAX, left);
+  return (
+    // The room for all three edges stays while the deck runs down, so nothing under it moves.
+    <div className="relative isolate pb-[18px]">
+      {Array.from({ length: edges }, (_, i) => (
+        <span
+          key={i}
+          className="pointer-events-none absolute h-10 rounded-b-lg border border-text bg-surface"
+          style={{
+            left: 7 * (i + 1),
+            right: 7 * (i + 1),
+            bottom: 18 - 6 * (i + 1),
+            zIndex: -1 - i,
+          }}
+          aria-hidden="true"
+          data-deck-edge=""
+        />
+      ))}
+      <div className="ink-box space-y-3 p-4">{children}</div>
+    </div>
+  );
+}
+
+/** The questions before the first is drawn: their backs up. */
+function FaceDownDeck() {
+  return (
+    <span className="ink-slot relative h-20 w-[4.25rem] shrink-0" aria-hidden="true">
+      {[8, 4, 0].map((x) => (
+        <span
+          key={x}
+          className="absolute top-0 h-20 w-[3.55rem] overflow-hidden rounded-md border-2 border-text bg-card"
+          style={{ left: x }}
+        >
+          {x === 0 && <CardBack />}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -261,10 +318,7 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
           over ? "border-warning/50 bg-warning/10" : "border-border bg-surface"
         )}
       >
-        <Timer
-          className={cn("h-4 w-4", over ? "text-warning" : "text-accent")}
-          aria-hidden="true"
-        />
+        <MiniDial left={remaining / mine.totalSeconds} over={over} />
         {/* No live region: the dock says "time's up" once and rings the shared alarm. */}
         <span
           role="timer"
@@ -302,7 +356,7 @@ function PracticeTimer({ onStart }: { onStart: (minutes: number) => void }) {
             aria-label={`Time your answer: ${m} minutes`}
             onClick={() => start(m)}
           >
-            <Timer aria-hidden="true" />
+            <MiniDial left={m / Math.max(...PRACTICE_MINUTES)} className="!h-5 !w-5" />
             {m} min
           </Button>
         ))}

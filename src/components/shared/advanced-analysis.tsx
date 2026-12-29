@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronDown, FlaskConical } from "lucide-react";
+import { HeadingIcon } from "@/components/ink/heading-icon";
 import { cn } from "@/lib/utils";
 
 /**
@@ -23,11 +24,15 @@ export function AdvancedAnalysis({
 }) {
   return (
     <details
-      className={cn("group rounded-lg border border-border bg-card", className)}
+      className={cn(
+        // Folded, it says nothing on paper, and stood on a sheet of its own.
+        "group rounded-lg border border-border bg-card print:[&:not([open])]:hidden",
+        className
+      )}
       onToggle={onOpenChange && ((e) => onOpenChange(e.currentTarget.open))}
     >
       <summary className="flex min-h-11 cursor-pointer select-none list-none items-center gap-2 px-4 py-2 text-sm text-text [&::-webkit-details-marker]:hidden">
-        <FlaskConical className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+        <HeadingIcon icon={FlaskConical} seed="Advanced analysis" className="text-sub" />
         <span className="font-medium">{summary}</span>
         <ChevronDown
           className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"

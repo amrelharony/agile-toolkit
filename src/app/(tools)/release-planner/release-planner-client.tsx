@@ -102,6 +102,7 @@ import {
 } from "./throughput";
 import { CutLineCard, ItemsCard, ItemsResults, ModeSwitch, ThroughputCard } from "./items-mode";
 import { TrackRecordCard, recordMarkdown } from "./track-record";
+import { PastColumns } from "./planner-art";
 
 const NO_SPRINTS: Sprint[] = [];
 const NO_STORIES: Story[] = [];
@@ -635,6 +636,8 @@ export function ReleasePlannerClient() {
                 window={config.velocityWindow ?? DEFAULT_SPRINT_WINDOW}
                 change={fromSprints.change}
                 changedAt={sample.changedAt ?? "that sprint"}
+                average={headline.average}
+                averageOf={headline.count}
                 onSource={(v) => updateConfig({ velocitySource: v })}
                 onWindow={(v) =>
                   updateConfig({ velocityWindow: v === DEFAULT_SPRINT_WINDOW ? undefined : v })
@@ -645,13 +648,13 @@ export function ReleasePlannerClient() {
             </div>
           )}
 
-          <SectionCard title="Dates" icon={CalendarRange}>
+          <SectionCard title="Dates" icon={CalendarRange} contentClassName="@container/dates">
             {/* Disabled until hydration: text typed earlier would be lost. */}
             <ReadyFieldset>
               <div
                 className={cn(
                   "grid grid-cols-1 gap-4",
-                  mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                  mode === "items" ? "@[24rem]/dates:grid-cols-2" : "@[39rem]/dates:grid-cols-3"
                 )}
               >
                 <DateField
@@ -942,6 +945,8 @@ function VelocityCard({
   window,
   change,
   changedAt,
+  average,
+  averageOf,
   onSource,
   onWindow,
   onQuiet,
@@ -957,6 +962,9 @@ function VelocityCard({
   /** The pace changed among the sprints replayed, and the sprint it changed at. */
   change: PaceChange | null;
   changedAt: string;
+  /** The headline velocity, and how many of the latest sprints it is of. */
+  average: number | null;
+  averageOf: number;
   onSource: (v: VelocitySource) => void;
   onWindow: (v: SprintWindow) => void;
   onQuiet: (updates: Partial<ReleasePlannerConfig>) => void;
@@ -964,6 +972,15 @@ function VelocityCard({
 }) {
   const onFile = sample.onFile ?? sample.points.length;
   const at = atLengthText(sample);
+  const columns = sample.points.length > 0 && (
+    <PastColumns
+      values={sample.points}
+      average={average}
+      over={averageOf}
+      since={source === "sprints" ? change?.since : undefined}
+      rose={change?.direction === "up"}
+    />
+  );
   return (
     <SectionCard title="Velocity" icon={Gauge}>
       {/* Disabled until hydration: text typed earlier would be lost. */}
@@ -1000,6 +1017,7 @@ function VelocityCard({
                   </span>
                 </p>
                 {at && <p>{`${at.charAt(0).toUpperCase()}${at.slice(1)}.`}</p>}
+                <div className="py-1">{columns}</div>
                 {averageLine && <p>{averageLine}</p>}
                 <SprintWindowField
                   window={window}
@@ -1027,6 +1045,7 @@ function VelocityCard({
               }
             />
           )}
+          {source !== "sprints" && columns}
         </div>
       </ReadyFieldset>
     </SectionCard>

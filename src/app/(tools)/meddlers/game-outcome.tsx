@@ -9,8 +9,12 @@
  */
 
 import Link from "@/components/motion/transition-link";
-import { useRef, useState } from "react";
-import { ArrowRight, Check, Map as MapIcon, Scale, Split } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowRight, Map as MapIcon, Scale, Split } from "lucide-react";
+import { lanePaint } from "@/components/boards/board-art";
+import { TeamFlow } from "@/components/boards/team-flow";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Ruler } from "@/components/ink/ruler";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -35,12 +39,17 @@ import {
   withChosen,
 } from "@/lib/meddlers/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { TEAM_TOPOLOGY_MAX, type TeamMember } from "@/lib/stores/workspace-types";
+import {
+  TEAM_TOPOLOGY_MAX,
+  type MeddlersStructure,
+  type TeamMember,
+} from "@/lib/stores/workspace-types";
 import { nanoid } from "nanoid";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { GameHandle } from "./game-handle";
+import { ScorePips, TeamLanes, todaysPaints } from "./structure-picture";
 
 const ws = () => useWorkspaceStore.getState();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -64,6 +73,9 @@ export function GameOutcome({
   const gaps = structureGaps(game);
   const chosen = structureOf(game, game.chosenId);
   const today = todayStructure(game);
+  const paints = useMemo(() => todaysPaints(game), [game]);
+  /** The fullest team of any structure: every card draws its people at this one's size. */
+  const most = Math.max(0, ...game.structures.flatMap((s) => s.teams.map((t) => t.people.length)));
   const plan =
     game.reteamingId && (reteamings ?? []).some((r) => r.id === game.reteamingId)
       ? game.reteamingId
@@ -207,17 +219,21 @@ export function GameOutcome({
   return (
     <div ref={boxRef} className="space-y-4">
       <SectionCard title="Compare" icon={Scale}>
-        <div className="space-y-3">
+        <div className="space-y-3 @container">
           {game.challenges.length === 0 && (
             <p className="text-sm text-sub">
               Add challenges and rate them to compare the structures.
             </p>
           )}
-          <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <ul className="grid min-w-0 gap-3 @lg:grid-cols-2">
             {compare.map((c) => {
               const s = structureOf(game, c.structureId)!;
               const isChosen = game.chosenId === c.structureId;
               const open = gaps.find((g) => g.structureId === c.structureId)?.lines ?? [];
+              const scores = game.challenges.flatMap(
+                (ch) => ratingOf(game, s.id, ch.id)?.score ?? []
+              );
+              const highest = Math.max(...scores);
               return (
                 <li
                   key={c.structureId}
@@ -232,17 +248,32 @@ export function GameOutcome({
                     {s.today && <span className="font-normal text-sub"> · how it is today</span>}
                     {isChosen && <span className="font-normal text-accent"> · chosen</span>}
                   </h3>
-                  <p className="text-sm text-text">
-                    Mean {score(c.mean)} · lowest {score(c.lowest)}
-                    <span className="text-sub">
-                      {" "}
-                      (
-                      {c.rated < game.challenges.length
-                        ? `${c.rated} of ${plural(game.challenges.length, "challenge")}`
-                        : plural(c.rated, "challenge")}{" "}
-                      rated)
-                    </span>
-                  </p>
+                  <TeamLanes structure={s} paints={paints} most={most} className="py-1" />
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+                    <p className="text-sm text-text">
+                      Mean {score(c.mean)} · lowest {score(c.lowest)}
+                      <span className="text-sub">
+                        {" "}
+                        (
+                        {c.rated < game.challenges.length
+                          ? `${c.rated} of ${plural(game.challenges.length, "challenge")}`
+                          : plural(c.rated, "challenge")}{" "}
+                        rated)
+                      </span>
+                    </p>
+                    {c.mean !== null && c.lowest !== null && (
+                      <Ruler
+                        min={1}
+                        max={5}
+                        ticks={4}
+                        marks={[
+                          { kind: "range", from: c.lowest, to: highest, color: "var(--sub)" },
+                          { kind: "now", at: c.mean, color: "var(--text)" },
+                        ]}
+                        className="relative -top-1 w-36 shrink-0"
+                      />
+                    )}
+                  </div>
                   {game.challenges.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-sub">
                       {game.challenges.map((ch, i) => (
@@ -251,27 +282,35 @@ export function GameOutcome({
                           <span className="min-w-0 break-words">
                             {i + 1}. {ch.text}
                           </span>
-                          <ChallengeScore value={ratingOf(game, s.id, ch.id)?.score} />
+                          <ChallengeScore
+                            value={ratingOf(game, s.id, ch.id)?.score}
+                            weakest={
+                              c.lowest !== null &&
+                              c.lowest < highest &&
+                              ratingOf(game, s.id, ch.id)?.score === c.lowest
+                            }
+                          />
                         </li>
                       ))}
                     </ul>
                   )}
                   {open.length > 0 && (
-                    <ul className="list-disc space-y-0.5 pl-5 text-xs text-warning">
+                    <ul className="ink-points space-y-0.5 text-xs text-warning">
                       {open.map((line) => (
                         <li key={line}>{line}</li>
                       ))}
                     </ul>
                   )}
                   {isChosen ? (
-                    <p
-                      data-chosen=""
-                      tabIndex={-1}
-                      className={cn("flex items-center gap-1 text-sm text-accent", SAID)}
-                    >
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      Chosen
-                    </p>
+                    <div className="flex min-h-9 items-center pt-1.5">
+                      <p
+                        data-chosen=""
+                        tabIndex={-1}
+                        className="ink-stamp text-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-card"
+                      >
+                        Chosen
+                      </p>
+                    </div>
                   ) : (
                     <Button
                       type="button"
@@ -299,6 +338,18 @@ export function GameOutcome({
               <h3 id={`${game.id}-plan`} className="text-sm font-medium text-text">
                 Plan the move to {chosen.name}
               </h3>
+              {today && today.id !== chosen.id && (
+                <TeamFlow
+                  before={today.teams.map((t, i) => ({ name: t.name, tone: lanePaint(i) }))}
+                  after={chosen.teams}
+                  people={game.people.map((p) => ({
+                    from: placeIn(today, p.id),
+                    to: placeIn(chosen, p.id),
+                  }))}
+                  outside={{ before: "Not placed", after: "Not placed" }}
+                  className="max-w-3xl py-1"
+                />
+              )}
               {plan ? (
                 <p className="text-sm">
                   <Link
@@ -376,13 +427,34 @@ export function GameOutcome({
   );
 }
 
-/** A challenge's score beside its sentence, said as a rating to a screen reader. */
-function ChallengeScore({ value }: { value: number | null | undefined }) {
+/** Which of a structure's teams somebody is in, or null. */
+function placeIn(s: MeddlersStructure, personId: string): number | null {
+  const at = s.teams.findIndex((t) => t.people.includes(personId));
+  return at < 0 ? null : at;
+}
+
+/**
+ * A challenge's score beside its sentence, said as a rating to a screen reader.
+ * The structure's weakest one is circled.
+ */
+function ChallengeScore({
+  value,
+  weakest,
+}: {
+  value: number | null | undefined;
+  weakest: boolean;
+}) {
   const rated = value !== null && value !== undefined;
   return (
-    <span className="shrink-0 font-data text-text">
-      <span className="sr-only">{rated ? "Rated " : "Not rated"}</span>
-      <span aria-hidden={rated ? undefined : true}>{score(value)}</span>
+    <span className="flex shrink-0 items-center gap-2 font-data text-text">
+      <ScorePips score={rated ? value : null} />
+      <span className="relative isolate w-7 text-center">
+        {weakest && (
+          <InkCircle decorative seed={2} className="absolute -top-1 left-0.5 -z-10 h-6 w-6" />
+        )}
+        <span className="sr-only">{rated ? "Rated " : "Not rated"}</span>
+        <span aria-hidden={rated ? undefined : true}>{score(value)}</span>
+      </span>
     </span>
   );
 }

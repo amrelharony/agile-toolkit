@@ -2,10 +2,12 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
-import { X, Sparkles, Search } from "lucide-react";
+import { X, Search } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { AMR_NO_MATCH_SEARCH } from "@/lib/mascot/pictures/no-match-search";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
+import { FRAME_ROUND, TEMPLATE_KINDS } from "@/lib/ink/drawings/options/canvas-tools";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSavedTemplate } from "@/lib/stores/workspace-types";
 import {
@@ -39,6 +41,7 @@ import { boardUndoable } from "../lib/board-undoable";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
+import { BOARD_PAPER, DOCK_CORNERS, PAPER_CARD, PILL_CORNERS } from "./bar-parts";
 import { BoardDialogFrame } from "./board-dialog-frame";
 import { TemplateThumbnail } from "./template-thumbnail";
 import { restickCopy } from "@/lib/whiteboard/stuck-line";
@@ -207,12 +210,17 @@ function CategoryChips({
           aria-pressed={value === c.id}
           onClick={() => onPick(c.id)}
           className={cn(
-            "min-h-11 shrink-0 rounded-full border px-4 text-sm",
+            "min-h-11 shrink-0 border-[1.5px] text-sm flex items-center gap-1.5",
+            PILL_CORNERS,
+            TEMPLATE_KINDS[c.id] ? "pl-2 pr-4" : "px-4",
             value === c.id
               ? "border-accent bg-accent/15 text-accent"
               : "border-border text-text hover:bg-surface-deep"
           )}
         >
+          {TEMPLATE_KINDS[c.id] && (
+            <InkArt drawing={TEMPLATE_KINDS[c.id]} still className="h-7 w-7 shrink-0" />
+          )}
           {c.label}
         </button>
       ))}
@@ -428,7 +436,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       closeLabel="Close templates"
       onClose={onClose}
       dialogRef={dialogRef}
-      className="relative bg-surface border border-border rounded-xl p-4 sm:p-6 w-[min(48rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict"
+      className={cn(
+        "relative p-4 sm:p-6 w-[min(48rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain-strict",
+        DOCK_CORNERS,
+        BOARD_PAPER
+      )}
     >
       <button
         type="button"
@@ -439,7 +451,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         <X className="w-5 h-5" />
       </button>
       <h2 className="text-lg font-semibold text-text flex items-center gap-2 mb-1 compact-board:hidden">
-        <Sparkles className="w-5 h-5 text-accent" />
+        <InkArt drawing={FRAME_ROUND} still className="-my-1 h-9 w-9 shrink-0" />
         Templates
       </h2>
       <p className="text-sm text-sub mb-3 compact-board:hidden">
@@ -505,7 +517,17 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         const headingId = `${cardId}-${section.id}`;
         return (
           <section key={section.id} aria-labelledby={headingId} className="mb-4 last:mb-0">
-            <h3 id={headingId} className="text-sm font-semibold text-text mb-2">
+            <h3
+              id={headingId}
+              className="text-sm font-semibold text-text mb-2 flex items-center gap-2"
+            >
+              {TEMPLATE_KINDS[section.id] && (
+                <InkArt
+                  drawing={TEMPLATE_KINDS[section.id]}
+                  still
+                  className="-my-1 h-9 w-9 shrink-0"
+                />
+              )}
               {section.label}
             </h3>
             {/* Two across on a phone held upright, by what they look like; as
@@ -525,7 +547,10 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                     aria-describedby={descId}
                     // The whole description on hover, past its clamp.
                     title={t.description}
-                    className="text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:p-2"
+                    className={cn(
+                      "text-left p-3 min-h-11 hover:border-accent hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:p-2",
+                      PAPER_CARD
+                    )}
                   >
                     <TemplateThumbnail
                       objects={t.def ? templatePreview(t.def) : (t.saved?.objects ?? [])}
@@ -537,7 +562,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                           {t.name}
                         </span>
                         {t.kind === "saved" && (
-                          <span className="text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded shrink-0">
+                          <span className="text-xs font-semibold text-accent bg-accent/10 border-[1.25px] border-accent px-1.5 rounded-[5px_4px_6px_4px/4px_6px_4px_5px] shrink-0">
                             Custom
                           </span>
                         )}

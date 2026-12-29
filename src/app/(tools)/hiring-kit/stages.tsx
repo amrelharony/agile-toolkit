@@ -27,6 +27,7 @@ import {
 } from "@/lib/hiring/model";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
 import type { HiringPlan, HiringStage } from "@/lib/stores/workspace-types";
+import { InterviewerBadges, MinutesMark, StageStop } from "./hiring-art";
 import type { HiringHandle } from "./hiring-handle";
 
 const focusSoon = (find: () => HTMLElement | null | undefined) =>
@@ -77,10 +78,13 @@ export function StagesSection({
           ))}
         </ul>
       )}
-      <ul className="space-y-3">
+      {/* One way through, a stop for each interview. */}
+      <ul className="space-y-5 pl-3.5">
         {plan.stages.map((s, i) => (
           <StageCard
             key={s.id}
+            index={i}
+            last={i === plan.stages.length - 1}
             plan={plan}
             stage={s}
             locked={locked}
@@ -153,12 +157,16 @@ export function StagesSection({
 }
 
 function StageCard({
+  index,
+  last,
   plan,
   stage: s,
   locked,
   handle,
   onRemoved,
 }: {
+  index: number;
+  last: boolean;
   plan: HiringPlan;
   stage: HiringStage;
   locked: boolean;
@@ -193,10 +201,19 @@ function StageCard({
   };
 
   return (
-    <li className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-3">
-      <div className="flex flex-wrap items-start gap-2">
-        <h4 className="min-w-0 flex-1 basis-40 font-medium text-text">{s.name}</h4>
-        <span className="text-xs text-sub">{plural(s.minutes, "minute")}</span>
+    <li className="ink-box relative min-w-0 space-y-2 p-3 pl-6">
+      <StageStop index={index} last={last} />
+      <div className="flex flex-wrap items-center gap-2">
+        <h4
+          // On a phone the dial took the pencil's place on this line.
+          className={`min-w-0 flex-1 font-medium text-text ${locked ? "basis-28" : "basis-40"}`}
+        >
+          {s.name}
+        </h4>
+        <span className="flex items-center gap-1.5 text-xs text-sub">
+          <MinutesMark minutes={s.minutes} />
+          {plural(s.minutes, "minute")}
+        </span>
         <span className="flex items-center">
           <IconButton
             ref={editRef}
@@ -214,14 +231,24 @@ function StageCard({
           )}
         </span>
       </div>
-      <p className="text-sm text-text">
-        <span className="text-sub">Interviewers: </span>
-        {s.interviewers.length > 0 ? s.interviewers.join(", ") : "none yet"}
-      </p>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <InterviewerBadges names={s.interviewers} />
+        <p className="min-w-0 text-sm text-text">
+          <span className="text-sub">Interviewers: </span>
+          {s.interviewers.length > 0 ? s.interviewers.join(", ") : "none yet"}
+        </p>
+      </div>
       <p className="text-sm text-text">
         <span className="text-sub">Questions: </span>
         {s.questionIds.length > 0
-          ? s.questionIds.map((id) => numbers.get(id)).join(", ")
+          ? s.questionIds.map((id, i) => (
+              <span key={id}>
+                {i > 0 && <span className="sr-only">, </span>}
+                <span className="mr-1 inline-block min-w-6 rounded-t-md border border-b-2 border-text/70 bg-surface px-1 text-center text-xs font-semibold leading-5">
+                  {numbers.get(id)}
+                </span>
+              </span>
+            ))
           : "none yet"}
       </p>
       {editing && (

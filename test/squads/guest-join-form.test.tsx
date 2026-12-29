@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 /**
  * /guest/join on a phone: the squad code is a case-sensitive 32-character
@@ -33,6 +33,15 @@ describe("Guest join form", () => {
     expect(code).toHaveAttribute("spellcheck", "false");
     expect(code).toHaveAttribute("autocomplete", "off");
     expect(code).toHaveAttribute("inputmode", "text");
+  });
+
+  it("names its colours in words, and says which is chosen", () => {
+    render(<JoinClient initialCode="" nextUrl="/guest" />);
+    const group = within(screen.getByRole("group", { name: "Your color" }));
+    const names = group.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual(["Cyan", "Purple", "Pink", "Yellow", "Green", "Orange", "Blue", "Red"]);
+    fireEvent.click(group.getByRole("button", { name: "Purple" }));
+    expect(group.getByRole("button", { pressed: true })).toHaveAccessibleName("Purple");
   });
 
   it("keeps both fields at the phone size on touch, at any width", () => {

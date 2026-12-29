@@ -18,6 +18,8 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Rect } from "@/lib/geometry/bbox";
 import { NO_CHROME_INSETS, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { BAR_CORNERS } from "./bar-parts";
+import { HARD_SHADE } from "./objects/drawn-parts";
 import { BAR_EDGE_MARGIN } from "./property-panel";
 
 interface ChatComposerProps {
@@ -154,8 +156,11 @@ function ChatComposerImpl({
           if (typeof document !== "undefined" && document.hidden) return;
           onClose();
         }}
-        className="bg-surface/95 border border-accent rounded-lg px-2 py-1 text-sm text-text outline-none shadow-lg min-w-[220px]"
-        style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}
+        className={`min-w-[220px] border-[1.5px] border-accent bg-surface px-2 py-1 text-sm text-text outline-none ${BAR_CORNERS}`}
+        style={{
+          fontFamily: "ui-sans-serif, system-ui, sans-serif",
+          boxShadow: `2px 2px 0 ${HARD_SHADE}`,
+        }}
       />
     </div>
   );

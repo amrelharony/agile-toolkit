@@ -12,7 +12,9 @@ import {
   Tooltip,
   Cell,
 } from "recharts";
-import { CHART_COLORS, chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, CHART_COLORS, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { BarValues, barMark } from "@/components/charts/marks";
+import { ruledColumns } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface AdkarFunnelRow {
@@ -29,30 +31,20 @@ export function AdkarStageFunnelChart({ data }: { data: AdkarFunnelRow[] }) {
         accessibilityLayer={false}
         data={data}
         layout="vertical"
-        margin={{ top: 10, right: 20, left: 10, bottom: 0 }}
+        margin={{ top: 10, right: 36, left: 10, bottom: 0 }}
       >
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-        <XAxis
-          type="number"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          allowDecimals={false}
-        />
-        <YAxis
-          type="category"
-          dataKey="stage"
-          tick={{ fill: chartTheme.axisColor, fontSize: 12 }}
-          axisLine={{ stroke: chartTheme.gridColor }}
-          width={104}
-        />
+        <CartesianGrid {...ruledColumns} />
+        <XAxis {...valueAxis} type="number" allowDecimals={false} />
+        <YAxis {...baseAxis} type="category" dataKey="stage" width={104} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [String(v), "Initiatives"]}
         />
-        <Bar {...chartMotion} dataKey="count" radius={[0, 4, 4, 0]}>
+        <Bar {...chartMotion} {...barMark} dataKey="count">
           {data.map((d, idx) => (
             <Cell key={d.stage} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
           ))}
+          <BarValues lying />
         </Bar>
       </BarChart>
     </ResponsiveContainer>

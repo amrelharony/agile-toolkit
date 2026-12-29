@@ -5,12 +5,16 @@ import Link from "@/components/motion/transition-link";
 import { useRouter } from "next/navigation";
 import { Download, FileInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { paintedIn } from "@/components/ink/heading-icon";
 import { InkScribble } from "@/components/ink/ink-scribble";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ESCAPING_TOOLS, MarkdownView } from "@/components/share/markdown-view";
 import type { SnapshotData } from "@/components/share/share-link-button";
+import { getSectionForTool } from "@/lib/constants/sections";
 import { getToolById } from "@/lib/constants/tools";
+import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 import { AMR_READ_ONLY } from "@/lib/mascot/pictures/read-only";
 import {
@@ -155,17 +159,20 @@ export function SnapshotClient() {
   return (
     <div className="container-tool max-w-3xl py-8">
       <div className="mb-6 rounded-lg border border-border bg-card px-4 py-3 text-sm">
-        <AmrBeside picture={AMR_READ_ONLY}>
-          <p className="font-medium text-text">
-            Read-only snapshot{tool ? ` from ${tool.name}` : ""}
-          </p>
-          <p className="mt-1 text-sub">
-            {shared && !Number.isNaN(shared.getTime())
-              ? `Shared ${shared.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
-              : ""}
-            The content travels inside this link and isn&apos;t stored on any server.
-          </p>
-        </AmrBeside>
+        <div className="flex items-start gap-3">
+          <AmrBeside picture={AMR_READ_ONLY} className="min-w-0 flex-1">
+            <p className="font-medium text-text">
+              Read-only snapshot{tool ? ` from ${tool.name}` : ""}
+            </p>
+            <p className="mt-1 text-sub">
+              {shared && !Number.isNaN(shared.getTime())
+                ? `Shared ${shared.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
+                : ""}
+              The content travels inside this link and isn&apos;t stored on any server.
+            </p>
+          </AmrBeside>
+          {tool && <ToolPicture tool={tool} className="hidden h-16 w-16 sm:flex" />}
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {canImport && (
             <Button
@@ -197,7 +204,12 @@ export function SnapshotClient() {
         {canImport && <p className="mt-2 text-xs text-sub">{importer!.describe}</p>}
       </div>
 
-      <article aria-label={heading}>
+      {/* The copy itself is a sheet of paper, taped up in its tool's colour. */}
+      <article
+        aria-label={heading}
+        className="ink-box taped px-4 py-6 sm:px-8 sm:py-8"
+        style={paintedIn(tool && SECTION_TONE[getSectionForTool(tool.id)?.id ?? ""])}
+      >
         <h1 className="sr-only">{heading}</h1>
         <MarkdownView
           markdown={snapshot.data.markdown}

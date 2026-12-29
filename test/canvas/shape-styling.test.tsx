@@ -34,7 +34,7 @@ describe("a shape's text colour", () => {
     const { container } = render(
       <ShapeObject selected={false} object={shapeFixture("ellipse", { stroke: "transparent" })} />
     );
-    expect(container.querySelector("ellipse")).toHaveAttribute("stroke", "transparent");
+    expect(container.querySelector("svg path[stroke]")).toHaveAttribute("stroke", "transparent");
   });
 
   it("is checked like any colour a peer sends", () => {

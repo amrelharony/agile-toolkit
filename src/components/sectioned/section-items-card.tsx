@@ -45,6 +45,7 @@ import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
+import type { InkDrawing } from "@/lib/ink/types";
 import { roomLeft, type SectionDef } from "@/lib/sectioned/model";
 import type { SectionItem } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
@@ -54,6 +55,8 @@ import { removeWithUndo } from "@/lib/utils/undoable";
 
 export interface SectionItemsCardProps<I extends SectionItem> {
   def: SectionDef;
+  /** The section's picture, before its title (SectionCard's `art`). */
+  art?: InkDrawing;
   items: readonly I[] | undefined;
   /**
    * The section's items after a change. Return a sentence to refuse it: the
@@ -119,6 +122,7 @@ function rowKeys(items: readonly SectionItem[]): string[] {
 
 export function SectionItemsCard<I extends SectionItem>({
   def,
+  art,
   items,
   onChange,
   update,
@@ -221,8 +225,13 @@ export function SectionItemsCard<I extends SectionItem>({
     <SectionCard
       // SectionCard cuts a title to one line; a label (up to 60 characters)
       // beside "Required · 0 of 10" would end in "…" on a phone, so it wraps.
-      title={<span className="whitespace-normal break-words">{def.label}</span>}
-      titleSuffix={suffix || undefined}
+      title={
+        <span className="grid min-w-0 gap-1">
+          <span className="whitespace-normal break-words">{def.label}</span>
+          {suffix && <span className="font-sans text-sm font-normal text-sub">{suffix}</span>}
+        </span>
+      }
+      art={art}
       actions={actions}
       className={className}
       contentClassName="space-y-3"
@@ -355,7 +364,13 @@ function ListBody<I extends SectionItem>({
         disabled && <p className="text-sm text-sub">Nothing here yet.</p>
       )}
       {!disabled && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        // On paper only an empty section keeps its box, to write in.
+        <div
+          className={cn(
+            "flex flex-col gap-2 sm:flex-row sm:items-center",
+            list.length > 0 && !draft && "print:hidden"
+          )}
+        >
           {/* One line that wraps, so a section's template ("[Role or team]
               who want to [what they need]") shows whole, even on a phone. */}
           <Textarea
@@ -425,6 +440,8 @@ function ItemRow<I extends SectionItem>({
   const [round, setRound] = useState(0);
 
   const words = short(item.text);
+  const hasExtras = extras != null && extras !== false;
+  const hasActions = actions != null && actions !== false;
   const shown = item.text.trim() ? (
     item.text
   ) : (
@@ -433,11 +450,17 @@ function ItemRow<I extends SectionItem>({
   return (
     <li
       data-section-item={item.id}
+      // A slip of paper in a pale coat of the tool's colour: a line the team wrote.
       // In a narrow column the actions wrap under the text, as below `sm`: a
-      // date in the extras would lie over them.
-      className="flex flex-col gap-2 rounded-md border border-border bg-surface p-2.5 sm:flex-row sm:flex-wrap sm:items-start"
+      // date in the extras would lie over them. Delete on its own stays beside
+      // the words at any width: on a line of its own it doubled a short note.
+      className={cn(
+        "ink-note flex gap-2 p-2.5 [--note:color-mix(in_srgb,var(--tool-pigment,var(--pigment-accent))_45%,var(--card))]",
+        hasExtras || hasActions ? "flex-col sm:flex-row sm:flex-wrap sm:items-start" : "items-start"
+      )}
     >
-      <div data-slot="text" className="min-w-0 flex-1 space-y-1.5 sm:basis-40">
+      {/* Centred beside a taller button; longer words start at the top as before. */}
+      <div data-slot="text" className="min-w-0 flex-1 space-y-1.5 sm:basis-40 sm:self-center">
         <div className="flex min-w-0 items-start gap-1.5">
           {label != null && label !== false && (
             <span data-slot="label" className="shrink-0 text-sm text-sub">
@@ -492,15 +515,15 @@ function ItemRow<I extends SectionItem>({
             )}
           </div>
         </div>
-        {extras != null && extras !== false && <div data-slot="extras">{extras}</div>}
+        {hasExtras && <div data-slot="extras">{extras}</div>}
       </div>
       {/* Never wider than about half the row: a send's reason beside its
           menu wraps under it rather than squeezing the line's words. Wrapped
           under the text, a menu and Delete still fit on one line. */}
-      {(actions != null && actions !== false) || !disabled ? (
+      {hasActions || !disabled ? (
         <div
           data-slot="actions"
-          className="flex flex-wrap items-center gap-1 sm:max-w-[max(45%,10rem)] sm:shrink-0"
+          className="flex shrink-0 flex-wrap items-center gap-1 sm:max-w-[min(100%,max(45%,10rem))] sm:shrink-0"
         >
           {actions}
           {!disabled && (

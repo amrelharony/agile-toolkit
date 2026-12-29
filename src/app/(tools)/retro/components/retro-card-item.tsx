@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * A single retro card. Adapts its affordances to the current phase: delete +
- * group-with in Write, vote heart in Vote/Discuss/Actions, click-to-focus in
- * Discuss, and the action-item checkbox + assignee input in Actions. Grouped
- * child cards render indented under their parent and inherit its visual state;
- * once voting starts, the parent says how many votes they make together.
+ * A single retro card: a slip of its column's paper. Adapts its affordances to
+ * the current phase: delete + group-with in Write, vote button in
+ * Vote/Discuss/Actions, click-to-focus in Discuss, and the action-item flag +
+ * assignee input in Actions. Its votes are stuck on its lower edge as dots.
+ * Grouped child cards are clipped to their parent, indented under it; once
+ * voting starts, the parent says how many votes they make together.
  *
  * Click-to-focus: in Discuss the card text is a button whose ::after stretches
  * over the whole card, so the card stays clickable while the vote button sits
@@ -17,7 +18,7 @@
  * only on a card the participant added (`ownCard`, "Delete my card").
  *
  * Taking a vote back: with `onUnvote` and `myVotes` above zero, the Vote
- * phase adds a button beside the heart that takes one of the voter's votes
+ * phase adds a button beside the vote that takes one of the voter's votes
  * off this card ("Take my vote back", or `unvoteLabel` for a named voter).
  *
  * Editing: with `onEdit`, the card text is click-to-edit in every phase
@@ -41,9 +42,12 @@
 
 import { useId, useRef } from "react";
 import { motion } from "framer-motion";
-import { Heart, Trash2, CheckSquare, Square, Pencil, Undo2 } from "lucide-react";
+import { Trash2, Pencil, Undo2 } from "lucide-react";
 import { SourceLink } from "@/components/handoff/source-link";
+import { PaperClip } from "@/components/ink/paper-clip";
+import { VoteDot, VoteDots } from "@/components/retro/vote-dots";
 import { isExampleId } from "@/components/tool-frame/example-data";
+import { columnPaper } from "@/components/retro/column-paper";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import {
   Select,
@@ -59,11 +63,13 @@ import { RETRO_ACTION_ROUTES } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { votesWithGroup } from "@/lib/retro/cards";
 import { ALL_TEAMS, ALL_TEAMS_LABEL, teamIn } from "@/lib/retro/overall-format";
+import { cn } from "@/lib/utils";
 import type { BoardPhase, RetroCard } from "../types";
 import { focusSoon } from "../../sprint-goal/focus";
 import { deleteCardFrom, focusGroupedCard } from "../focus";
 import { shortText } from "../helpers";
 import { OwnerField } from "./owner-field";
+import { ActionFlag, PenRing } from "./retro-art";
 
 // Where a retro action can be sent (lib/retro/actions): an impediment, a
 // Kanban card, or a story in the backlog for Sprint Planning.
@@ -105,6 +111,7 @@ export function ExampleNotSent({ className }: { className?: string }) {
 export function RetroCardItem({
   card,
   allCards,
+  column,
   phase,
   canVote,
   highlighted = false,
@@ -195,29 +202,27 @@ export function RetroCardItem({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.2 }}
-      className={`group relative rounded-lg border p-3 transition-all duration-200 ${
-        isDiscussClickable ? "cursor-pointer" : ""
-      } ${
-        isDiscussing
-          ? "border-accent-cyan bg-accent-cyan/10 shadow-neon-cyan"
-          : card.groupedWith !== null
-            ? "border-border bg-cardH ml-6 opacity-80"
-            : "border-border bg-card hover:border-border"
-      }${
-        // The common-word ring; the discussing highlight takes priority.
-        highlighted && !isDiscussing ? " ring-2 ring-accent/70" : ""
-      }`}
+      className={cn(
+        "group ink-note relative p-3",
+        isDiscussClickable && "cursor-pointer",
+        card.groupedWith !== null && "ml-6",
+        // The common-word ring; the discussing one takes priority.
+        highlighted && !isDiscussing && "outline outline-2 outline-offset-2 outline-accent"
+      )}
+      style={columnPaper(column.color)}
       data-highlighted={highlighted || undefined}
       data-card-id={card.id}
     >
+      {isDiscussing && <PenRing />}
+      {card.groupedWith !== null && <PaperClip className="-left-3 -top-[1.125rem]" />}
       {highlighted && highlightWord && (
         <span className="sr-only">Ringed for “{highlightWord}”.</span>
       )}
       <div className="flex items-start gap-2">
-        {/* Action item checkbox in actions phase (a read-only mark for participants) */}
+        {/* Action item flag in actions phase (a read-only mark for participants) */}
         {phase === "actions" && card.groupedWith === null && !canModerate && card.isActionItem && (
           <span className="-m-1 p-1 mt-0.5 shrink-0">
-            <CheckSquare className="w-4 h-4 text-accent" aria-hidden="true" />
+            <ActionFlag on className="text-text" />
             <span className="sr-only">Action item</span>
           </span>
         )}
@@ -227,13 +232,9 @@ export function RetroCardItem({
             onClick={() => onToggleAction(card.id)}
             aria-label="Action item"
             aria-pressed={card.isActionItem}
-            className="min-touch-coarse -m-1 p-1 mt-0.5 shrink-0 text-sub hover:text-accent transition-colors"
+            className="min-touch-coarse -m-1 shrink-0 p-1 text-text transition-colors hover:text-accent"
           >
-            {card.isActionItem ? (
-              <CheckSquare className="w-4 h-4 text-accent" aria-hidden="true" />
-            ) : (
-              <Square className="w-4 h-4" aria-hidden="true" />
-            )}
+            <ActionFlag on={card.isActionItem} />
           </button>
         )}
 
@@ -264,20 +265,12 @@ export function RetroCardItem({
             type="button"
             onClick={edit.start}
             title="Click to edit"
-            className={`flex-1 min-w-0 break-words rounded-sm text-left text-sm leading-relaxed cursor-text transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
-              card.isActionItem && phase === "actions" ? "text-accent" : "text-text"
-            }`}
+            className="flex-1 min-w-0 break-words rounded-sm text-left text-sm leading-relaxed cursor-text text-text transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
           >
             {card.text}
           </button>
         ) : (
-          <p
-            className={`min-w-0 flex-1 text-sm leading-relaxed ${
-              card.isActionItem && phase === "actions" ? "text-accent" : "text-text"
-            }`}
-          >
-            {card.text}
-          </p>
+          <p className="min-w-0 flex-1 text-sm leading-relaxed text-text">{card.text}</p>
         )}
 
         <div className="flex items-center gap-1 shrink-0">
@@ -300,12 +293,7 @@ export function RetroCardItem({
           {/* Vote count, read-only for participants outside the Vote phase */}
           {!canModerate && (phase === "discuss" || phase === "actions") && (
             <span className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-sub">
-              <Heart
-                className={`w-3.5 h-3.5 ${
-                  card.votes > 0 ? "fill-accent-magenta text-accent-magenta" : ""
-                }`}
-                aria-hidden="true"
-              />
+              <VoteDot painted={card.votes > 0} />
               <span aria-hidden="true">{card.votes}</span>
               <span className="sr-only">{votesLabel}</span>
             </span>
@@ -318,7 +306,7 @@ export function RetroCardItem({
               type="button"
               onClick={() => {
                 onVote(card.id);
-                // The last vote turns every heart off: focus goes to taking it back.
+                // The last vote turns every vote button off: focus goes to taking it back.
                 focusSoon(() => (voteRef.current?.disabled ? unvoteRef.current : null));
               }}
               disabled={!canVote && phase === "vote"}
@@ -331,12 +319,7 @@ export function RetroCardItem({
                     : "text-sub cursor-default"
               }`}
             >
-              <Heart
-                className={`w-3.5 h-3.5 ${
-                  card.votes > 0 ? "fill-accent-magenta text-accent-magenta" : ""
-                }`}
-                aria-hidden="true"
-              />
+              <VoteDot painted={card.votes > 0} />
               <span>{card.votes}</span>
             </button>
           )}
@@ -348,7 +331,7 @@ export function RetroCardItem({
               type="button"
               onClick={() => {
                 onUnvote(card.id);
-                // With none left to take back this button goes: focus goes to the heart.
+                // With none left to take back this button goes: focus goes to the vote.
                 focusSoon(() => (unvoteRef.current ? null : voteRef.current));
               }}
               aria-label={unvoteLabel}
@@ -446,14 +429,14 @@ export function RetroCardItem({
 
       {/* Assignee, read-only for participants */}
       {phase === "actions" && card.isActionItem && !canModerate && card.assignee && (
-        <p className="mt-2 pt-2 border-t border-accent-cyan/20 text-xs text-sub">
+        <p className="mt-2 pt-2 border-t border-border text-xs text-sub">
           Assigned to {card.assignee}
         </p>
       )}
 
       {/* Owner, and Send to, in actions phase */}
       {phase === "actions" && card.isActionItem && canModerate && (
-        <div className="relative z-10 mt-2 pt-2 border-t border-accent-cyan/20 flex flex-wrap items-start gap-1.5">
+        <div className="relative z-10 mt-2 pt-2 border-t border-border flex flex-wrap items-start gap-1.5">
           <OwnerField
             value={card.assignee ?? ""}
             label={`Owner of “${shortText(card.text)}”`}
@@ -483,6 +466,11 @@ export function RetroCardItem({
       {/* Where a card another tool sent came from */}
       {card.sourceRef && canModerate && (
         <SourceLink sourceRef={card.sourceRef} className="relative z-10 mt-1.5" />
+      )}
+
+      {/* Its votes, stuck on. While people vote, the voter's own stand out. */}
+      {phase !== "write" && (
+        <VoteDots votes={card.votes} mine={phase === "vote" ? myVotes : undefined} />
       )}
     </motion.div>
   );

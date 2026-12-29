@@ -2,19 +2,21 @@
 
 import { useId } from "react";
 import Link from "@/components/motion/transition-link";
-import { ArrowRight, CheckCircle2, CircleHelp, MinusCircle, XCircle } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrStill } from "@/components/shared/amr-still";
+import { FLAG_ASKED, GOAL_FLAGS } from "@/lib/ink/drawings/options/signs";
 import { AMR_NO_GOAL } from "@/lib/mascot/pictures/no-goal";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
 import type { ReviewFacts } from "@/lib/sprints/review-doc";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import type { Sprint, SprintGoalOutcome } from "@/lib/stores/workspace-types";
-import { cn } from "@/lib/utils";
 
-const ICON: Record<SprintGoalOutcome["met"], { icon: typeof CheckCircle2; tone: string }> = {
-  met: { icon: CheckCircle2, tone: "text-success" },
-  partly: { icon: MinusCircle, tone: "text-warning" },
-  "not-met": { icon: XCircle, tone: "text-danger" },
+/** As in Sprint Goal, where the answer is given. */
+const STAMP: Record<SprintGoalOutcome["met"], string> = {
+  met: "ink-stamp text-success",
+  partly: "ink-stamp text-warning",
+  "not-met": "ink-stamp text-danger",
 };
 
 const LINK =
@@ -40,50 +42,58 @@ export function GoalCard({
   const headingId = useId();
   const outcome = facts.goalOutcome;
   const href = sprintHref("/sprint-goal", sprint.id);
-  const { icon: Icon, tone } = outcome ? ICON[outcome.met] : { icon: CircleHelp, tone: "text-sub" };
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-lg border border-border bg-card p-4 text-sm"
+      className="flex items-start gap-4 rounded-lg border border-border bg-card p-4 text-sm"
     >
-      <h2 id={headingId} className="text-xs font-semibold uppercase tracking-wider text-accent">
-        Sprint goal
-      </h2>
-      {facts.goal ? (
-        <p className="mt-1 break-words text-base text-text">{facts.goal}</p>
-      ) : (
-        <div className="mt-1 flex items-center gap-3">
-          {amr && <AmrStill picture={AMR_NO_GOAL} size="sm" decorative />}
-          <p className="min-w-0 flex-1 text-sub">{sprint.name} has no sprint goal.</p>
-        </div>
+      {/* Amr has the place while there is no goal. */}
+      {facts.goal && (
+        <InkArt
+          drawing={outcome ? GOAL_FLAGS[outcome.met] : FLAG_ASKED}
+          still
+          rich
+          className="h-14 w-14 shrink-0 sm:h-[4.5rem] sm:w-[4.5rem]"
+        />
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-medium text-text">Did we meet the sprint goal?</span>
-        {outcome ? (
-          <span className="inline-flex items-center gap-1.5 text-text">
-            <Icon className={cn("h-4 w-4 shrink-0", tone)} aria-hidden="true" />
-            <span className="font-medium">{GOAL_OUTCOME_LABEL[outcome.met]}</span>
-          </span>
+      <div className="min-w-0 flex-1">
+        <h2 id={headingId} className="text-xs font-semibold text-accent">
+          Sprint goal
+        </h2>
+        {facts.goal ? (
+          <p className="mt-0.5 break-words font-display text-lg font-semibold leading-snug text-text">
+            {facts.goal}
+          </p>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-sub">
-            <Icon className={cn("h-4 w-4 shrink-0", tone)} aria-hidden="true" />
-            {facts.goal ? "Not answered yet" : "No goal to answer for"}
-          </span>
+          <div className="mt-1 flex items-center gap-3">
+            {amr && <AmrStill picture={AMR_NO_GOAL} size="sm" decorative />}
+            <p className="min-w-0 flex-1 text-sub">{sprint.name} has no sprint goal.</p>
+          </div>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium text-text">Did we meet the sprint goal?</span>
+          {outcome ? (
+            <span className={STAMP[outcome.met]}>{GOAL_OUTCOME_LABEL[outcome.met]}</span>
+          ) : (
+            <span className="text-sub">
+              {facts.goal ? "Not answered yet" : "No goal to answer for"}
+            </span>
+          )}
+        </div>
+        {outcome?.note && <p className="mt-1 break-words text-sub">{outcome.note}</p>}
+        {!example && (
+          <p className="mt-3">
+            <Link href={href} className={LINK}>
+              {outcome
+                ? "Change the answer in Sprint Goal"
+                : facts.goal
+                  ? "Answer it in Sprint Goal"
+                  : `Set ${sprint.name}'s goal in Sprint Goal`}
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Link>
+          </p>
         )}
       </div>
-      {outcome?.note && <p className="mt-1 break-words text-sub">{outcome.note}</p>}
-      {!example && (
-        <p className="mt-3">
-          <Link href={href} className={LINK}>
-            {outcome
-              ? "Change the answer in Sprint Goal"
-              : facts.goal
-                ? "Answer it in Sprint Goal"
-                : `Set ${sprint.name}'s goal in Sprint Goal`}
-            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </Link>
-        </p>
-      )}
     </section>
   );
 }

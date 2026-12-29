@@ -14,6 +14,7 @@ import { AMR_BROKEN_LINK } from "@/lib/mascot/pictures/broken-link";
 import type { Kudos } from "@/lib/stores/workspace-types";
 import { isCardLinkHash, readCardLink } from "@/lib/kudos/card-link";
 import { replaceUrl } from "@/components/shared/on-search-params";
+import { Envelope } from "./envelope";
 import { KudosCard } from "./kudos-card";
 
 type Opened = { kind: "card"; kudos: Kudos } | { kind: "broken"; message: string };
@@ -76,9 +77,9 @@ export function KudosReceived({ onSendYourOwn }: { onSendYourOwn: () => void }) 
           : "This kudos link didn't open"}
       </h2>
       {opened.kind === "card" ? (
-        <div className="flex justify-center">
+        <Envelope>
           <KudosCard kudos={opened.kudos} excludeInteractive />
-        </div>
+        </Envelope>
       ) : (
         <AmrBeside picture={AMR_BROKEN_LINK}>
           <p role="alert" className="text-sm text-text">

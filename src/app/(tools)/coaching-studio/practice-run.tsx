@@ -64,6 +64,7 @@ import {
   type PracticeTalk,
 } from "@/lib/coaching/talk-store";
 import { COACHING_STUDIO_ACTIONS } from "@/lib/history/event-actions";
+import { MOOD_ART } from "@/lib/ink/drawings/options/coaching-studio-practice";
 import { AMR_WELL_PLAYED } from "@/lib/mascot/pictures/well-played";
 import { PRACTICE_AI_LINE, PRACTICE_AI_PAUSED_LINE } from "@/lib/site/coaching-disclosure";
 import type { PracticePlan, TakeawayKind } from "@/lib/stores/workspace-types";
@@ -286,9 +287,13 @@ export function PracticeRun({
       : {
           key: `${i}`,
           who,
-          tags: [t.source === "ai" ? "Amr" : "Guide", ...(t.mood ? [MOOD_LABELS[t.mood]] : [])],
+          tags: [
+            t.source === "ai" ? "Amr" : "Guide",
+            ...(t.mood ? [{ text: MOOD_LABELS[t.mood], art: MOOD_ART[t.mood] }] : []),
+          ],
           text: t.text,
           mine: false,
+          from: "person",
         }
   );
   const sayBlocker = line.trim() ? null : "Write your line first.";

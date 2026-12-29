@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import { Plus, Settings2, Trash2 } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +17,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { SectionCard } from "@/components/shared/section-card";
+import { FINISHED, WAITING, WORKING } from "@/lib/ink/drawings/options/cumulative-flow";
 import type { Validation } from "@/lib/utils/form";
 import type { StatusColumn } from "../types";
 import { columnNameError } from "../form";
@@ -28,6 +30,7 @@ interface ColumnDraft {
 }
 
 const KIND_BADGE = { queue: "waiting", active: "in progress", done: "done" } as const;
+const KIND_ART = { queue: WAITING, active: WORKING, done: FINISHED } as const;
 
 export function ColumnsCard({
   columns,
@@ -68,9 +71,16 @@ export function ColumnsCard({
               key={col.id}
               className="flex flex-col gap-2 rounded-lg border border-border bg-surface-deep px-3 py-2"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* A phone has no room for it beside the name; the badge says it too. */}
+                <InkArt
+                  drawing={KIND_ART[kind]}
+                  still
+                  rich
+                  className="hidden h-9 w-9 shrink-0 sm:block"
+                />
                 <span
-                  className="h-3 w-3 shrink-0 rounded-full"
+                  className="ink-dot h-3 w-3 shrink-0 rounded-full sm:h-3.5 sm:w-3.5"
                   style={{ background: colors[idx] }}
                   aria-hidden="true"
                 />

@@ -22,6 +22,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Send } from "lucide-react";
+import { turnOf } from "@/components/ink/heading-icon";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { focusFirstInvalid } from "@/lib/utils/form";
@@ -32,6 +33,7 @@ import {
   type PairSheet,
 } from "@/lib/realtime/vote-room/pair";
 import type { VoteSubmitResult } from "@/lib/realtime/vote-room/use-vote-room";
+import { pairArt } from "./pair-art";
 import { submitError } from "./vote-answer-form";
 
 export interface PairAnswerFormProps {
@@ -42,6 +44,10 @@ export interface PairAnswerFormProps {
   /** The send button's label. */
   submitLabel?: string;
 }
+
+/** Kano's five faces in one row, from glad to cross: small words under them on a phone. */
+const FACE_ROW =
+  "grid w-full grid-cols-3 min-[360px]:grid-cols-5 [&>button]:min-w-0 [&>button]:px-0.5 [&>button]:text-xs sm:[&>button]:text-sm";
 
 const REQUIRED_ERROR = "Pick an answer.";
 const HALF_ERROR = "Answer both, or leave both blank to skip.";
@@ -84,8 +90,12 @@ function PairQuestion({
 }) {
   const id = useId();
   const errorId = error ? `${id}-error` : undefined;
+  const art = pairArt(answers);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-scale-invalid={error ? "true" : undefined}>
+    <div
+      className="clear-both flex min-w-0 flex-col gap-1.5"
+      data-scale-invalid={error ? "true" : undefined}
+    >
       <div className="flex min-h-6 items-center justify-between gap-2">
         {/* The radio group carries `name`; this is the visible label. */}
         <span className="min-w-0 text-sm text-text" aria-hidden="true">
@@ -104,8 +114,8 @@ function PairQuestion({
       </div>
       <ToggleGroup
         label={name}
-        className="flex-wrap"
-        options={answers.map((a, i) => ({ value: i, label: a }))}
+        className={art ? FACE_ROW : "flex-wrap"}
+        options={answers.map((a, i) => ({ value: i, label: a, art: art?.[i] }))}
         value={value}
         onValueChange={onValueChange}
         aria-describedby={errorId}
@@ -238,8 +248,12 @@ export function PairAnswerForm({
             item.optional === true ? () => pick(key, null) : undefined;
           return (
             <li key={item.id}>
-              <fieldset className="min-w-0 space-y-3 rounded-lg border border-border bg-card p-3">
-                <legend className="px-1 text-sm font-medium text-text">
+              <fieldset
+                className="taped min-w-0 space-y-3 rounded-lg border border-border bg-card p-3 pt-4"
+                style={turnOf(item.id, 5)}
+              >
+                {/* Floated, so the tape holds the card and not its name. */}
+                <legend className="float-left mb-2 w-full text-sm font-medium text-text">
                   {i + 1}. {item.text}
                   {/* A real space, so the group's name reads "… (optional)". */}
                   {item.optional === true && (
@@ -250,7 +264,7 @@ export function PairAnswerForm({
                   )}
                 </legend>
                 {(item.hint || item.optional === true) && (
-                  <p className="text-xs text-sub">
+                  <p className="clear-both text-xs text-sub">
                     {[item.hint, item.optional === true ? "Leave both blank to skip." : null]
                       .filter(Boolean)
                       .join(" ")}

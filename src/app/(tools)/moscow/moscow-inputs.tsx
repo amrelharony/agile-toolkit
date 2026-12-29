@@ -3,7 +3,9 @@
 import { useEffect, useRef } from "react";
 import { ArrowRightLeft } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
-import { MethodInputs } from "@/components/prioritization/method-inputs";
+import { InkArt } from "@/components/ink/ink-art";
+import { MethodInputs, type MethodInputArt } from "@/components/prioritization/method-inputs";
+import { BUCKET_ART } from "@/components/prioritization/moscow-art";
 import {
   shortName,
   useMethodActions,
@@ -29,9 +31,17 @@ import {
   type MoscowBucket,
 } from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
-import { bucketOf, sizeText, sizesOf } from "./budget";
+import { bucketOf, effortScale, effortShare, sizeText, sizesOf } from "./budget";
 
 const NO_ITEMS: BacklogItem[] = [];
+
+const BUCKET_TILES: MethodInputArt = {
+  options: BUCKET_ART,
+  optionsClassName: "grid grid-cols-2 gap-2 @xl:grid-cols-4",
+};
+/** The add form says what each bucket means; the small editor in a row has no room for it. */
+const FORM_ART = { bucket: { ...BUCKET_TILES, showMeanings: true } };
+const ROW_ART = { bucket: BUCKET_TILES };
 
 /**
  * MoSCoW's inputs in the method-tool shell: the bucket (required, never a
@@ -51,7 +61,7 @@ export function MoscowInputs({
 }: MethodInputsSlotProps) {
   const { jobSize } = moscowSizes(undefined, item);
   return (
-    <>
+    <div className="space-y-4 @container">
       <MethodInputs
         method={method}
         draft={draft}
@@ -60,6 +70,7 @@ export function MoscowInputs({
         custom={custom}
         size={size}
         labels={{ effort: "Effort (points, optional)" }}
+        art={size === "md" ? FORM_ART : ROW_ART}
       />
       {jobSize !== null && (
         <p className="text-sm text-sub">
@@ -68,7 +79,7 @@ export function MoscowInputs({
           counts it once every item with a size has one, or while Effort is blank.
         </p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -79,12 +90,36 @@ export function MoscowInputs({
  */
 let refocusMove: string | null = null;
 
+/** An item's effort against the biggest one's: which items eat the budget. A dashed end has none. */
+function EffortBar({ share }: { share: number | "none" | null }) {
+  return (
+    <span
+      className="flex h-2 w-14 shrink-0 @[20rem]:w-20 @[28rem]:h-3 @[28rem]:w-24 [print-color-adjust:exact]"
+      aria-hidden="true"
+      data-effort={share ?? undefined}
+    >
+      {share === "none" ? (
+        <span className="w-6 rounded-r-sm border-[1.5px] border-dashed border-border" />
+      ) : (
+        share !== null && (
+          <span className="flex w-full border-l-2 border-text">
+            <span className="rounded-r-sm bg-accent" style={{ width: `${share}%` }} />
+          </span>
+        )
+      )}
+    </span>
+  );
+}
+
 /** A row's effort and backlog job size, and its "Move to" menu. */
 export function MoscowRowValues({
   ranked,
+  rows,
   config,
 }: {
   ranked: RankedRow;
+  /** Every row, for the scale the efforts are drawn on. */
+  rows: readonly RankedRow[];
   config: MethodToolConfig;
 }) {
   const items = useWorkspaceStore((s) => s.backlogItems) ?? NO_ITEMS;
@@ -94,7 +129,8 @@ export function MoscowRowValues({
   const moved = useRef(false);
   const { row } = ranked;
   const bucket = bucketOf(ranked);
-  const size = sizeText(sizesOf(ranked, items));
+  const sizes = sizesOf(ranked, items);
+  const size = sizeText(sizes);
 
   useEffect(() => {
     if (refocusMove !== row.id) return;
@@ -110,8 +146,15 @@ export function MoscowRowValues({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-sub tabular-nums">{size ?? "No effort"}</span>
+    // By the row's own width: beside the site's menu a tablet's row holds the
+    // effort under the title, and the buttons beside both (ROW_LAYOUT).
+    <div className="flex flex-wrap items-center gap-2 @[20rem]:contents @[28rem]:flex">
+      <span className="col-start-1 row-start-2 flex flex-col-reverse justify-center gap-1 @[20rem]:flex-row @[20rem]:items-center @[20rem]:justify-start @[20rem]:gap-2 @[28rem]:justify-center">
+        <EffortBar share={effortShare(sizes, effortScale(rows, items))} />
+        <span className="text-xs text-sub tabular-nums @[28rem]:min-w-[3.75rem]">
+          {size ?? "No effort"}
+        </span>
+      </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -119,6 +162,7 @@ export function MoscowRowValues({
             type="button"
             variant="outline"
             size="sm"
+            className="@[20rem]:col-start-2 @[20rem]:row-span-2 @[20rem]:row-start-1"
             aria-label={`${bucket ? "Move" : "Sort"} ${row.title}`}
           >
             <ArrowRightLeft aria-hidden="true" />
@@ -140,9 +184,12 @@ export function MoscowRowValues({
             {bucket ? "Move to" : "Sort into"}
           </DropdownMenuLabel>
           {MOSCOW_BUCKETS.filter((b) => b !== bucket).map((b) => (
-            <DropdownMenuItem key={b} onSelect={() => move(b)} className="flex-col items-start">
-              <span>{MOSCOW_LABEL[b]}</span>
-              <span className="text-xs text-sub">{MOSCOW_MEANING[b]}</span>
+            <DropdownMenuItem key={b} onSelect={() => move(b)} className="gap-3">
+              <InkArt drawing={BUCKET_ART[b]} still className="!h-9 !w-9 shrink-0" />
+              <span className="flex min-w-0 flex-col">
+                <span>{MOSCOW_LABEL[b]}</span>
+                <span className="text-xs text-sub">{MOSCOW_MEANING[b]}</span>
+              </span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>

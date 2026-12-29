@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "@/components/motion/transition-link";
 import { ClipboardList, Clock, Heart, Play, Timer, Users } from "lucide-react";
 import { SectionCreditLine } from "@/components/sectioned/section-credit";
+import { InkArt } from "@/components/ink/ink-art";
 import { part } from "@/components/shared/page-part";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import {
   stepsMinutes,
   type LsStructure,
 } from "@/lib/liberating-structures/catalog";
+import { STRUCTURE_ART } from "@/lib/ink/drawings/options/liberating-structures";
 import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +78,32 @@ export function structureLinks(
 const LINK_CLASS =
   "text-accent underline-offset-2 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
+/** The steps end to end, each as long as its minutes, which it says where they fit. */
+function StepsBar({ minutes }: { minutes: readonly number[] }) {
+  const total = minutes.reduce((sum, m) => sum + m, 0);
+  if (minutes.length < 2 || total <= 0) return null;
+  return (
+    <div
+      className="flex h-7 overflow-hidden rounded-md border-[1.75px] border-text"
+      aria-hidden="true"
+    >
+      {minutes.map((m, i) => (
+        <span
+          key={i}
+          style={{ width: `${(m / total) * 100}%` }}
+          className={cn(
+            "flex min-w-0 items-center justify-center overflow-hidden font-data text-xs font-semibold text-text",
+            i > 0 && "border-l-[1.75px] border-text",
+            i % 2 === 1 && "bg-accent/20"
+          )}
+        >
+          {m / total >= (m < 10 ? 0.045 : 0.07) && m}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /**
  * One structure: its purpose, people and timing; opened, the question to
  * ask, what to bring, the room, how it runs step by step, the step timer,
@@ -122,6 +150,7 @@ export function StructureCard({
 }) {
   const total = stepsMinutes(s);
   const links = expanded ? structureLinks(s) : [];
+  const art = STRUCTURE_ART[s.id];
   return (
     <Card
       id={`ls-card-${s.id}`}
@@ -131,14 +160,15 @@ export function StructureCard({
       )}
     >
       <CardContent className="p-4 space-y-2">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2.5">
+          {art && <InkArt drawing={art} still rich className="ink-slot h-12 w-12 shrink-0" />}
           {/* The title button stretches over the card (see icebreaker). */}
           <button
             ref={refFor(`title:${s.id}`)}
             type="button"
             onClick={onExpand}
             aria-expanded={expanded}
-            className="text-sm font-semibold text-text text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-accent"
+            className="min-w-0 flex-1 text-sm font-semibold text-text text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-accent"
           >
             {s.name}
           </button>
@@ -150,7 +180,7 @@ export function StructureCard({
             }}
             aria-label={`${isFavorite ? "Remove" : "Add"} ${s.name} ${isFavorite ? "from" : "to"} favorites`}
             aria-pressed={isFavorite}
-            className="relative z-10 shrink-0 p-1 -m-1 min-touch-coarse inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="relative z-10 shrink-0 self-start p-1 -m-1 min-touch-coarse inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Heart
               aria-hidden="true"
@@ -226,6 +256,7 @@ export function StructureCard({
                 <p className="text-xs font-semibold uppercase tracking-wider text-sub">
                   Steps ({total} min)
                 </p>
+                <StepsBar minutes={s.steps.map((step) => step.minutes)} />
                 <ol className="space-y-1 text-xs">
                   {s.steps.map((step) => (
                     <li key={step.id} className="flex items-baseline justify-between gap-3">

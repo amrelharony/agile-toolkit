@@ -22,6 +22,7 @@ import { MODEL_CARD_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { undoable } from "@/lib/utils/undoable";
+import { CardRings, CardSections } from "./index-card";
 
 /** A canvas card's link to a model card, as the delete found it. */
 type CanvasLink = { id: string; sourceRef: NonNullable<WhiteboardObject["sourceRef"]> };
@@ -290,13 +291,16 @@ export function ModelCardClient() {
               </>
             }
           >
-            <ul className="space-y-3">
+            <ul className="space-y-7 pt-2.5">
               {list.map((c) => {
                 const updated = updatedLabel(c.updatedAt);
                 return (
-                  <li key={c.id} className="border border-border bg-surface-deep rounded p-3">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="min-w-0 font-mono text-sm text-text">{c.modelName}</span>
+                  <li key={c.id} className="ink-box relative px-4 pb-1 pt-5">
+                    <CardRings />
+                    <div className="mb-2 flex items-center justify-between gap-2 border-b-2 border-text pb-1.5">
+                      <span className="min-w-0 font-mono text-sm font-semibold text-text [overflow-wrap:anywhere]">
+                        {c.modelName}
+                      </span>
                       <button
                         data-remove-row
                         onClick={(e) =>
@@ -321,31 +325,7 @@ export function ModelCardClient() {
                       )}
                       ID <span className="font-mono">{ids.get(c.id)}</span>
                     </p>
-                    {c.intendedUse && (
-                      <p className="text-xs text-sub mb-1">
-                        <span className="text-text">Use:</span> {c.intendedUse}
-                      </p>
-                    )}
-                    {c.trainingData && (
-                      <p className="text-xs text-sub mb-1">
-                        <span className="text-text">Training data:</span> {c.trainingData}
-                      </p>
-                    )}
-                    {c.evaluation && (
-                      <p className="text-xs text-sub mb-1">
-                        <span className="text-text">Eval:</span> {c.evaluation}
-                      </p>
-                    )}
-                    {c.limitations && (
-                      <p className="text-xs text-sub mb-1">
-                        <span className="text-text">Limits:</span> {c.limitations}
-                      </p>
-                    )}
-                    {c.license && (
-                      <p className="text-xs text-sub">
-                        <span className="text-text">License:</span> {c.license}
-                      </p>
-                    )}
+                    <CardSections card={c} />
                   </li>
                 );
               })}

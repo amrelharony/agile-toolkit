@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * The 5 Whys ladder: the problem at the top, then each answer to "why?",
- * the first one answering why the problem happened. Under every answer the
+ * The 5 Whys as stairs going down (stairs.module.css): the problem at the
+ * top, then each answer to "why?", the first one answering why the problem
+ * happened. Under every answer the
  * check "Is this really why?": would fixing it stop the line above? A "Not
  * really" asks for another answer before going deeper.
  *
@@ -13,9 +14,10 @@
  * the line that is no longer last). Ask again for the next why.
  */
 
-import { useRef, useState, type FormEvent, type MutableRefObject } from "react";
+import { useRef, useState, type CSSProperties, type FormEvent, type MutableRefObject } from "react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Check, CircleHelp, Plus, Target, Trash2, X } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
@@ -32,6 +34,9 @@ import { WHYS_TYPICAL, whyLines } from "@/lib/root-cause/model";
 import { cn } from "@/lib/utils";
 import type { WhyCheck } from "./checks-store";
 import { markRootFrom } from "./mark-root";
+import { CardRoots, RootMark } from "./root-mark";
+import { WayDown, isLongFlight } from "./stairs-art";
+import styles from "./stairs.module.css";
 
 export interface FiveWhysProps {
   analysis: RootCauseAnalysis;
@@ -83,13 +88,20 @@ function WhyRow({
   return (
     <li
       className={cn(
-        "space-y-2 rounded-lg border bg-card px-3 py-2.5",
-        isRoot ? "border-accent" : "border-border"
+        "ink-box space-y-2 px-3 py-2.5",
+        isRoot && "border-accent bg-accent/10 ring-1 ring-accent",
+        styles.stair
       )}
+      style={{ "--at": index + 1 } as CSSProperties}
     >
-      <div className="flex items-start gap-2">
-        <span className="mt-0.5 shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-accent">
-          Why {index + 1}
+      <WayDown index={index} doubted={check === "no"} />
+      <div className="!mt-0 flex items-start gap-2">
+        {/* The number under the word on a phone: the answer needs the width. */}
+        <span className="-my-1 inline-flex shrink-0 flex-col items-center text-sm font-semibold text-text @xl:flex-row @xl:gap-1">
+          Why{" "}
+          <InkCircle seed={index} paint="tool" className="font-data">
+            {index + 1}
+          </InkCircle>
         </span>
         {edit.editing ? (
           <InlineItemEditor
@@ -128,64 +140,60 @@ function WhyRow({
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-1">
-        <p id={questionId} className="min-w-0 flex-1 basis-full text-xs text-sub sm:basis-0">
-          <CircleHelp className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-          Is this really why? If we fixed it, would “{above}” stop?
-        </p>
-        <div role="group" aria-labelledby={questionId} className="flex gap-1">
-          <Button
-            type="button"
-            size="sm"
-            variant={check === "yes" ? "default" : "outline"}
-            aria-pressed={check === "yes"}
-            onClick={() => onCheck(check === "yes" ? null : "yes")}
-            className="h-7 gap-1 px-2 text-xs"
-          >
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Yes
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={check === "no" ? "default" : "outline"}
-            aria-pressed={check === "no"}
-            onClick={() => onCheck(check === "no" ? null : "no")}
-            className="h-7 gap-1 px-2 text-xs"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Not really
-          </Button>
+      <div className="@container">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-1">
+          <p id={questionId} className="min-w-0 flex-1 basis-full text-xs text-sub @xl:basis-0">
+            <CircleHelp className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+            Is this really why? If we fixed it, would “{above}” stop?
+          </p>
+          <div role="group" aria-labelledby={questionId} className="flex gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={check === "yes" ? "default" : "outline"}
+              aria-pressed={check === "yes"}
+              onClick={() => onCheck(check === "yes" ? null : "yes")}
+              className="h-7 gap-1 px-2 text-xs"
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Yes
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={check === "no" ? "default" : "outline"}
+              aria-pressed={check === "no"}
+              onClick={() => onCheck(check === "no" ? null : "no")}
+              className="h-7 gap-1 px-2 text-xs"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Not really
+            </Button>
+          </div>
+          {isRoot ? (
+            <RootMark />
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
+              // The visible words first, then which why (each row has one).
+              aria-label={`Mark as root cause: why ${index + 1}`}
+              className="h-7 gap-1 px-2 text-xs"
+            >
+              <Target className="h-3.5 w-3.5" aria-hidden="true" />
+              Mark as root cause
+            </Button>
+          )}
         </div>
-        {isRoot ? (
-          <span
-            data-root-mark=""
-            tabIndex={-1}
-            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Target className="h-3.5 w-3.5" aria-hidden="true" />
-            Root cause
-          </span>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
-            // The visible words first, then which why (each row has one).
-            aria-label={`Mark as root cause: why ${index + 1}`}
-            className="h-7 gap-1 px-2 text-xs"
-          >
-            <Target className="h-3.5 w-3.5" aria-hidden="true" />
-            Mark as root cause
-          </Button>
-        )}
       </div>
       {check === "no" && (
         <p className="pl-1 text-xs text-warning">
           Then it isn&apos;t the cause yet: reword it, or try another answer to the line above.
         </p>
       )}
+      {isRoot && <CardRoots wide className="left-16" />}
     </li>
   );
 }
@@ -292,34 +300,44 @@ export function FiveWhys({
           </div>
         )}
       </div>
-      <p className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-text">
-        <span className="font-semibold">Problem:</span> {problemLine}
-        {analysis.whys.length === 0 && (
-          <span className="block text-xs text-sub">Why did this happen? Add the first answer.</span>
-        )}
-      </p>
-      {analysis.whys.length > 0 && (
-        <ol aria-label="Why chain" className="space-y-2">
-          {analysis.whys.map((w, i) => (
-            <WhyRow
-              key={w.id}
-              why={w}
-              index={i}
-              above={i === 0 ? problemLine : analysis.whys[i - 1].text}
-              check={checks[w.id]}
-              isRoot={root !== "" && w.text.trim() === root}
-              onEdit={(text) => onEdit(w.id, text)}
-              onRemove={() => remove(w, i)}
-              onMarkRoot={() => onMarkRoot(w.text)}
-              onCheck={(answer) => onCheck(w.id, answer)}
-              textRef={(el) => {
-                if (el) rowButtons.current.set(w.id, el);
-                else rowButtons.current.delete(w.id);
-              }}
-            />
-          ))}
-        </ol>
-      )}
+      <div className="@container">
+        <div
+          className={styles.flight}
+          data-long={isLongFlight(analysis.whys.length) ? "" : undefined}
+          style={{ "--whys": analysis.whys.length } as CSSProperties}
+        >
+          <p className={cn("ink-box px-3 py-2 text-sm text-text", styles.landing)}>
+            <span className="font-semibold">Problem:</span> {problemLine}
+            {analysis.whys.length === 0 && (
+              <span className="block text-xs text-sub">
+                Why did this happen? Add the first answer.
+              </span>
+            )}
+          </p>
+          {analysis.whys.length > 0 && (
+            <ol aria-label="Why chain" className="pb-3">
+              {analysis.whys.map((w, i) => (
+                <WhyRow
+                  key={w.id}
+                  why={w}
+                  index={i}
+                  above={i === 0 ? problemLine : analysis.whys[i - 1].text}
+                  check={checks[w.id]}
+                  isRoot={root !== "" && w.text.trim() === root}
+                  onEdit={(text) => onEdit(w.id, text)}
+                  onRemove={() => remove(w, i)}
+                  onMarkRoot={() => onMarkRoot(w.text)}
+                  onCheck={(answer) => onCheck(w.id, answer)}
+                  textRef={(el) => {
+                    if (el) rowButtons.current.set(w.id, el);
+                    else rowButtons.current.delete(w.id);
+                  }}
+                />
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
       {analysis.whys.length >= WHYS_TYPICAL && !root && (
         <p className="text-xs text-sub">
           That&apos;s {analysis.whys.length}. Stop at a cause the team can change, and mark it as

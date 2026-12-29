@@ -3,6 +3,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { AlertTriangle, ArrowRight, Keyboard, Layers } from "lucide-react";
+import { ChoicePicture } from "@/components/ink/choice-picture";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -25,6 +26,16 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CFD_ACTIONS } from "@/lib/history/event-actions";
+import {
+  FLOW_BOARD,
+  ITEMS,
+  LEAD_TIME,
+  SPRINT_BOARD,
+  THROUGHPUT,
+  TYPED,
+  WIP,
+} from "@/lib/ink/drawings/options/cumulative-flow";
+import type { InkDrawing } from "@/lib/ink/types";
 import { AMR_NEED_MORE } from "@/lib/mascot/pictures/need-more";
 import { AMR_NO_SPRINT } from "@/lib/mascot/pictures/no-sprint";
 import { AMR_WIP_OVER } from "@/lib/mascot/pictures/wip-over";
@@ -58,6 +69,7 @@ import { cfdToMarkdown } from "./markdown";
 import { buildExample, type CfdExample } from "./example";
 import { StatCard } from "./components/stat-card";
 import { FlowChart } from "./components/flow-chart";
+import { FlowPipe } from "./components/flow-pipe";
 import { WipControlChart } from "./components/wip-control-chart";
 import { DataEntryTable } from "./components/data-entry-table";
 import { SnapshotForm } from "./components/snapshot-form";
@@ -68,10 +80,10 @@ export const TOOL_ID = "cumulative-flow";
 
 const NO_STORIES: Story[] = [];
 
-const SOURCES: { id: CfdSource; label: string }[] = [
-  { id: "sprint", label: "Sprint board" },
-  { id: "flow", label: "Flow board" },
-  { id: "typed", label: "Typed snapshots" },
+const SOURCES: { id: CfdSource; label: string; art: InkDrawing }[] = [
+  { id: "sprint", label: "Sprint board", art: SPRINT_BOARD },
+  { id: "flow", label: "Flow board", art: FLOW_BOARD },
+  { id: "typed", label: "Typed snapshots", art: TYPED },
 ];
 
 const DAYS = ["day", "days"] as const;
@@ -421,18 +433,23 @@ export function CFDClient() {
                 <div
                   role="group"
                   aria-labelledby={`${flowTitleId}-source`}
-                  className="flex flex-wrap gap-1"
+                  className="flex flex-wrap gap-2"
                 >
                   {SOURCES.map((s) => (
                     <Button
                       key={s.id}
                       type="button"
                       size="sm"
-                      variant={source === s.id ? "default" : "outline"}
+                      variant="outline"
                       aria-pressed={source === s.id}
                       disabled={preview && s.id !== "sprint"}
                       onClick={() => pickSource(s.id)}
+                      className={cn(
+                        "flex-col gap-1 px-2.5 py-2 sm:px-4 md-fine:h-auto [&_svg:first-child]:size-12",
+                        source === s.id && "border-accent bg-accent/15 hover:bg-accent/15"
+                      )}
                     >
+                      <ChoicePicture drawing={s.art} chosen={source === s.id} />
                       {s.label}
                     </Button>
                   ))}
@@ -492,12 +509,13 @@ export function CFDClient() {
                 </p>
 
                 <div className="@container">
-                  <div className="grid grid-cols-2 gap-4 @xl:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-4 @[52rem]:grid-cols-4">
                     <StatCard
                       label={
                         view.source === "typed" ? "Items (latest snapshot)" : "Items on the board"
                       }
                       value={latest ? latest.total : "—"}
+                      art={ITEMS}
                       accent
                     />
                     <StatCard
@@ -515,6 +533,7 @@ export function CFDClient() {
                             : undefined
                       }
                       warning={overLimit}
+                      art={WIP}
                     />
                     <StatCard
                       label="Throughput"
@@ -524,9 +543,11 @@ export function CFDClient() {
                       unit={
                         metrics.throughputPerDay === null ? undefined : `${itemNoun(view)} a day`
                       }
+                      art={THROUGHPUT}
                     />
                     <StatCard
                       label="Lead time (Little's Law)"
+                      art={LEAD_TIME}
                       value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
                       unit={
                         metrics.littles
@@ -547,6 +568,7 @@ export function CFDClient() {
                     />
                   </div>
                 </div>
+                {metrics.littles && <FlowPipe law={metrics.littles} />}
                 {!metrics.enough && view.days.length > 0 && (
                   <NotEnoughData
                     have={metrics.points}

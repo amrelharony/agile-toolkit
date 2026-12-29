@@ -8,10 +8,16 @@
  */
 
 import { useEffect, useId, useRef } from "react";
-import { Check, HeartHandshake } from "lucide-react";
+import { HeartHandshake } from "lucide-react";
+import { InkTick } from "@/components/ink/ink-tick";
+import { OwnerBadge } from "@/components/retro/owner-badge";
 import { Button } from "@/components/ui/button";
+import { nib } from "@/lib/ink/draft";
 import { kudosOnBoard, type SprintKudos } from "../kudos";
 import type { RetroCard } from "../types";
+
+/** From the one who gave it to the one who got it. */
+const GIVEN = nib("M2.4 8.6Q11 6.6 20.6 8M15.8 3.2L21 8L16.2 12.8", 2, 3);
 
 /** Kudos listed before the rest fold into "and N more". */
 const SHOWN = 5;
@@ -65,16 +71,23 @@ export function KudosSeed({
         {shown.map((k) => (
           <li
             key={k.id}
-            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md border border-border bg-cardH px-2.5 py-1.5 text-sm"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-cardH px-2.5 py-1.5 text-sm"
           >
-            <span className="min-w-0 flex-1 break-words text-text">
+            <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+              <OwnerBadge name={k.fromName} className="h-8 w-8" />
+              <svg viewBox="0 0 24 16" className="h-4 w-6" focusable="false">
+                <path className="ink-fill-ink" d={GIVEN} />
+              </svg>
+              <OwnerBadge name={k.toName} className="h-8 w-8" />
+            </span>
+            <span className="min-w-0 flex-1 basis-40 break-words text-text">
               <span className="font-medium">To {k.toName}</span>
               <span className="text-sub"> from {k.fromName}: </span>
               {k.message}
             </span>
             {onBoard.has(k.id) && (
               <span className="inline-flex items-center gap-1 text-xs text-success">
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <InkTick still />
                 On the board
               </span>
             )}

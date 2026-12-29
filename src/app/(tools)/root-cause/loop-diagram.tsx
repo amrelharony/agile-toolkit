@@ -3,9 +3,12 @@
 /**
  * The causal loop as a picture: the things on a circle (a tall oval once
  * there are many) in list order, an arrow for each link with its sign
- * (+ same way, − opposite ways) in a badge and ‖ when it takes time, and
+ * (+ same way, − opposite ways) in a ring and ‖ when it takes time, and
  * each loop's label (R1, B1…) at its centre, or beside it when something is
- * there. Arrows curve to their left, so A→B and B→A sit apart.
+ * there, in an arrow that turns the way the loop goes when there's room.
+ * Arrows curve to their left, so A→B and B→A sit apart, and a circle of
+ * arrows is round; one that would run behind another box takes a bend that
+ * passes it. What it's drawn with is in loop-art.tsx.
  *
  * Read-only: the lists beside it are where the loop is edited. The figure
  * has a one-sentence summary and the arrows as a table (From | To | Moves
@@ -13,26 +16,34 @@
  * does that). Theme tokens only, so it follows every theme.
  */
 
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import { ChartFigure } from "@/components/shared/chart-card";
+import { useBoxWidth } from "@/hooks/use-box-width";
 import type { ChartTable } from "@/lib/charts/chart-text";
-import type { RootCauseLoop, RootCauseLoopNode } from "@/lib/stores/workspace-types";
+import type {
+  RootCauseLoop,
+  RootCauseLoopLink,
+  RootCauseLoopNode,
+} from "@/lib/stores/workspace-types";
 import {
   LOOP_NODE_BOX,
+  LOOP_VIEWBOX,
   loopLayout,
   loopViewBox,
+  loopWidth,
+  onCircle,
   type LoopsFound,
   type LoopPoint,
 } from "@/lib/root-cause/loops";
-import { cn } from "@/lib/utils";
+import { LoopArrow, LoopSign, LoopSlip, LoopTurn } from "./loop-art";
 
 /** The width a line of words has in a thing's box. */
-const LINE_WIDTH = LOOP_NODE_BOX.width - 8;
+const LINE_WIDTH = LOOP_NODE_BOX.width - 12;
 
 /** How wide a letter is at 12 px, on the generous side, so no line runs out of its box. */
 function letterWidth(ch: string): number {
   if (/[iljtfrI.,:;'’|!()[\] ]/.test(ch)) return 4;
-  if (/[MW@%]/.test(ch)) return 12;
+  if (/[MW@%…]/.test(ch)) return 12;
   // The wide Arabic letters (seen, sheen, sad, dad, tah, zah) too.
   if (/[mw\u0633-\u0638]/.test(ch)) return 10.5;
   if (/[A-Z0-9]/.test(ch)) return 8;
@@ -139,6 +150,12 @@ interface Taken extends Spot {
 const SIGN_HALF = { hw: 10, hh: 10 };
 const SIGN_DELAY_HALF = { hw: 15, hh: 10 };
 const LABEL_HALF = { hw: 11, hh: 8 };
+/** Half the size of a label with the arrow that turns round it. */
+const TURN_HALF = { hw: 19, hh: 19 };
+/** How many of the places around a loop's middle are near enough for that arrow to move to. */
+const NEAR = 1 + 8 * 3;
+/** With more loops than this, their labels stand alone. */
+const TURNS_MAX = 6;
 
 const isFree = (at: Spot, half: { hw: number; hh: number }, taken: readonly Taken[]) =>
   taken.every(
@@ -147,18 +164,29 @@ const isFree = (at: Spot, half: { hw: number; hh: number }, taken: readonly Take
 
 /** Along an arrow, the middle first: where its sign can sit. */
 const ALONG = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82];
+/** An arrow shorter than this has its sign beside it: on it, the sign would hide it. */
+const SHORT = 64;
+/** From such an arrow's line to the middle of its sign. */
+const BESIDE = 15;
 
 /**
- * Where each arrow's sign and each loop's label go: in the middle of the
- * arrow and of the loop when that's free, else along the arrow, or around
+ * The arrows, and where each one's sign and each loop's label go: in the
+ * middle of the arrow (beside a short one) and of the loop when that's free, else along the arrow, or around
  * the middle, so no box, sign or label covers another. With no free place
- * near, they stay in the middle.
+ * near, they stay in the middle. `turns` holds the loops whose label has
+ * room for an arrow round it, clear of the other arrows too.
  */
 export function placeMarks(
   loop: RootCauseLoop,
   found: LoopsFound,
-  points: readonly LoopPoint[]
-): { signs: Map<string, Spot>; labels: Map<string, Spot> } {
+  points: readonly LoopPoint[],
+  wide: number = LOOP_VIEWBOX.width
+): {
+  arrows: DrawnArrow[];
+  signs: Map<string, Spot>;
+  labels: Map<string, Spot>;
+  turns: Set<string>;
+} {
   const at = new Map(points.map((p) => [p.id, p]));
   const taken: Taken[] = points.map((p) => ({
     x: p.x,
@@ -166,22 +194,31 @@ export function placeMarks(
     hw: LOOP_NODE_BOX.width / 2,
     hh: LOOP_NODE_BOX.height / 2,
   }));
+  const { width, height } = loopViewBox(points.length, wide);
+  const inside = (s: Spot, half: { hw: number; hh: number }) =>
+    s.x >= half.hw && s.x <= width - half.hw && s.y >= half.hh && s.y <= height - half.hh;
+  const arrows = drawArrows(loop, points);
   const signs = new Map<string, Spot>();
-  for (const l of loop.links) {
-    const a = at.get(l.from);
-    const b = at.get(l.to);
-    if (!a || !b) continue;
-    const { on, mid } = arrowPath(a, b);
+  const shafts: Spot[] = [];
+  for (const { link, on, mid, aside, length } of arrows) {
+    shafts.push(...alongIt(on));
     // An arrow that takes time has its ‖ to the right of the sign.
-    const shift = l.delay ? 5 : 0;
-    const half = l.delay ? SIGN_DELAY_HALF : SIGN_HALF;
+    const shift = link.delay ? 5 : 0;
+    const half = link.delay ? SIGN_DELAY_HALF : SIGN_HALF;
     const room = (s: Spot): Spot => ({ x: s.x + shift, y: s.y });
-    const spot = ALONG.map(on).find((s) => isFree(room(s), half, taken)) ?? mid;
-    signs.set(l.id, spot);
+    const beside = [1, -1].map((side) => {
+      const to = { x: aside.x * side, y: aside.y * side };
+      // Left of the line, its ‖ would lie on it.
+      const by = BESIDE + (link.delay && to.x < 0 ? -to.x * 10 : 0);
+      return { x: mid.x + to.x * by, y: mid.y + to.y * by };
+    });
+    const free = (s: Spot) => inside(room(s), half) && isFree(room(s), half, taken);
+    const spot = [...(length < SHORT ? beside : []), ...ALONG.map(on)].find(free) ?? mid;
+    signs.set(link.id, spot);
     taken.push({ ...room(spot), ...half });
   }
-  const { width, height } = loopViewBox(points.length);
   const labels = new Map<string, Spot>();
+  const turns = new Set<string>();
   for (const l of found.loops) {
     const ps = l.nodeIds.flatMap((id) => at.get(id) ?? []);
     if (ps.length === 0) continue;
@@ -189,19 +226,36 @@ export function placeMarks(
       x: ps.reduce((s, p) => s + p.x, 0) / ps.length,
       y: ps.reduce((s, p) => s + p.y, 0) / ps.length,
     };
+    const spots = aroundOf(mid);
+    const open =
+      found.loops.length <= TURNS_MAX
+        ? spots
+            .slice(0, NEAR)
+            .find(
+              (s) =>
+                inside(s, TURN_HALF) &&
+                isFree(s, TURN_HALF, taken) &&
+                shafts.every((p) => Math.hypot(p.x - s.x, p.y - s.y) > TURN_HALF.hw)
+            )
+        : undefined;
     const spot =
-      aroundOf(mid).find(
-        (s) =>
-          s.x >= LABEL_HALF.hw &&
-          s.x <= width - LABEL_HALF.hw &&
-          s.y >= LABEL_HALF.hh &&
-          s.y <= height - LABEL_HALF.hh &&
-          isFree(s, LABEL_HALF, taken)
-      ) ?? mid;
+      open ?? spots.find((s) => inside(s, LABEL_HALF) && isFree(s, LABEL_HALF, taken)) ?? mid;
+    if (open) turns.add(l.key);
     labels.set(l.key, spot);
-    taken.push({ ...spot, ...LABEL_HALF });
+    taken.push({ ...spot, ...(open ? TURN_HALF : LABEL_HALF) });
   }
-  return { signs, labels };
+  return { arrows, signs, labels, turns };
+}
+
+/** Which way a loop goes round on the drawing: 1 clockwise, −1 the other way. */
+export function loopWay(nodeIds: readonly string[], points: readonly LoopPoint[]): 1 | -1 {
+  const ps = nodeIds.flatMap((id) => points.find((p) => p.id === id) ?? []);
+  const area = ps.reduce((sum, p, i) => {
+    const q = ps[(i + 1) % ps.length];
+    return sum + p.x * q.y - q.x * p.y;
+  }, 0);
+  // Two things have no area: their arrows, each curving to its left, go round clockwise.
+  return area < -0.5 ? -1 : 1;
 }
 
 /** The middle itself, then rings of eight places around it, 10 px further out each. */
@@ -219,13 +273,22 @@ function aroundOf(mid: Spot): Spot[] {
   return out;
 }
 
-/** An arrow's path, its middle and the point a share of the way along it: curving to the left of its way. */
-export function arrowPath(a: LoopPoint, b: LoopPoint) {
+/**
+ * How far an arrow's middle may be pulled aside, by its length, the first choice first: on a
+ * circle enough for the arrows round it to be round too, on the tall oval less, as its last
+ * row has little room. Minus is to its right.
+ */
+const CIRCLE_BENDS = [0.3, 0.22, 0.12, 0.42, -0.12, -0.24];
+const OVAL_BENDS = [0.18, 0.1, 0.3, 0.42, -0.12, -0.24, -0.36];
+
+/** An arrow's path, its middle, its tip, the way to its left and the point a share of the way along it. */
+function arrowPath(a: LoopPoint, b: LoopPoint, bendBy: number) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
-  const bend = Math.max(18, len * 0.18);
-  const c = { x: (a.x + b.x) / 2 + (dy / len) * bend, y: (a.y + b.y) / 2 - (dx / len) * bend };
+  const aside = { x: dy / len, y: -dx / len };
+  const bend = Math.sign(bendBy) * Math.max(18, len * Math.abs(bendBy));
+  const c = { x: (a.x + b.x) / 2 + aside.x * bend, y: (a.y + b.y) / 2 + aside.y * bend };
   const s = boxEdge(a, c);
   const e = boxEdge(b, c);
   const on = (t: number) => ({
@@ -233,10 +296,61 @@ export function arrowPath(a: LoopPoint, b: LoopPoint) {
     y: (1 - t) * (1 - t) * s.y + 2 * t * (1 - t) * c.y + t * t * e.y,
   });
   return {
-    d: `M${r1(s.x)},${r1(s.y)} Q${r1(c.x)},${r1(c.y)} ${r1(e.x)},${r1(e.y)}`,
+    d: `M${r1(s.x)} ${r1(s.y)}Q${r1(c.x)} ${r1(c.y)} ${r1(e.x)} ${r1(e.y)}`,
+    tip: { x: r1(e.x), y: r1(e.y), angle: Math.atan2(e.y - c.y, e.x - c.x) },
+    length: Math.hypot(e.x - s.x, e.y - s.y),
+    aside,
     mid: on(0.5),
     on,
   };
+}
+
+type DrawnArrow = { link: RootCauseLoopLink } & ReturnType<typeof arrowPath>;
+
+/** The points an arrow is looked at in, to keep things clear of it. */
+const alongIt = (on: (t: number) => Spot) => Array.from({ length: 21 }, (_, i) => on(i / 20));
+
+/**
+ * Every arrow with the bend that keeps it clearest: first of the boxes that aren't its own (behind
+ * one, it would seem to end there), then of the arrows already there. The short ones, which make the
+ * circle, go first.
+ */
+function drawArrows(loop: RootCauseLoop, points: readonly LoopPoint[]): DrawnArrow[] {
+  const at = new Map(points.map((p) => [p.id, p]));
+  const drawn = new Set(loop.links.map((l) => `${l.from}>${l.to}`));
+  const bends = onCircle(points.length) ? CIRCLE_BENDS : OVAL_BENDS;
+  const hw = LOOP_NODE_BOX.width / 2 + 2;
+  const hh = LOOP_NODE_BOX.height / 2 + 2;
+  const lines: Spot[] = [];
+  const best = new Map<string, DrawnArrow>();
+  const ends = loop.links.flatMap((link) => {
+    const a = at.get(link.from);
+    const b = at.get(link.to);
+    return a && b ? [{ link, a, b, far: Math.hypot(b.x - a.x, b.y - a.y) }] : [];
+  });
+  for (const { link, a, b } of [...ends].sort((x, y) => x.far - y.far)) {
+    const others = points.filter((p) => p !== a && p !== b);
+    // To its right is where the arrow back would be.
+    const hasBack = drawn.has(`${link.to}>${link.from}`);
+    let least = Infinity;
+    for (const by of bends) {
+      if (by < 0 && hasBack) continue;
+      const path = arrowPath(a, b, by);
+      const line = alongIt(path.on);
+      const behind = others.filter((p) =>
+        line.some((s) => Math.abs(s.x - p.x) < hw && Math.abs(s.y - p.y) < hh)
+      ).length;
+      const crowd = line.filter((s) => lines.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 9));
+      const cost = behind * 100 + crowd.length;
+      if (cost < least) {
+        least = cost;
+        best.set(link.id, { link, ...path });
+      }
+      if (cost === 0) break;
+    }
+    lines.push(...alongIt(best.get(link.id)!.on));
+  }
+  return ends.map(({ link }) => best.get(link.id)!);
 }
 
 export function LoopDiagram({
@@ -252,11 +366,12 @@ export function LoopDiagram({
   /** The analysis's root cause, when it's a thing on the loop: marked. */
   rootText?: string;
 }) {
-  const uid = useId().replace(/:/g, "");
-  const points = useMemo(() => loopLayout(loop.nodes), [loop.nodes]);
+  const [box, room] = useBoxWidth<SVGSVGElement>();
+  const wide = loopWidth(room);
+  const points = useMemo(() => loopLayout(loop.nodes, wide), [loop.nodes, wide]);
   const at = new Map(points.map((p) => [p.id, p]));
-  const { width, height } = loopViewBox(points.length);
-  const marks = useMemo(() => placeMarks(loop, found, points), [loop, found, points]);
+  const { width, height } = loopViewBox(points.length, wide);
+  const marks = useMemo(() => placeMarks(loop, found, points, wide), [loop, found, points, wide]);
   const bw = LOOP_NODE_BOX.width;
   const bh = LOOP_NODE_BOX.height;
 
@@ -266,106 +381,60 @@ export function LoopDiagram({
       summary={loopSummary(loop, found)}
       table={loopTable(loop)}
     >
-      <svg viewBox={`0 0 ${width} ${height}`} className="mx-auto block h-auto w-full max-w-md">
-        <defs>
-          {(["same", "opposite"] as const).map((sign) => (
-            <marker
-              key={sign}
-              id={`${uid}-${sign}`}
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="7"
-              markerHeight="7"
-              orient="auto-start-reverse"
-            >
-              <path
-                d="M0,0 L10,5 L0,10 z"
-                className={sign === "same" ? "fill-accent" : "fill-warning"}
-              />
-            </marker>
-          ))}
-        </defs>
-
-        {loop.links.map((l) => {
-          const a = at.get(l.from);
-          const b = at.get(l.to);
-          if (!a || !b) return null;
-          const { d, mid } = arrowPath(a, b);
-          const sign = marks.signs.get(l.id) ?? mid;
-          return (
-            <g key={l.id}>
-              <path
-                d={d}
-                fill="none"
-                strokeWidth={1.75}
-                className={l.polarity === "same" ? "stroke-accent" : "stroke-warning"}
-                markerEnd={`url(#${uid}-${l.polarity})`}
-              />
-              <g transform={`translate(${r1(sign.x)},${r1(sign.y)})`}>
-                <circle r={9} className="fill-card stroke-border" strokeWidth={1} />
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={13}
-                  fontWeight={700}
-                  className="fill-text"
-                >
-                  {l.polarity === "same" ? "+" : "−"}
-                </text>
-                {l.delay && (
-                  <text
-                    x={14}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fontSize={13}
-                    fontWeight={700}
-                    className="fill-sub"
-                  >
-                    ‖
-                  </text>
-                )}
-              </g>
-            </g>
-          );
-        })}
+      {/* A phone gives the picture the card's margins too; it's laid out for the room it gets,
+          so its words stay 12 px. */}
+      <svg
+        ref={box}
+        viewBox={`0 0 ${width} ${height}`}
+        className="-mx-5 block h-auto w-[calc(100%+2.5rem)] max-w-md sm:mx-auto sm:w-full"
+      >
+        {marks.arrows.map(({ link, d, tip }, i) => (
+          <LoopArrow key={link.id} d={d} tip={tip} polarity={link.polarity} seed={i + 1} />
+        ))}
 
         {found.loops.map((l) => {
           const spot = marks.labels.get(l.key);
           if (!spot) return null;
           return (
-            <text
-              key={l.key}
-              x={r1(spot.x)}
-              y={r1(spot.y)}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fontSize={13}
-              fontWeight={700}
-              className="fill-sub"
-            >
-              {l.label}
-            </text>
+            <g key={l.key} transform={`translate(${r1(spot.x)},${r1(spot.y)})`}>
+              {marks.turns.has(l.key) && (
+                <LoopTurn kind={l.kind} way={loopWay(l.nodeIds, points)} />
+              )}
+              <text
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={13}
+                fontWeight={700}
+                className="fill-text stroke-card [paint-order:stroke]"
+                strokeWidth={marks.turns.has(l.key) ? 0 : 4}
+              >
+                {l.label}
+              </text>
+            </g>
           );
         })}
 
-        {loop.nodes.map((n) => {
+        {marks.arrows.map(({ link, mid }, i) => {
+          const spot = marks.signs.get(link.id) ?? mid;
+          return (
+            <g key={link.id} transform={`translate(${r1(spot.x)},${r1(spot.y)})`}>
+              <LoopSign polarity={link.polarity} delay={link.delay === true} seed={i} />
+            </g>
+          );
+        })}
+
+        {loop.nodes.map((n, index) => {
           const p = at.get(n.id);
           if (!p) return null;
           const lines = boxLines(n.text);
-          const isBusiest = busiest?.id === n.id;
           const isRoot = Boolean(rootText) && n.text.trim() === rootText;
           return (
             <g key={n.id} transform={`translate(${r1(p.x - bw / 2)},${r1(p.y - bh / 2)})`}>
-              <rect
+              <LoopSlip
                 width={bw}
                 height={bh}
-                rx={8}
-                className={cn(
-                  "fill-card",
-                  isRoot ? "stroke-accent" : isBusiest ? "stroke-warning" : "stroke-border"
-                )}
-                strokeWidth={isRoot || isBusiest ? 2 : 1}
+                seed={index + 1}
+                mark={isRoot ? "root" : busiest?.id === n.id ? "busiest" : undefined}
               />
               {lines.map((line, i) => (
                 <text

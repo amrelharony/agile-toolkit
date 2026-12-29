@@ -50,6 +50,7 @@ import type { LsFavorite, Workspace, WorkshopRun } from "@/lib/stores/workspace-
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useDockTimer } from "@/lib/timer/dock-timer";
 import { currentStep } from "@/lib/timer/step-timer";
+import { cn } from "@/lib/utils";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { ChipFilter } from "./components/filter-chips";
@@ -865,7 +866,7 @@ export function LiberatingStructuresClient() {
             {shownFavorites.map(({ structure: s }) => (
               <li
                 key={s.id}
-                className="inline-flex items-center rounded-full border border-accent/40 bg-accent/10 pl-3 text-xs text-accent"
+                className="inline-flex items-center rounded-full border border-accent/40 bg-accent/10 pl-3 text-xs text-accent print:pr-3"
               >
                 <button
                   type="button"
@@ -940,27 +941,36 @@ export function LiberatingStructuresClient() {
           {verdict}
         </EmptyState>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {matches.map((s) => (
-            <StructureCard
-              key={s.id}
-              structure={s}
-              refFor={refFor}
-              isFavorite={favSet.has(s.id)}
-              expanded={expandedId === s.id}
-              onExpand={() => handleExpand(s.id)}
-              onToggleFavorite={() => toggleFavorite(s)}
-              isRunning={Boolean(liveRun && !liveRun.finished && runStructureId === s.id)}
-              ownRunTitle={
-                liveRun && !liveRun.finished && runStructureId !== s.id ? liveRun.title : null
-              }
-              otherTimer={otherTimer}
-              onStartTimer={() => startTimer(s)}
-              people={headcount.value}
-              onQuestionChange={onQuestionChange}
-              onStartRun={() => startRun(s)}
-            />
-          ))}
+        // By the room the cards have, not the window: with the site's menu open a tablet fits one.
+        <div className="@container">
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3",
+              // An open card is long: its neighbours keep their own height beside it.
+              matches.some((s) => s.id === expandedId) && "items-start"
+            )}
+          >
+            {matches.map((s) => (
+              <StructureCard
+                key={s.id}
+                structure={s}
+                refFor={refFor}
+                isFavorite={favSet.has(s.id)}
+                expanded={expandedId === s.id}
+                onExpand={() => handleExpand(s.id)}
+                onToggleFavorite={() => toggleFavorite(s)}
+                isRunning={Boolean(liveRun && !liveRun.finished && runStructureId === s.id)}
+                ownRunTitle={
+                  liveRun && !liveRun.finished && runStructureId !== s.id ? liveRun.title : null
+                }
+                otherTimer={otherTimer}
+                onStartTimer={() => startTimer(s)}
+                people={headcount.value}
+                onQuestionChange={onQuestionChange}
+                onStartRun={() => startRun(s)}
+              />
+            ))}
+          </div>
         </div>
       )}
 

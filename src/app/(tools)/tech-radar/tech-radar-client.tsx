@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Compass, Plus, Trash2, Activity, ShieldAlert, Clock } from "lucide-react";
+import { Compass, Plus, Trash2 } from "lucide-react";
 import { usePersisted } from "@/lib/utils/use-persisted";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TECH_RADAR_ACTIONS } from "@/lib/history/event-actions";
@@ -30,13 +30,13 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
-import { themed, tint } from "@/lib/utils/theme-color";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo } from "@/lib/utils/undoable";
-import { DOT_RADIUS, RADAR_CENTER, RADAR_RADIUS, RADAR_SIZE, placeBlips } from "./place-blips";
-
-type Ring = "adopt" | "trial" | "assess" | "hold";
-type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
+import { InkArt } from "@/components/ink/ink-art";
+import { BLIP, FOUR_RINGS, HAND_UP, MOVED_BLIP } from "@/lib/ink/drawings/options/tech-radar";
+import { cn } from "@/lib/utils";
+import { RadarChart } from "./radar-chart";
+import { QUADRANTS, QUADRANT_INDEX, RINGS, type Quadrant, type Ring } from "./rings";
 
 interface Blip {
   id: string;
@@ -51,55 +51,18 @@ interface Blip {
 
 const STORAGE_KEY = "agile-toolkit:tech-radar";
 
-const RINGS: { id: Ring; label: string; color: string }[] = [
-  { id: "adopt", label: "Adopt", color: "#22c55e" },
-  { id: "trial", label: "Trial", color: "#00f0ff" },
-  { id: "assess", label: "Assess", color: "#a855f7" },
-  { id: "hold", label: "Hold", color: "#ef4444" },
-];
-
-const RING_INDEX: Record<Ring, number> = {
-  adopt: 0,
-  trial: 1,
-  assess: 2,
-  hold: 3,
-};
-
-const QUADRANTS: { id: Quadrant; label: string }[] = [
-  { id: "languages_frameworks", label: "Languages & Frameworks" },
-  { id: "tools", label: "Tools" },
-  { id: "platforms", label: "Platforms" },
-  { id: "techniques", label: "Techniques" },
-];
-
-// Quadrant index 0..3 maps to angular sector (top-right, bottom-right,
-// bottom-left, top-left) in standard radar orientation.
-const QUADRANT_INDEX: Record<Quadrant, number> = {
-  languages_frameworks: 0,
-  tools: 1,
-  platforms: 2,
-  techniques: 3,
-};
-
 type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 // Sector index → the corner of the radar it is drawn in. Must follow the
-// angle maths in placeBlips / quadrantWedge (index 0 starts at -90°, top).
+// angle maths in placeBlips (index 0 starts at -90°, top).
 const SECTOR_CORNER: Corner[] = ["top-right", "bottom-right", "bottom-left", "top-left"];
 
-const CORNER_ARROW: Record<Corner, string> = {
-  "top-left": "↖",
-  "top-right": "↗",
-  "bottom-left": "↙",
-  "bottom-right": "↘",
-};
-
-// The quadrant key under the radar is a 2×2 grid read left to right, top to
+// The quadrant key stands in the radar's own corners, read left to right, top to
 // bottom, so it is ordered by corner and derived from QUADRANT_INDEX. It used
 // to list QUADRANTS in declaration order, which put Languages & Frameworks
 // top-left, Tools top-right and Techniques bottom-right, while their blips
 // were drawn top-right, bottom-right and top-left.
-const QUADRANT_LEGEND: { id: Quadrant; label: string; corner: Corner }[] = (
+const QUADRANT_LEGEND: ((typeof QUADRANTS)[number] & { corner: Corner })[] = (
   ["top-left", "top-right", "bottom-left", "bottom-right"] as Corner[]
 ).flatMap((corner) =>
   QUADRANTS.filter((q) => SECTOR_CORNER[QUADRANT_INDEX[q.id]] === corner).map((q) => ({
@@ -108,32 +71,24 @@ const QUADRANT_LEGEND: { id: Quadrant; label: string; corner: Corner }[] = (
   }))
 );
 
-function quadrantWedge(quadrantIdx: number, ringIdx: number): string {
-  // SVG path for one wedge of one ring (an annular sector).
-  const innerR = (ringIdx / 4) * RADAR_RADIUS;
-  const outerR = ((ringIdx + 1) / 4) * RADAR_RADIUS;
-  const startDeg = -90 + quadrantIdx * 90;
-  const endDeg = startDeg + 90;
-  const start = (startDeg * Math.PI) / 180;
-  const end = (endDeg * Math.PI) / 180;
-  const x1 = RADAR_CENTER + Math.cos(start) * innerR;
-  const y1 = RADAR_CENTER + Math.sin(start) * innerR;
-  const x2 = RADAR_CENTER + Math.cos(start) * outerR;
-  const y2 = RADAR_CENTER + Math.sin(start) * outerR;
-  const x3 = RADAR_CENTER + Math.cos(end) * outerR;
-  const y3 = RADAR_CENTER + Math.sin(end) * outerR;
-  const x4 = RADAR_CENTER + Math.cos(end) * innerR;
-  const y4 = RADAR_CENTER + Math.sin(end) * innerR;
-  if (innerR === 0) {
-    return `M ${RADAR_CENTER} ${RADAR_CENTER} L ${x2} ${y2} A ${outerR} ${outerR} 0 0 1 ${x3} ${y3} Z`;
-  }
-  return `M ${x1} ${y1} L ${x2} ${y2} A ${outerR} ${outerR} 0 0 1 ${x3} ${y3} L ${x4} ${y4} A ${innerR} ${innerR} 0 0 0 ${x1} ${y1} Z`;
-}
-
 function daysSince(iso: string): number {
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return Infinity;
   return (Date.now() - t) / (1000 * 60 * 60 * 24);
+}
+
+/**
+ * Whether a blip changed rings in the last 30 days.
+ *
+ * R5: also require `d >= 0` — a future `movedAt` (typo or imported bad data)
+ * returned a negative daysSince which `<= 30` accepted, inflating the "recently
+ * moved" count. A blip not moved since it was added (movedAt is still its
+ * addedAt) hasn't moved at all.
+ */
+function movedLately(b: Blip): boolean {
+  if (b.addedAt !== undefined && b.movedAt === b.addedAt) return false;
+  const d = daysSince(b.movedAt);
+  return d >= 0 && d <= 30;
 }
 
 export function TechRadarClient() {
@@ -265,19 +220,7 @@ export function TechRadarClient() {
     return row?.querySelector<HTMLElement>("[data-remove-row]") ?? nameRef.current;
   };
 
-  const recentlyMoved = useMemo(
-    // R5: also require `d >= 0` — a future `movedAt` (typo or imported
-    // bad data) returned a negative daysSince which `<= 30` accepted,
-    // inflating the "recently moved" count. A blip not moved since it was
-    // added (movedAt is still its addedAt) hasn't moved at all.
-    () =>
-      blips.filter((b) => {
-        if (b.addedAt !== undefined && b.movedAt === b.addedAt) return false;
-        const d = daysSince(b.movedAt);
-        return d >= 0 && d <= 30;
-      }).length,
-    [blips]
-  );
+  const recentlyMoved = useMemo(() => blips.filter(movedLately).length, [blips]);
 
   const promptConfig = useMemo(
     () => ({
@@ -301,19 +244,21 @@ export function TechRadarClient() {
     [blips]
   );
 
-  // Pre-project all blips for the SVG. Each blip gets a number (its place in
-  // the list, i.e. the order it was added) drawn on its dot and shown next to
-  // its name in the ring lists, so the radar reads without hovering.
-  const projected = useMemo(() => {
-    const places = placeBlips(
-      blips.map((b) => ({
+  // Each blip gets a number (its place in the list, i.e. the order it was
+  // added) drawn on its dot and shown next to its name in the ring lists, so
+  // the radar reads without hovering.
+  const numbered = useMemo(
+    () =>
+      blips.map((b, i) => ({
         id: b.id,
-        ring: RING_INDEX[b.ring],
-        sector: QUADRANT_INDEX[b.quadrant],
-      }))
-    );
-    return blips.map((b, i) => ({ blip: b, num: i + 1, ...places[i] }));
-  }, [blips]);
+        name: b.name,
+        ring: b.ring,
+        quadrant: b.quadrant,
+        num: i + 1,
+        moved: movedLately(b),
+      })),
+    [blips]
+  );
   const blipNumber = useMemo(() => new Map(blips.map((b, i) => [b.id, i + 1])), [blips]);
 
   return (
@@ -328,31 +273,31 @@ export function TechRadarClient() {
         <ExportButton filename="tech-radar" csvData={csvData} jsonData={blips} />
       </ActionRow>
 
-      <KpiGrid cols={4} gap="lg">
+      <KpiGrid cols={[2, 2, 2, 4]} gap="lg">
         <StatCard
           variant="compact"
-          icon={Compass}
+          art={BLIP}
           label="Total blips"
           value={blips.length}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
-          icon={Activity}
+          art={FOUR_RINGS}
           label="By ring"
           value={`${blipsByRing.adopt.length}/${blipsByRing.trial.length}/${blipsByRing.assess.length}/${blipsByRing.hold.length}`}
           hint="adopt / trial / assess / hold"
         />
         <StatCard
           variant="compact"
-          icon={Clock}
+          art={MOVED_BLIP}
           label="Recently moved"
           value={recentlyMoved}
           hint="last 30 days"
         />
         <StatCard
           variant="compact"
-          icon={ShieldAlert}
+          art={HAND_UP}
           label="On hold"
           value={blipsByRing.hold.length}
           tone={blipsByRing.hold.length > 0 ? "warning" : "default"}
@@ -363,7 +308,7 @@ export function TechRadarClient() {
         <div className="text-xs uppercase tracking-wider text-sub mb-3">Add blip</div>
         {/* Disabled until hydration: text typed earlier would be lost. */}
         <ReadyFieldset>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
+          <div className="mb-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-2">
             <Input
               ref={nameRef}
               value={name}
@@ -424,155 +369,80 @@ export function TechRadarClient() {
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          {/* Radar SVG */}
-          <div className="rounded-lg border border-border bg-surface p-4">
+          <div className="self-start rounded-lg border border-border bg-surface p-3 @container sm:p-4 print:break-inside-avoid">
             <div className="text-xs uppercase tracking-wider text-sub mb-2">Radar</div>
-            <div className="flex justify-center">
-              <svg
-                viewBox={`0 0 ${RADAR_SIZE} ${RADAR_SIZE}`}
-                className="w-full max-w-[300px] h-auto"
-                role="img"
-                aria-label="Technology radar chart"
+            {/* Room above and below for the quadrants' names, until the card is wide
+                enough for them beside the radar. */}
+            <div className="relative py-12 @xl:py-6">
+              <div className="flex justify-center">
+                <RadarChart blips={numbered} />
+              </div>
+              {/* The quadrants' names, in the corners their blips are drawn in. */}
+              <ul
+                className="pointer-events-none absolute inset-0 grid grid-cols-2 content-between gap-x-2 text-xs font-semibold text-text @xl:text-sm"
+                aria-label="Quadrants by position on the radar"
               >
-                {/* Wedges for visual structure (faint quadrant separation). */}
-                {QUADRANTS.map((_, qi) =>
-                  RINGS.map((_, ri) => (
-                    <path
-                      key={`${qi}-${ri}`}
-                      d={quadrantWedge(qi, ri)}
-                      fill={tint("var(--sub)", ri % 2 === 0 ? 3 : 6)}
-                      stroke="var(--rule)"
-                      strokeWidth={1}
+                {QUADRANT_LEGEND.map((q) => (
+                  <li
+                    key={q.id}
+                    data-corner={q.corner}
+                    className={cn(
+                      "flex min-w-0 items-center gap-2",
+                      q.corner.endsWith("right") && "flex-row-reverse text-right"
+                    )}
+                  >
+                    <InkArt
+                      drawing={q.art}
+                      still
+                      rich
+                      className="h-10 w-10 shrink-0 @xl:h-14 @xl:w-14"
                     />
-                  ))
-                )}
-                {/* Cross-hairs for quadrant divisions */}
-                <line
-                  x1={RADAR_CENTER}
-                  y1={RADAR_CENTER - RADAR_RADIUS}
-                  x2={RADAR_CENTER}
-                  y2={RADAR_CENTER + RADAR_RADIUS}
-                  stroke="var(--rule)"
-                />
-                <line
-                  x1={RADAR_CENTER - RADAR_RADIUS}
-                  y1={RADAR_CENTER}
-                  x2={RADAR_CENTER + RADAR_RADIUS}
-                  y2={RADAR_CENTER}
-                  stroke="var(--rule)"
-                />
-                {/* Ring labels (only on the right edge of each ring, top-right
-                  quadrant, so they don't overlap blips). */}
-                {RINGS.map((r, i) => {
-                  const ringMidR = ((i + 0.5) / 4) * RADAR_RADIUS;
-                  return (
-                    <text
-                      key={r.id}
-                      x={RADAR_CENTER + ringMidR}
-                      y={RADAR_CENTER - 4}
-                      fontSize={9}
-                      fill="var(--sub)"
-                      textAnchor="middle"
-                      className="font-data"
-                    >
-                      {r.label}
-                    </text>
-                  );
-                })}
-                {/* Blip dots, numbered to match the ring lists. */}
-                {projected.map(({ blip, num, x, y }) => {
-                  const color = RINGS.find((r) => r.id === blip.ring)?.color ?? "#00f0ff";
-                  return (
-                    <g key={blip.id} data-blip-id={blip.id}>
-                      <title>{`${num}. ${blip.name} — ${blip.ring}`}</title>
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={DOT_RADIUS}
-                        fill={themed(color)}
-                        stroke="var(--bg)"
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={x}
-                        y={y}
-                        fontSize={num >= 100 ? 5.5 : 7.5}
-                        fontWeight={700}
-                        fill="var(--bg)"
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        pointerEvents="none"
-                        className="font-data"
-                      >
-                        {num}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
+                    <span className="min-w-0">
+                      {q.label}
+                      <span className="sr-only">{` (${q.corner.replace("-", " ")})`}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 mt-3 text-xs">
               {RINGS.map((r) => (
-                <span key={r.id} className="flex items-center gap-1 text-sub">
+                <span key={r.id} className="flex items-center gap-2 text-sub">
                   <span
-                    className="inline-block w-2.5 h-2.5 rounded-full"
-                    style={{ background: themed(r.color) }}
+                    className="ink-dot inline-block h-3 w-3 rounded-full"
+                    style={{ background: r.color }}
                   />
                   {r.label}
                 </span>
               ))}
             </div>
-            {/* Quadrant key, laid out in the corners the blips are drawn in. */}
-            <ul
-              className="grid grid-cols-2 gap-1 mt-3 text-xs text-sub"
-              aria-label="Quadrants by position on the radar"
-            >
-              {QUADRANT_LEGEND.map((q) => {
-                const right = q.corner.endsWith("right");
-                return (
-                  <li
-                    key={q.id}
-                    data-corner={q.corner}
-                    className={`border border-border rounded px-1.5 py-0.5 ${right ? "text-right" : ""}`}
-                  >
-                    {!right && (
-                      <span aria-hidden="true" className="mr-1">
-                        {CORNER_ARROW[q.corner]}
-                      </span>
-                    )}
-                    {q.label}
-                    <span className="sr-only">{` (${q.corner.replace("-", " ")})`}</span>
-                    {right && (
-                      <span aria-hidden="true" className="ml-1">
-                        {CORNER_ARROW[q.corner]}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
           </div>
 
           {/* Blip list grouped by ring */}
           <div className="space-y-3">
             {RINGS.map((r) => (
               <div key={r.id} className="rounded-lg border border-border bg-surface p-3">
-                <div
-                  className="text-xs uppercase tracking-wider mb-2 font-data"
-                  style={{ color: themed(r.color) }}
-                >
-                  {r.label} ({blipsByRing[r.id].length})
+                <div className="mb-2 flex items-center gap-2.5">
+                  <InkArt drawing={r.art} still rich className="h-11 w-11 shrink-0" />
+                  <div className="text-sm font-semibold" style={{ color: r.color }}>
+                    {r.label} ({blipsByRing[r.id].length})
+                  </div>
                 </div>
                 {blipsByRing[r.id].length === 0 ? (
                   <p className="text-xs text-sub">No blips in this ring.</p>
                 ) : (
                   <ul className="space-y-1.5">
                     {blipsByRing[r.id].map((b) => (
-                      <li key={b.id} className="rounded-md border border-border bg-bg p-2 text-xs">
+                      <li
+                        key={b.id}
+                        className="ink-note p-2 text-xs"
+                        style={{ "--note": r.note } as CSSProperties}
+                      >
                         <div className="flex items-start gap-2">
                           <span
-                            className="shrink-0 min-w-[1.25rem] h-5 px-1 rounded-full text-xs font-bold font-data flex items-center justify-center text-bg"
-                            style={{ background: themed(r.color) }}
+                            className="ink-dot m-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1 font-data text-xs font-bold text-bg"
+                            data-mark=""
+                            style={{ background: r.color }}
                             title={`Blip ${blipNumber.get(b.id)} on the radar`}
                           >
                             {blipNumber.get(b.id)}

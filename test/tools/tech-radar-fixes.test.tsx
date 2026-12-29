@@ -97,7 +97,7 @@ describe("Tech Radar blip labels", () => {
       expect(g.querySelector("title")?.textContent).toBe(`${i + 1}. ${b.name} — trial`);
     });
     // The Trial list shows the same numbers next to the names.
-    const row = screen.getByText("Vitest").closest(".rounded-md")!;
+    const row = screen.getByText("Vitest").closest("li")!;
     expect(row.textContent).toMatch(/^2Vitest/);
   });
 });

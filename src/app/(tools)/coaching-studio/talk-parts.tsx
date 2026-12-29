@@ -9,9 +9,13 @@
 
 import { useEffect, useRef } from "react";
 import { LifeBuoy } from "lucide-react";
+import { Balloon } from "@/components/ink/balloon";
+import { InkArt } from "@/components/ink/ink-art";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import { useAgentStore } from "@/lib/agent/store";
 import { TOOL_AI_UNAVAILABLE_TEXT, type ToolAiUnavailableReason } from "@/lib/ai/use-tool-ai";
+import type { InkDrawing } from "@/lib/ink/types";
 import { COACHING_AI_PAUSED_LINE, COACHING_SUPPORT_LINE } from "@/lib/site/coaching-disclosure";
 import { cn } from "@/lib/utils";
 import { messagesLeft } from "@/lib/visitor-ai/allowance";
@@ -20,40 +24,67 @@ import { messagesLeft } from "@/lib/visitor-ai/allowance";
 export const countOf = (n: number, one: string, many = `${one}s`): string =>
   `${n} ${n === 1 ? one : many}`;
 
+/** A small label on a line, and the face that goes with a mood. */
+export type TalkTag = string | { text: string; art: InkDrawing };
+
 /** One line of a talk as it shows. */
 export interface TalkLine {
   key: string;
   /** Who said it: "You", "Amr", "Guide", or the other person's role. */
   who: string;
   /** Small labels after the speaker: the step, where it came from, a mood. */
-  tags?: readonly string[];
+  tags?: readonly TalkTag[];
   text: string;
   /** Your own line (set apart on the right). */
   mine: boolean;
+  /**
+   * Who a line that isn't yours comes from: the other person, or the book its
+   * question stands in. Left out for Amr, who has a picture of his own.
+   */
+  from?: "person" | InkDrawing;
 }
 
 /** The talk so far, oldest first. */
 export function TalkLines({ label, lines }: { label: string; lines: readonly TalkLine[] }) {
   if (lines.length === 0) return null;
   return (
-    <ol aria-label={label} className="space-y-2">
+    <ol aria-label={label} className="space-y-3">
       {lines.map((l) => (
-        <li
-          key={l.key}
-          className={cn(
-            "min-w-0 rounded-lg border p-2.5",
-            l.mine ? "ml-6 border-accent/40 bg-accent/10" : "mr-6 border-border bg-card"
-          )}
-        >
-          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-sub">
-            <span className="min-w-0 font-medium text-text">{l.who}</span>
-            {l.tags?.map((t) => (
-              <span key={t} className="rounded-full border border-border px-2 py-0.5">
-                {t}
-              </span>
-            ))}
-          </p>
-          <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text">{l.text}</p>
+        <li key={l.key} className={cn("min-w-0", l.mine ? "ml-6" : "mr-6")}>
+          <div className={cn("flex min-w-0 items-center gap-1.5", l.mine && "justify-end pr-3")}>
+            {l.from &&
+              (l.from === "person" ? (
+                <PersonBadge name={l.who.replace(/^(our|my|the|an?)\s+/i, "")} />
+              ) : (
+                <InkArt drawing={l.from} still prints className="ml-1 h-7 w-7 shrink-0" />
+              ))}
+            <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-sub">
+              <span className="min-w-0 font-medium text-text">{l.who}</span>
+              {l.tags?.map((t) => {
+                const [text, art] = typeof t === "string" ? [t] : [t.text, t.art];
+                return (
+                  <span
+                    key={text}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full border border-border py-0.5 pr-2",
+                      art ? "pl-1" : "pl-2"
+                    )}
+                  >
+                    {art && <InkArt drawing={art} still prints className="h-5 w-5 shrink-0" />}
+                    {text}
+                  </span>
+                );
+              })}
+            </p>
+          </div>
+          <Balloon
+            up
+            tail={l.mine ? "right" : l.from ? "left" : "none"}
+            tone={l.mine ? "accent" : undefined}
+            className={cn("mb-0 mt-2.5 w-fit max-w-full", l.mine && "ml-auto")}
+          >
+            <p className="whitespace-pre-wrap break-words text-sm text-text">{l.text}</p>
+          </Balloon>
         </li>
       ))}
     </ol>

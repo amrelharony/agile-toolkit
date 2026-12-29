@@ -1,4 +1,5 @@
-import { LayoutGrid, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { WidgetsMark } from "../components/tool-marks";
 import type { CanvasTool } from "../use-canvas-store";
 import { toolDef, type ToolDef } from "./tool-catalog";
 
@@ -60,7 +61,7 @@ export const RAIL: readonly (readonly RailSlot[])[] = [
       kind: "group",
       id: "widgets",
       label: "Widgets",
-      icon: LayoutGrid,
+      icon: WidgetsMark,
       tools: (["kanban", "table", "mindMap", "timer", "voting"] as const).map(toolDef),
     },
   ],

@@ -3,7 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { useShallow } from "zustand/react/shallow";
-import { BookPlus, Check, CornerDownRight, Pencil, Plus, Trash2, User } from "lucide-react";
+import { BookPlus, CornerDownRight, Pencil, Plus, Trash2, User } from "lucide-react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -33,11 +34,13 @@ import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { JTBD_ACTIONS } from "@/lib/history/event-actions";
 import { generateJtbdPrompts } from "@/lib/ai-prompts/jtbd-mapper";
+import { STORY_CARD } from "@/lib/ink/drawings/options/jtbd-mapper";
 import { AMR_JOB_STORIES } from "@/lib/mascot/pictures/job-stories";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { JobStory, Story, Workspace } from "@/lib/stores/workspace-types";
 import { JobAddForm, JobRowEditor, sameJob, useJobAddForm, withJobValues } from "./job-form";
 import type { JobValues } from "./job-form";
+import { JobStrip } from "./job-strip";
 import {
   JOB_TOOL,
   descendantIds,
@@ -386,35 +389,49 @@ export function JtbdMapperClient() {
     const nextSeen = new Set(seen).add(job.id);
     const children = tree.children.get(job.id) ?? [];
     return (
-      <li key={job.id} className="space-y-2">
-        <div className="rounded-lg border border-l-[3px] border-border border-l-accent-3 bg-bg p-3">
-          {editingId === job.id ? (
+      <li
+        key={job.id}
+        // A job and all that hangs under it may be longer than a sheet of paper: its strips stay whole.
+        className={cn("space-y-2", children.length > 0 && "print:!break-inside-auto")}
+      >
+        {editingId === job.id ? (
+          <div className="rounded-lg border border-border bg-bg p-3">
             <JobRowEditor
               job={job}
               jobs={jobs}
               onSave={(v) => save(job, v)}
               onCancel={() => closeEditor(job.id)}
             />
-          ) : (
-            <JobRow
-              job={job}
-              story={byJob.get(job.id)}
-              opportunity={resolveOpportunity(job, nodeById)}
-              groups={groups}
-              onLinkOpportunity={(id) => linkOpportunity(job, id)}
-              onUnlinkOpportunity={() => unlinkOpportunity(job)}
-              onCreateStory={() => createStory(job)}
-              onAddUnder={() => addUnder(job)}
-              onEdit={() => setEditingId(job.id)}
-              onRemove={() => requestRemove(job.id)}
-            />
-          )}
-        </div>
+          </div>
+        ) : (
+          <JobRow
+            job={job}
+            story={byJob.get(job.id)}
+            opportunity={resolveOpportunity(job, nodeById)}
+            trunk={
+              children.length === 0
+                ? undefined
+                : depth < INDENT_LEVELS
+                  ? "before:left-2"
+                  : "before:left-0 sm:before:left-2"
+            }
+            groups={groups}
+            onLinkOpportunity={(id) => linkOpportunity(job, id)}
+            onUnlinkOpportunity={() => unlinkOpportunity(job)}
+            onCreateStory={() => createStory(job)}
+            onAddUnder={() => addUnder(job)}
+            onEdit={() => setEditingId(job.id)}
+            onRemove={() => requestRemove(job.id)}
+          />
+        )}
         {children.length > 0 && (
           <ul
+            // The twigs are as long as the list's indent.
             className={cn(
-              "space-y-2 border-l border-border",
-              depth < INDENT_LEVELS ? "ml-2 pl-3 sm:pl-6" : "pl-1 sm:ml-2 sm:pl-6"
+              "ink-tree space-y-2 sm:[--twig:1.5rem]",
+              depth < INDENT_LEVELS
+                ? "ml-2 pl-3 [--twig:0.75rem] sm:pl-6"
+                : "pl-1 [--twig:0.25rem] sm:ml-2 sm:pl-6"
             )}
             aria-label={`Under: when ${job.situation || "(situation)"}`}
           >
@@ -475,7 +492,7 @@ export function JtbdMapperClient() {
                 example to do that with your own jobs.
               </p>
             )}
-            <ul className="space-y-2" aria-label="Job stories">
+            <ul className="space-y-2 @container" aria-label="Job stories">
               {tree.roots.map((j) => renderRow(j, 0, new Set()))}
             </ul>
           </SectionCard>
@@ -504,6 +521,7 @@ function JobRow({
   job,
   story,
   opportunity,
+  trunk,
   groups,
   onLinkOpportunity,
   onUnlinkOpportunity,
@@ -515,6 +533,8 @@ function JobRow({
   job: JobStory;
   story: Story | undefined;
   opportunity: OpportunityLink;
+  /** Jobs hang under it: where their list's trunk stands, which starts at its strip and runs past the rest of the row. */
+  trunk?: string;
   groups: readonly OpportunityGroup[];
   onLinkOpportunity: (opportunityId: string) => void;
   onUnlinkOpportunity: () => void;
@@ -528,99 +548,103 @@ function JobRow({
   const complete = isCompleteJob(job);
   const route = getHandoffRoute("backlog-story");
   return (
-    <div className="flex flex-wrap items-start gap-x-2 gap-y-2">
-      <User className="mt-0.5 h-4 w-4 shrink-0 text-accent-3" aria-hidden="true" />
-      <div className="min-w-0 flex-1 basis-48 space-y-1">
-        <p className="break-words text-sm text-text">
-          <span className="text-sub">When </span>
-          <span className="font-medium">{job.situation || "(situation)"}</span>
-          <span className="text-sub">, I want to </span>
-          <span className="font-medium">{job.motivation || "(motivation)"}</span>
-          <span className="text-sub">, so I can </span>
-          <span className="font-medium">{job.outcome || "(outcome)"}</span>
-          <span className="text-sub">.</span>
-        </p>
-        {job.description && (
-          <p className="whitespace-pre-wrap break-words text-xs text-sub">{job.description}</p>
+    <div>
+      <JobStrip job={job} />
+      <div
+        className={cn(
+          "relative flex flex-wrap items-start justify-end gap-x-2 gap-y-1 pt-1.5",
+          trunk && "pl-6 before:absolute before:inset-y-0 before:border-l-2 before:border-sub",
+          trunk
         )}
-        {opportunity.state !== "none" && (
-          <OpportunityChip
-            link={opportunity}
-            when={when}
-            focusKey={`opportunity:${job.id}`}
-            onUnlink={onUnlinkOpportunity}
-          />
+      >
+        {(job.description || opportunity.state !== "none") && (
+          <div className="min-w-0 flex-1 basis-48 space-y-1">
+            {job.description && (
+              <p className="whitespace-pre-wrap break-words text-xs text-sub">{job.description}</p>
+            )}
+            {opportunity.state !== "none" && (
+              <OpportunityChip
+                link={opportunity}
+                when={when}
+                focusKey={`opportunity:${job.id}`}
+                onUnlink={onUnlinkOpportunity}
+              />
+            )}
+          </div>
         )}
-      </div>
-      {/* Free to shrink, so on a phone a nested row's actions wrap instead of
+        {/* Free to shrink, so on a phone a nested row's actions wrap instead of
           pushing the page sideways. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        {story ? (
-          <Link
-            href={route.targetHref(story.id)}
-            data-focus-key={`story:${job.id}`}
-            className="min-touch-coarse inline-flex h-7 items-center gap-1 rounded px-2 text-xs text-success underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Story {STORY_STATE[story.status] ?? story.status}
-            <span className="sr-only"> (open in Sprint Planning)</span>
-          </Link>
-        ) : !complete && !example ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onEdit}
-            aria-label={`Complete the job to make a story: ${when}`}
-            className="min-touch-coarse h-7 gap-1.5 px-2 text-xs text-warning hover:text-accent"
-          >
-            <Pencil aria-hidden="true" />
-            Complete the job
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onCreateStory}
-            disabled={example}
-            aria-describedby={example ? EXAMPLE_NOTE_ID : undefined}
-            aria-label={`Create story: ${when}`}
-            className="min-touch-coarse h-7 gap-1.5 px-2 text-xs text-sub hover:text-accent"
-          >
-            <BookPlus aria-hidden="true" />
-            Create story
-          </Button>
-        )}
-        {opportunity.state === "none" && (
-          <LinkOpportunityMenu
-            groups={groups}
-            when={when}
-            focusKey={`link-opportunity:${job.id}`}
-            disabled={example}
-            describedBy={example ? EXAMPLE_NOTE_ID : undefined}
-            onLink={onLinkOpportunity}
-          />
-        )}
-        <IconButton
-          label={`Add a job under: ${when}`}
-          icon={<CornerDownRight className="h-4 w-4" />}
-          className="text-sub hover:text-accent"
-          onClick={onAddUnder}
-        />
-        <IconButton
-          label={`Edit job story: ${when}`}
-          data-focus-key={`edit:${job.id}`}
-          icon={<Pencil className="h-4 w-4" />}
-          className="text-sub hover:text-text"
-          onClick={onEdit}
-        />
-        <IconButton
-          label={`Remove job story: ${when}`}
-          icon={<Trash2 className="h-4 w-4" />}
-          className="text-sub hover:text-danger"
-          onClick={onRemove}
-        />
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          {story ? (
+            <Link
+              href={route.targetHref(story.id)}
+              data-focus-key={`story:${job.id}`}
+              className="min-touch-coarse inline-flex h-7 items-center gap-1 rounded px-2 text-xs text-success underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <InkArt drawing={STORY_CARD} still className="h-6 w-6" />
+              Story {STORY_STATE[story.status] ?? story.status}
+              <span className="sr-only"> (open in Sprint Planning)</span>
+            </Link>
+          ) : !complete && !example ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onEdit}
+              aria-label={`Complete the job to make a story: ${when}`}
+              className="min-touch-coarse h-7 gap-1.5 px-2 text-xs text-warning hover:text-accent"
+            >
+              <Pencil aria-hidden="true" />
+              Complete the job
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onCreateStory}
+              disabled={example}
+              aria-describedby={example ? EXAMPLE_NOTE_ID : undefined}
+              aria-label={`Create story: ${when}`}
+              className="min-touch-coarse h-7 gap-1.5 px-2 text-xs text-sub hover:text-accent"
+            >
+              <BookPlus aria-hidden="true" />
+              Create story
+            </Button>
+          )}
+          {opportunity.state === "none" && (
+            <LinkOpportunityMenu
+              groups={groups}
+              when={when}
+              focusKey={`link-opportunity:${job.id}`}
+              disabled={example}
+              describedBy={example ? EXAMPLE_NOTE_ID : undefined}
+              onLink={onLinkOpportunity}
+            />
+          )}
+          {/* The three stay together, at the right also where they go under the words. */}
+          <div className="ml-auto flex items-center gap-1">
+            <IconButton
+              label={`Add a job under: ${when}`}
+              icon={<CornerDownRight className="h-4 w-4" />}
+              className="text-sub hover:text-accent"
+              onClick={onAddUnder}
+            />
+            <IconButton
+              label={`Edit job story: ${when}`}
+              data-focus-key={`edit:${job.id}`}
+              icon={<Pencil className="h-4 w-4" />}
+              className="text-sub hover:text-text"
+              onClick={onEdit}
+            />
+            <IconButton
+              label={`Remove job story: ${when}`}
+              icon={<Trash2 className="h-4 w-4" />}
+              className="text-sub hover:text-danger"
+              onClick={onRemove}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

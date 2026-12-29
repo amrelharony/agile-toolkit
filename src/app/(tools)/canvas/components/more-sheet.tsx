@@ -33,6 +33,7 @@ import {
   Ungroup,
   type LucideIcon,
 } from "lucide-react";
+import { Sticker } from "@/components/ink/sticker";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type {
@@ -418,7 +419,7 @@ export function MoreSheet({
                   onClick={run(actions[id].run)}
                   className={cn(TILE, "flex-1 text-xl", actions[id].pressed && TILE_ON)}
                 >
-                  <span aria-hidden="true">{actions[id].glyph}</span>
+                  <Sticker emoji={actions[id].glyph ?? ""} className="h-7 w-7" />
                 </button>
               ))}
             </Section>

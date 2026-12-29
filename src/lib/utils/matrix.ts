@@ -166,22 +166,32 @@ export interface FanOut {
 /**
  * Dots on the same spot fan out a little, in order: the first stays put,
  * the rest step across three columns and down in rows, in pixels.
+ *
+ * Dots that carry a number stand `step` apart instead, so each one reads, and
+ * go the way `lean` says: towards the middle of their own pane, never over a
+ * line into the next one.
  */
 export function fanOut<T extends { id: string; x: number; y: number }>(
-  pts: readonly T[]
+  pts: readonly T[],
+  apart?: { step: number; lean: (p: T) => readonly [number, number] }
 ): Map<string, FanOut> {
   const atSpot = new Map<string, number>();
   const index = pts.map((p) => {
     const key = `${p.x}:${p.y}`;
     const i = atSpot.get(key) ?? 0;
     atSpot.set(key, i + 1);
-    return { id: p.id, key, i };
+    return { p, id: p.id, key, i };
   });
   const out = new Map<string, FanOut>();
-  for (const { id, key, i } of index) {
+  for (const { p, id, key, i } of index) {
+    const [sx, sy] = apart?.lean(p) ?? [1, 1];
     out.set(id, {
-      dx: i === 0 ? 0 : ((i % 3) - 1) * 10,
-      dy: i === 0 ? 0 : (Math.floor(i / 3) + 1) * 8,
+      dx: apart ? sx * (i % 3) * apart.step || 0 : i === 0 ? 0 : ((i % 3) - 1) * 10,
+      dy: apart
+        ? sy * Math.floor(i / 3) * apart.step || 0
+        : i === 0
+          ? 0
+          : (Math.floor(i / 3) + 1) * 8,
       count: atSpot.get(key) ?? 1,
       first: i === 0,
     });

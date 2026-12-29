@@ -15,6 +15,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { AiButton, AiSuggestions } from "@/components/ai";
+import { Balloon } from "@/components/ink/balloon";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -143,9 +144,11 @@ export function InvitePanel({
         )}
       </Field>
 
-      <blockquote className="min-w-0 break-words border-l-2 border-accent/40 pl-3 text-sm text-text">
-        {shown}
-      </blockquote>
+      <Balloon tone="accent2">
+        <blockquote className="min-w-0 break-words text-sm font-medium text-text">
+          {shown}
+        </blockquote>
+      </Balloon>
       <div className="flex flex-wrap items-start gap-2">
         <CopyButton
           ref={copyRef}

@@ -42,6 +42,7 @@ import {
   withHypothesis,
   type HypothesisValues,
 } from "@/lib/hypotheses/model";
+import { BALANCE, GAP_CARD, OPEN_NOTES } from "@/lib/ink/drawings/options/hypothesis-tracker";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
@@ -563,6 +564,7 @@ export function HypothesisTrackerClient() {
             <KpiGrid cols={3}>
               <StatCard
                 variant="compact"
+                art={OPEN_NOTES}
                 label="Open"
                 value={rate.open}
                 // The filter's counts take in every row on the page; the KPIs
@@ -571,6 +573,7 @@ export function HypothesisTrackerClient() {
               />
               <StatCard
                 variant="compact"
+                art={BALANCE}
                 label="Validation rate"
                 value={rateText(rate)}
                 hint={
@@ -582,6 +585,7 @@ export function HypothesisTrackerClient() {
               />
               <StatCard
                 variant="compact"
+                art={GAP_CARD}
                 label="Needs detail"
                 value={needsDetail}
                 hint="what we'll do or the success metric"

@@ -749,8 +749,7 @@ describe("the items table", () => {
   it("gives every item a phone card with the same in-place editors", () => {
     useWorkspaceStore.setState({ backlogItems: [item("b1", "Auth")] });
     renderHub();
-    const cards = document.querySelector("ul.md\\:hidden") as HTMLElement;
-    expect(cards).not.toBeNull();
+    const cards = screen.getByRole("list", { name: "Backlog items" });
     const card = within(cards).getAllByRole("listitem")[0];
     for (const label of ["MoSCoW", "WSJF", "RICE", "Value/Effort"]) {
       expect(

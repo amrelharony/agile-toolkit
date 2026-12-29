@@ -21,71 +21,13 @@ import {
   weekRange,
   windowLines,
   workIntervals,
-  type Interval,
 } from "@/lib/team-time/overlap";
 import { BURDEN_LABEL } from "@/lib/team-time/slots";
 import { localClock, wallToUtc, zoneLabel } from "@/lib/team-time/zones";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
-import { cn } from "@/lib/utils";
 import type { TeamTimeCtx } from "./context";
+import { SheetHours, SheetKey, SheetRow, type SheetDay } from "./day-sheet";
 import { useTeamTimeView } from "./store";
-
-/** Where a span sits on a day's 24-hour strip, as percentages. */
-function place(i: Interval, from: number, to: number) {
-  const a = Math.max(i.start, from);
-  const b = Math.min(i.end, to);
-  if (b <= a) return null;
-  const width = to - from;
-  return { left: ((a - from) / width) * 100, width: ((b - a) / width) * 100 };
-}
-
-/** A span's local times on the display clock: "09:00–17:30". */
-function spanText(i: Interval, zone: string): string {
-  const a = localClock(zone, i.start);
-  const b = localClock(zone, i.end);
-  return `${clockText(a.minute)}–${clockText(b.minute === 0 && b.day !== a.day ? 1440 : b.minute)}`;
-}
-
-function Strip({
-  label,
-  spans,
-  from,
-  to,
-  zone,
-  tone,
-  emptyText,
-}: {
-  label: string;
-  spans: Interval[];
-  from: number;
-  to: number;
-  zone: string;
-  tone: string;
-  emptyText: string;
-}) {
-  const parts = spans.map((s) => ({ s, at: place(s, from, to) })).filter((x) => x.at !== null);
-  const said = parts.length > 0 ? parts.map((x) => spanText(x.s, zone)).join(", ") : emptyText;
-  return (
-    <div className="grid grid-cols-[minmax(0,7rem)_1fr] items-center gap-2 sm:grid-cols-[minmax(0,10rem)_1fr]">
-      {/* Wraps: this is where a name says whose hours these are. */}
-      <span className="min-w-0 text-xs text-text [overflow-wrap:anywhere]">{label}</span>
-      <div
-        role="img"
-        aria-label={`${label}: ${said}`}
-        className="relative h-5 overflow-hidden rounded border border-border bg-surface-deep"
-      >
-        {parts.map(({ s, at }) => (
-          <span
-            key={`${s.start}-${s.end}`}
-            aria-hidden="true"
-            className={cn("absolute inset-y-0 rounded-sm", tone)}
-            style={{ left: `${at!.left}%`, width: `${at!.width}%` }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Shared hours: a 24-hour strip per person for a day of the chosen week on
@@ -128,6 +70,16 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
     ctx.agreements.find((a) => a.id === WORKING_AGREEMENT_ID) ?? ctx.agreements[0] ?? null;
   const core = agreement?.templates?.coreHours ?? null;
   const coreBand = core ? coreHoursIntervals(core, from, to) : [];
+  const withEveryone = shared.everyone.some((w) => w.end > from && w.start < to);
+  const nowMs = ctx.now.getTime();
+  const sheet: SheetDay = {
+    from,
+    to,
+    zone,
+    shared: withEveryone ? shared.everyone : shared.allButOne,
+    everyone: withEveryone,
+    now: nowMs >= from && nowMs < to ? nowMs : undefined,
+  };
   const cadence = savedCadence(ctx.cadences);
   const ceremonies = cadence ? ceremonyTimes(cadence, ctx.now, ctx.viewerZone) : [];
   const clock = zone === ctx.viewerZone ? "your time" : zoneLabel(zone);
@@ -189,60 +141,46 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
       </div>
 
       <section aria-label={`Working hours on ${dayText(day)}, ${clock}`} className="space-y-1.5">
-        <div className="grid grid-cols-[minmax(0,7rem)_1fr] gap-2 text-xs text-sub sm:grid-cols-[minmax(0,10rem)_1fr]">
-          <span>{dayText(day)}</span>
-          <span className="flex justify-between" aria-hidden="true">
-            <span>00</span>
-            <span>06</span>
-            <span>12</span>
-            <span>18</span>
-            <span>24</span>
-          </span>
-        </div>
-        <Strip
+        <SheetHours day={sheet} label={dayText(day)} />
+        <SheetRow
+          day={sheet}
           label="Everyone"
           spans={shared.everyone}
-          from={from}
-          to={to}
-          zone={zone}
-          tone="bg-success/20 border border-success"
+          className="bg-success/30"
           emptyText="no shared time"
         />
         {ctx.people.length >= 3 && (
-          <Strip
+          <SheetRow
+            day={sheet}
             label="All but one"
             spans={shared.allButOne}
-            from={from}
-            to={to}
-            zone={zone}
-            tone="bg-warning/20 border border-warning"
+            className="bg-warning/30"
             emptyText="none"
           />
         )}
         {coreBand.length > 0 && (
-          <Strip
+          <SheetRow
+            day={sheet}
             label="Core hours"
             spans={coreBand}
-            from={from}
-            to={to}
-            zone={zone}
-            tone="bg-info/20 border border-info"
+            className="bg-info/30"
             emptyText="none"
           />
         )}
         {ctx.people.map((p) => (
-          <Strip
+          <SheetRow
             key={p.id}
+            day={sheet}
             label={ctx.name(p.id)}
             spans={workIntervals(p, from, to)}
-            from={from}
-            to={to}
-            zone={zone}
-            tone="bg-accent/20 border border-accent"
+            className="bg-accent/30"
             emptyText="not working"
+            timeZone={p.timeZone}
           />
         ))}
-        <p className="text-xs text-sub">Times on the strips: {clock}.</p>
+        <p className="flex flex-wrap gap-x-3 text-xs text-sub">
+          Times on the strips: {clock}. <SheetKey now={sheet.now !== undefined} />
+        </p>
       </section>
 
       <section aria-labelledby="tt-shared-list" className="space-y-1">

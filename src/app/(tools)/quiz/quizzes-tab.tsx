@@ -12,11 +12,14 @@ import { useEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { ListChecks, PencilLine, Plus, Trash2 } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
+import { SET_OWN, SET_OWN_CHECK } from "@/lib/ink/drawings/options/quiz";
 import { AMR_QUIZ_LOBBY } from "@/lib/mascot/pictures/quiz-lobby";
 import { plural } from "@/lib/quiz-tool/format";
 import type { QuizValues } from "@/lib/quiz-tool/form";
@@ -31,6 +34,7 @@ import { quizToMarkdown } from "./markdown";
 import { QuizForm } from "./quiz-form";
 import { QuizView } from "./quiz-view";
 import { nowIso, restoreQuiz, writeQuiz } from "./store";
+import { ListBeside } from "@/components/shared/list-beside";
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -216,7 +220,7 @@ export function QuizzesTab({
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+    <ListBeside>
       <nav aria-label="My quizzes" className="min-w-0 space-y-2">
         <ul className="space-y-1.5">
           {quizzes.map((b) => {
@@ -234,16 +238,25 @@ export function QuizzesTab({
                     focus.current = "heading";
                   }}
                   className={cn(
-                    "w-full rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11",
+                    "flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11",
                     current
                       ? "border-accent bg-accent/10"
                       : "border-border bg-card hover:border-accent/40"
                   )}
                 >
-                  <span className="block break-words text-sm font-medium text-text">{b.title}</span>
-                  <span className="block text-xs text-sub">
-                    {plural(b.questions.length, "question")}
-                    {check > 0 ? ` · ${check} to check` : ""}
+                  <InkArt
+                    drawing={check > 0 ? SET_OWN_CHECK : SET_OWN}
+                    still
+                    className="h-9 w-9 shrink-0"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-medium text-text">
+                      {b.title}
+                    </span>
+                    <span className="block text-xs text-sub">
+                      {plural(b.questions.length, "question")}
+                      {check > 0 ? ` · ${check} to check` : ""}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -260,7 +273,9 @@ export function QuizzesTab({
               id={`${selected.id}-heading`}
               className="flex items-start gap-2 text-lg font-semibold text-text"
             >
-              <ListChecks className="mt-1 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+              <span className="mt-1 inline-flex shrink-0">
+                <HeadingIcon icon={ListChecks} seed={selected.id} className="h-5 w-5" />
+              </span>
               <span
                 ref={headingRef}
                 tabIndex={-1}
@@ -325,6 +340,6 @@ export function QuizzesTab({
           </section>
         )}
       </div>
-    </div>
+    </ListBeside>
   );
 }

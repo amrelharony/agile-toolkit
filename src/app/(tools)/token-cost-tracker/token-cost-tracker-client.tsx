@@ -5,6 +5,8 @@ import { useShallow } from "zustand/react/shallow";
 import dynamic from "next/dynamic";
 import { CircleDollarSign, Plus, Trash2, Sparkles } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
+import { turnOf } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
@@ -50,6 +52,16 @@ import { PriceNote } from "@/components/ai/price-note";
 import { PROVIDER_IDS, PROVIDER_META, rowFor } from "@/lib/llm/registry";
 import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
 import { AMR_OVER_CAPACITY } from "@/lib/mascot/pictures/over-capacity";
+import {
+  COIN_PILES,
+  COINS_OF_A_MONTH,
+  COINS_TO_COME,
+  PURSE,
+  PURSE_TORN,
+} from "@/lib/ink/drawings/options/token-cost-tracker";
+import type { InkDrawing } from "@/lib/ink/types";
+import { cn } from "@/lib/utils";
+import { FeatureRoll, PurseMeter } from "./spend-drawn";
 import { UnknownCostNote } from "./unknown-cost-note";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -460,9 +472,10 @@ export function TokenCostTrackerClient() {
             negative row (a refund or credit) keeps its sign. */}
         <div className="@container">
           <div className="grid grid-cols-2 @xl:grid-cols-4 gap-3">
-            <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
-            <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
+            <KPI art={COIN_PILES} label="Total spend" value={formatSignedCostUsd(totalSpend)} />
+            <KPI art={COINS_OF_A_MONTH} label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
             <KPI
+              art={COINS_TO_COME}
               label="Projected next 30d"
               value={formatSignedCostUsd(projected)}
               note={
@@ -473,6 +486,7 @@ export function TokenCostTrackerClient() {
               tone={danger ? "danger" : "default"}
             />
             <KPI
+              art={danger ? PURSE_TORN : PURSE}
               label="Monthly budget"
               value={formatSignedCostUsd(cfg.monthlyBudgetUsd)}
               tone="ok"
@@ -521,54 +535,64 @@ export function TokenCostTrackerClient() {
         </div>
 
         <SectionCard title="Log spend" icon={Plus} gateUntilHydrated>
-          <div ref={formRef} onInput={recheck} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Feature"
-              aria-label="Feature"
-              value={feature}
-              onChange={(e) => setFeature(e.target.value)}
-            />
-            <Input
-              placeholder="Model"
-              aria-label="Model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              type="date"
-              aria-label="Date"
-              min="2000-01-01"
-              max={latestDay || undefined}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Input tokens"
-              aria-label="Input tokens"
-              value={inputTokens}
-              onChange={(e) => setInputTokens(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Output tokens"
-              aria-label="Output tokens"
-              value={outputTokens}
-              onChange={(e) => setOutputTokens(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.01"
-              placeholder={
-                previewCost !== null
-                  ? `Cost USD (auto ≈ ${formatSignedCostUsd(previewCost)})`
-                  : "Cost USD"
-              }
-              aria-label="Cost USD"
-              value={costUsd}
-              onChange={(e) => setCostUsd(e.target.value)}
-              aria-describedby={logError ? logErrorId : undefined}
-            />
+          {/* By its own width: beside the open menu three in a row cut "Output tokens" off. */}
+          <div className="@container">
+            <div
+              ref={formRef}
+              onInput={recheck}
+              className="grid grid-cols-2 gap-2 @md:grid-cols-3 [&_input]:px-2.5"
+            >
+              <Input
+                placeholder="Feature"
+                aria-label="Feature"
+                value={feature}
+                onChange={(e) => setFeature(e.target.value)}
+              />
+              <Input
+                placeholder="Model"
+                aria-label="Model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                type="date"
+                aria-label="Date"
+                // Two in a row cut its calendar button off on a phone.
+                className="col-span-2 @md:col-span-1"
+                min="2000-01-01"
+                max={latestDay || undefined}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Input tokens"
+                aria-label="Input tokens"
+                value={inputTokens}
+                onChange={(e) => setInputTokens(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Output tokens"
+                aria-label="Output tokens"
+                value={outputTokens}
+                onChange={(e) => setOutputTokens(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.01"
+                placeholder={
+                  previewCost !== null
+                    ? `Cost USD (auto ≈ ${formatSignedCostUsd(previewCost)})`
+                    : "Cost USD"
+                }
+                aria-label="Cost USD"
+                className="col-span-2 @md:col-span-1"
+                value={costUsd}
+                onChange={(e) => setCostUsd(e.target.value)}
+                aria-describedby={logError ? logErrorId : undefined}
+              />
+            </div>
           </div>
           {previewCost !== null && (
             <p className="mt-2 text-xs text-sub">
@@ -591,10 +615,18 @@ export function TokenCostTrackerClient() {
           </Button>
         </SectionCard>
 
-        <SectionCard title="Monthly budget" gateUntilHydrated>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-sub">USD/month</span>
-            <BudgetInput value={cfg.monthlyBudgetUsd} onCommit={cfg.setBudget} />
+        <SectionCard title="Monthly budget" icon={CircleDollarSign} gateUntilHydrated>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-sub">USD/month</span>
+              <BudgetInput value={cfg.monthlyBudgetUsd} onCommit={cfg.setBudget} />
+            </div>
+            <PurseMeter
+              spent={last30Spend}
+              projected={projected}
+              budget={cfg.monthlyBudgetUsd}
+              danger={danger}
+            />
           </div>
         </SectionCard>
 
@@ -652,17 +684,29 @@ export function TokenCostTrackerClient() {
                 No spend was logged in the last {WINDOW_DAYS} days. All time shows the rest.
               </p>
             )}
-            <ul className="space-y-1 text-sm">
+            <ul className="space-y-3 text-sm">
               {featureBreakdown.map((f) => (
-                <li key={f.feature} className="flex justify-between gap-3">
-                  <span className="min-w-0">{f.feature}</span>
-                  <span className="shrink-0 font-mono">{formatSignedCostUsd(f.cost)}</span>
+                <li
+                  key={f.feature}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1"
+                >
+                  <span className="min-w-0 break-words">{f.feature}</span>
+                  <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
+                  <div className="col-span-2">
+                    <FeatureRoll cost={f.cost} dearest={featureBreakdown[0].cost} />
+                  </div>
                 </li>
               ))}
               {unknownByFeature.map((f) => (
-                <li key={`unknown:${f.feature}`} className="flex justify-between gap-3 text-sub">
-                  <span>{f.feature}</span>
+                <li
+                  key={`unknown:${f.feature}`}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1 text-sub"
+                >
+                  <span className="min-w-0 break-words">{f.feature}</span>
                   <span className="text-right">{runsText(f.runs)}, cost unknown</span>
+                  <div className="col-span-2">
+                    <FeatureRoll cost={null} dearest={0} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -710,7 +754,7 @@ export function TokenCostTrackerClient() {
                     .map(asShown)
                     .map((x) => (
                       <tr key={x.id} className="border-t border-border">
-                        <td className="p-2 font-mono text-xs">{x.date}</td>
+                        <td className="whitespace-nowrap p-2 font-mono text-xs">{x.date}</td>
                         <td className="p-2">
                           <span className="block max-w-56 break-words">{x.feature}</span>
                         </td>
@@ -772,11 +816,13 @@ export function TokenCostTrackerClient() {
 }
 
 function KPI({
+  art,
   label,
   value,
   note,
   tone = "default",
 }: {
+  art: InkDrawing;
   label: string;
   value: string;
   /** A line under the value, e.g. what a projection is based on. */
@@ -786,9 +832,27 @@ function KPI({
   const colorClass =
     tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
   return (
-    <div className="rounded-md border border-border bg-surface-deep p-3">
-      <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
-      <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
+    <div
+      className={cn(
+        "taped rounded-xl border p-3 sm:p-4",
+        tone === "danger" ? "border-danger/40 bg-danger/5" : "border-border bg-surface"
+      )}
+      data-tone={tone === "danger" ? "danger" : undefined}
+      style={turnOf(label, 7)}
+    >
+      <InkArt
+        drawing={art}
+        still
+        rich
+        className="float-right -mr-1 -mt-1 mb-1 ml-2 h-9 w-9 sm:h-10 sm:w-10"
+      />
+      <div className="text-xs text-sub">{label}</div>
+      {/* An amount too long for the room beside the drawing goes under it, whole. */}
+      <div
+        className={`mt-1 inline-block max-w-full break-words align-top font-data text-xl font-semibold ${colorClass}`}
+      >
+        {value}
+      </div>
       {note && <div className="mt-0.5 text-xs text-sub">{note}</div>}
     </div>
   );

@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
 import { Archive, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { InkArt } from "@/components/ink/ink-art";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import {
   type FlagValues,
   type ReleaseOption,
 } from "./form";
+import { AgeLine, ageOnLine, flagDrawing } from "./flag-art";
 import { FlagFields } from "./flag-fields";
 import { ageText, dayLabel, livedText, stalenessText } from "./text";
 
@@ -88,6 +90,7 @@ export function FlagCard({
   const st = flagStaleness(f, today);
   const retired = f.status === "retired";
   const name = f.name || "Unnamed flag";
+  const line = ageOnLine(f, st);
 
   const switchMode = (next: Mode, focus: "edit" | "action" | null = null) => {
     returnTo.current = focus;
@@ -120,7 +123,7 @@ export function FlagCard({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "space-y-3 rounded-lg border p-3 sm:p-4",
+        "h-full space-y-3 rounded-lg border p-3 sm:p-4",
         retired
           ? "bg-surface border-border"
           : st.stale
@@ -128,57 +131,69 @@ export function FlagCard({
             : "bg-card border-border"
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="font-data text-sm text-text [overflow-wrap:anywhere]">
-            {name}
-          </h3>
-          {f.description && (
-            <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-sub">
-              {f.description}
-            </p>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center">
-          <IconButton
-            ref={editRef}
-            label={`Edit ${name}`}
-            icon={<Pencil className="h-4 w-4" />}
-            className="text-sub hover:text-text"
-            data-flag-edit={f.id}
-            onClick={() => switchMode("edit")}
+      {/* The flag stands beside the name and its badges; on a narrow card only
+          beside the badges, so a long name keeps the width. */}
+      <div className="@container">
+        <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 print:grid-cols-[0_minmax(0,1fr)] print:gap-x-0">
+          <InkArt
+            drawing={flagDrawing(f, st.stale)}
+            still
+            className="row-start-2 h-14 w-14 @md:row-span-2 @md:row-start-1"
           />
-          <IconButton
-            label={`Delete ${name}`}
-            icon={<Trash2 className="h-4 w-4" />}
-            className="text-sub hover:text-danger"
-            onClick={() => onRemove(f)}
-          />
-        </div>
-      </div>
+          <div className="col-span-2 row-start-1 flex items-start justify-between gap-2 @md:col-span-1 @md:col-start-2">
+            <div className="min-w-0 flex-1">
+              <h3 id={titleId} className="font-data text-sm text-text [overflow-wrap:anywhere]">
+                {name}
+              </h3>
+              {f.description && (
+                <p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-sub">
+                  {f.description}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center">
+              <IconButton
+                ref={editRef}
+                label={`Edit ${name}`}
+                icon={<Pencil className="h-4 w-4" />}
+                className="text-sub hover:text-text"
+                data-flag-edit={f.id}
+                onClick={() => switchMode("edit")}
+              />
+              <IconButton
+                label={`Delete ${name}`}
+                icon={<Trash2 className="h-4 w-4" />}
+                className="text-sub hover:text-danger"
+                onClick={() => onRemove(f)}
+              />
+            </div>
+          </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline" className={STATUS_BADGE[f.status]}>
-          {STATUS_LABEL[f.status]}
-        </Badge>
-        <Badge variant="outline" className="border-border text-sub">
-          {PURPOSE_LABEL[f.purpose]}
-        </Badge>
-        {!retired && (
-          <span
-            className={cn(
-              "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
-              st.stale
-                ? "border-warning/40 bg-warning/10 text-warning"
-                : st.exempt
-                  ? "border-info/30 bg-info/10 text-info"
-                  : "border-border text-sub"
+          <div className="col-start-2 row-start-2 flex flex-wrap items-center gap-1.5">
+            <Badge variant="outline" className={STATUS_BADGE[f.status]}>
+              {STATUS_LABEL[f.status]}
+            </Badge>
+            <Badge variant="outline" className="border-border text-sub">
+              {PURPOSE_LABEL[f.purpose]}
+            </Badge>
+            {!retired && (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs",
+                  st.stale
+                    ? "border-warning/40 bg-warning/10 text-warning"
+                    : st.exempt
+                      ? "border-info/30 bg-info/10 text-info"
+                      : "border-border text-sub"
+                )}
+              >
+                {stalenessText(st, f.purpose)}
+              </span>
             )}
-          >
-            {stalenessText(st, f.purpose)}
-          </span>
-        )}
+          </div>
+        </div>
       </div>
+      {line && <AgeLine line={line} />}
 
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
         <Meta term="Owner">{f.owner || "Nobody yet"}</Meta>

@@ -13,12 +13,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, valueAxis } from "@/components/charts/chart-theme";
+import { BarValues, columnMark, dotMark } from "@/components/charts/marks";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { LIMIT_LABEL_MARGIN, PctLimitLines } from "@/components/charts/pct-limit-lines";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { axisSprint, type AdherenceControl, type AdherencePoint } from "./adherence";
-
-const axis = { fill: chartTheme.axisColor, fontSize: 12 };
 
 /** Each sprint's done stories meeting the DoD, as a %, oldest first. */
 export function DodAdherenceChart({ data }: { data: AdherencePoint[] }) {
@@ -29,24 +29,12 @@ export function DodAdherenceChart({ data }: { data: AdherencePoint[] }) {
           mustn't be a tab stop. */}
       <BarChart
         data={data}
-        margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+        margin={{ top: 22, right: 12, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="name"
-          tick={axis}
-          tickFormatter={axisSprint}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          domain={[0, 100]}
-          tick={axis}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(v) => `${v}%`}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="name" tickFormatter={axisSprint} />
+        <YAxis {...valueAxis} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v, _n, item) => {
@@ -56,11 +44,13 @@ export function DodAdherenceChart({ data }: { data: AdherencePoint[] }) {
         />
         <Bar
           {...chartMotion}
+          {...columnMark}
           dataKey="pct"
           name="Meeting the DoD"
           fill={chartTheme.colors.cyan}
-          maxBarSize={48}
-        />
+        >
+          <BarValues format={(v) => `${v}%`} />
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );
@@ -81,21 +71,9 @@ export function DodControlChart({
         margin={{ top: 8, right: LIMIT_LABEL_MARGIN, left: -12, bottom: 0 }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={chartTheme.gridColor} strokeDasharray="3 3" vertical={false} />
-        <XAxis
-          dataKey="name"
-          tick={axis}
-          tickFormatter={axisSprint}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          domain={[0, 100]}
-          tick={axis}
-          axisLine={false}
-          tickLine={false}
-          tickFormatter={(v) => `${v}%`}
-        />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="name" tickFormatter={axisSprint} />
+        <YAxis {...valueAxis} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [`${Number(v).toFixed(0)}%`, "Adherence"]}
@@ -107,7 +85,7 @@ export function DodControlChart({
           name="Adherence"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
-          dot={{ fill: chartTheme.colors.cyan, r: 3 }}
+          dot={dotMark(chartTheme.colors.cyan)}
           isAnimationActive={false}
         />
       </LineChart>

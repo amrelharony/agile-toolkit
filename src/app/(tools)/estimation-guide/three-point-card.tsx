@@ -27,6 +27,7 @@ import {
   type ThreePointDraft,
   type ThreePointField,
 } from "@/lib/estimation/three-point";
+import { ThreePointPicture } from "./three-point-art";
 
 const FIELDS: readonly { field: ThreePointField; label: string }[] = [
   { field: "optimistic", label: "Best case" },
@@ -113,34 +114,47 @@ export function ThreePointCard({ scale }: { scale: EstimationScale }) {
               );
             })}
           </div>
-          <p role="status" className="text-sm text-text">
-            {result && (
-              <>
-                Expected{" "}
-                <span className="font-data font-bold">{formatPoints(result.expected)}</span> points,
-                about {formatPoints(result.low)} to {formatPoints(result.high)}.{" "}
-                {card !== null && pastDeck ? (
-                  <>
-                    That&rsquo;s more than the largest card on the {scale.name} scale (
-                    <span className="font-data font-bold">{card}</span>): split the story.
-                  </>
-                ) : card !== null ? (
-                  <>
-                    On the {scale.name} scale that&rsquo;s{" "}
-                    <span className="font-data font-bold">{card}</span>.
-                  </>
-                ) : (
-                  "Pick a numeric scale to see the card."
-                )}{" "}
-                <span className="text-sub">{threePointNote(result)}</span>
-              </>
-            )}
-          </p>
-          {checked.ok && result && (
-            <p data-testid="three-point-how" className="text-xs text-sub">
-              {threePointWorking(checked.values, card !== null && !pastDeck)}
-            </p>
-          )}
+          {/* The words come first on a phone, under the boxes they answer. */}
+          <div className="@container">
+            <div className="flex flex-col gap-x-6 gap-y-3 @[44rem]:flex-row @[44rem]:items-center">
+              <div className="min-w-0 flex-1 space-y-3">
+                <p role="status" className="text-sm text-text">
+                  {result && (
+                    <>
+                      Expected{" "}
+                      <span className="font-data font-bold">{formatPoints(result.expected)}</span>{" "}
+                      points, about {formatPoints(result.low)} to {formatPoints(result.high)}.{" "}
+                      {card !== null && pastDeck ? (
+                        <>
+                          That&rsquo;s more than the largest card on the {scale.name} scale (
+                          <span className="font-data font-bold">{card}</span>): split the story.
+                        </>
+                      ) : card !== null ? (
+                        <>
+                          On the {scale.name} scale that&rsquo;s{" "}
+                          <span className="font-data font-bold">{card}</span>.
+                        </>
+                      ) : (
+                        "Pick a numeric scale to see the card."
+                      )}{" "}
+                      <span className="text-sub">{threePointNote(result)}</span>
+                    </>
+                  )}
+                </p>
+                {checked.ok && result && (
+                  <p data-testid="three-point-how" className="text-xs text-sub">
+                    {threePointWorking(checked.values, card !== null && !pastDeck)}
+                  </p>
+                )}
+              </div>
+              <ThreePointPicture
+                className="@[44rem]:order-first"
+                values={checked.ok ? checked.values : null}
+                result={result}
+                card={pastDeck ? null : card}
+              />
+            </div>
+          </div>
         </div>
       )}
     </section>

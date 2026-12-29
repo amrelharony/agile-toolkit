@@ -871,12 +871,12 @@ describe("on the board", () => {
       const add = () =>
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ });
       expect(add()).toHaveAccessibleName("0 of your dots on Idea A, add one, 3 left");
-      expect(add()).toHaveTextContent("●0");
+      expect(add()).toHaveTextContent(/^0$/);
       expect(add()).toHaveAttribute("data-board-control");
       fireEvent.click(add());
       fireEvent.click(add());
       expect(add()).toHaveAccessibleName("2 of your dots on Idea A, add one, 1 left");
-      expect(add()).toHaveTextContent("●2");
+      expect(add()).toHaveTextContent(/^2$/);
       // Another note's says the dots left too.
       expect(
         within(objectEl("b")).getByRole("button", {
@@ -884,11 +884,11 @@ describe("on the board", () => {
         })
       ).toBeTruthy();
       fireEvent.click(add(), { shiftKey: true });
-      expect(add()).toHaveTextContent("●1");
+      expect(add()).toHaveTextContent(/^1$/);
       fireEvent.click(
         within(objectEl("a")).getByRole("button", { name: "Take a dot off Idea A, 1 on it" })
       );
-      expect(add()).toHaveTextContent("●0");
+      expect(add()).toHaveTextContent(/^0$/);
       expect(within(objectEl("a")).queryByRole("button", { name: /^Take a dot off/ })).toBeNull();
       // The press is the button's: the note isn't selected.
       expect(useCanvasStore.getState().selection).toEqual([]);
@@ -1077,7 +1077,7 @@ describe("on the board", () => {
       await run(channel, 30);
       expect(
         within(objectEl("b")).getByRole("button", { name: / of your dots on Idea B, add one/ })
-      ).toHaveTextContent("●0");
+      ).toHaveTextContent(/^0$/);
       expect(within(objectEl("b")).queryByRole("img", { name: /votes?$/ })).toBeNull();
       expect(slot()).toHaveTextContent("1/2 voted · 3 left");
       // Selected before the reveal, a sticky says no count: the dots there are mine.
@@ -1086,7 +1086,7 @@ describe("on the board", () => {
       expect(liveRegion()).toHaveTextContent(/^Sticky note: Idea B, selected$/);
       fireEvent.click(within(slot()).getByRole("button", { name: "Reveal everyone's votes" }));
       expect(vote()).toMatchObject({ revealed: true, stamper: "owner" });
-      expect(within(objectEl("b")).getByRole("img", { name: "2 votes" })).toHaveTextContent("●2");
+      expect(within(objectEl("b")).getByRole("img", { name: "2 votes" })).toHaveTextContent(/^2$/);
       // Once revealed, it says its count.
       act(() => useCanvasStore.getState().setSelection([]));
       act(() => useCanvasStore.getState().setSelection(["b"]));
@@ -1449,7 +1449,7 @@ describe("on the board", () => {
       expect(ballotsSent(sends, "cora").at(-1)).not.toHaveProperty("done");
       expect(
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
-      ).toHaveTextContent("●1");
+      ).toHaveTextContent(/^1$/);
     }, 15_000);
 
     it("a viewer has no dots to place, and sees the results once revealed", async () => {

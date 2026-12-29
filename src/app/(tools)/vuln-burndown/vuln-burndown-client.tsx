@@ -20,6 +20,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { InkArt } from "@/components/ink/ink-art";
+import { Meter } from "@/components/ink/meter";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { SeverityTag } from "@/components/ink/severity-tag";
+import { Tally } from "@/components/ink/tally";
 import {
   Select,
   SelectContent,
@@ -27,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Plus, Trash2, Bug, AlertTriangle, Clock, ShieldOff } from "lucide-react";
+import { Pencil, Plus, Trash2, Bug } from "lucide-react";
 import { SmartInput } from "@/components/shared/smart-input";
 import { useClientToday } from "@/hooks/use-client-today";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
@@ -42,7 +47,6 @@ import type {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
-import { tint } from "@/lib/utils/theme-color";
 import { putBack } from "@/lib/utils/put-back";
 import { keptNote } from "@/lib/utils/undo-note";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
@@ -65,6 +69,19 @@ import { focusAfterRemoval } from "../sprint-goal/focus";
 import { AMR_CLEAR_ROAD } from "@/lib/mascot/pictures/clear-road";
 import { AMR_VULN_BURNDOWN } from "@/lib/mascot/pictures/vuln-burndown";
 import { AMR_WAITING_TOO_LONG } from "@/lib/mascot/pictures/waiting-too-long";
+import {
+  BURST,
+  FUSE_LONG,
+  GLOBE_MARK,
+  HOLES,
+  HOLES_USED,
+  PATCHED,
+  TROWEL,
+  WALL_SOUND,
+} from "@/lib/ink/drawings/options/vuln-burndown";
+import type { InkDrawing } from "@/lib/ink/types";
+import { outlined } from "@/lib/ink/unpainted";
+import { Fuse } from "./fuse";
 import {
   RiskFields,
   SeveritySelect,
@@ -112,6 +129,25 @@ function useVulnBurndown(): [VulnState, (u: VulnState | ((p: VulnState) => VulnS
 }
 
 const SEVERITY_COLOR: Record<Severity, string> = SEVERITY_SCALE;
+
+/** What lives with the risk, in a quiet line. */
+const HOLES_LEFT: Record<Severity, InkDrawing> = {
+  critical: outlined(HOLES.critical),
+  high: outlined(HOLES.high),
+  medium: outlined(HOLES.medium),
+  low: outlined(HOLES.low),
+};
+
+/** The hole it is, with what comes through it; bricked up once it is fixed. */
+const wallOf = (v: Vuln): InkDrawing =>
+  v.status === "resolved"
+    ? PATCHED
+    : v.status === "accepted"
+      ? HOLES_LEFT[v.severity]
+      : (v.exploited ? HOLES_USED : HOLES)[v.severity];
+
+/** Deadlines counted out one by one up to here; more are a share. */
+const COUNTED_DEADLINES = 12;
 
 const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "open", label: "Open" },
@@ -399,24 +435,24 @@ export function VulnBurndownClient() {
         </div>
       )}
 
-      <KpiGrid cols={4}>
+      <KpiGrid cols={[2, 2, 2, 4]}>
         <StatCard
           variant="compact"
-          icon={Bug}
+          art={summary.active > 0 ? HOLES.medium : WALL_SOUND}
           label="Open"
           value={summary.active}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
-          icon={ShieldOff}
+          art={summary.overdue > 0 ? BURST : FUSE_LONG}
           label="Overdue now"
           value={summary.overdue}
           tone={summary.overdue > 0 ? "danger" : "default"}
         />
         <StatCard
           variant="compact"
-          icon={Clock}
+          art={TROWEL}
           label="Half fixed within"
           value={summary.fixTime.medianDays === null ? "—" : fmt(summary.fixTime.medianDays)}
           unit={
@@ -430,7 +466,7 @@ export function VulnBurndownClient() {
         />
         <StatCard
           variant="compact"
-          icon={AlertTriangle}
+          art={criticalHigh > 0 ? HOLES.critical : WALL_SOUND}
           label="Critical + high open"
           value={criticalHigh}
           tone={criticalHigh > 0 ? "warning" : "default"}
@@ -438,9 +474,29 @@ export function VulnBurndownClient() {
         {summary.deadlines.due > 0 && (
           <StatCard
             variant="compact"
-            icon={Clock}
             label="Deadlines kept"
-            value={`${summary.deadlines.kept} of ${summary.deadlines.due}`}
+            value={
+              <>
+                <span className="block">
+                  {`${summary.deadlines.kept} of ${summary.deadlines.due}`}
+                </span>
+                {summary.deadlines.due <= COUNTED_DEADLINES ? (
+                  <Tally
+                    shape="slip"
+                    count={summary.deadlines.kept}
+                    of={summary.deadlines.due}
+                    className="mt-1 flex"
+                  />
+                ) : (
+                  <Meter
+                    value={summary.deadlines.kept}
+                    max={summary.deadlines.due}
+                    small
+                    className="my-2"
+                  />
+                )}
+              </>
+            }
             hint="Of the ones whose deadline has passed."
           />
         )}
@@ -450,7 +506,7 @@ export function VulnBurndownClient() {
         {acceptedStale > 0 && (
           <StatCard
             variant="compact"
-            icon={AlertTriangle}
+            art={HOLES_LEFT.high}
             label="Accepted, past 2× SLA"
             value={acceptedStale}
             tone="warning"
@@ -478,7 +534,18 @@ export function VulnBurndownClient() {
               <Label htmlFor="vuln-severity" className="text-xs text-sub">
                 Severity
               </Label>
-              <SeveritySelect id="vuln-severity" value={severity} onChange={setSeverity} />
+              <div className="flex items-center gap-2">
+                {/* The picture its card will have. */}
+                <InkArt
+                  drawing={(exploited ? HOLES_USED : HOLES)[severity]}
+                  still
+                  rich
+                  className="h-10 w-10 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <SeveritySelect id="vuln-severity" value={severity} onChange={setSeverity} />
+                </div>
+              </div>
             </div>
             <div className="space-y-1">
               <Label htmlFor="vuln-sla" className="text-xs text-sub">
@@ -581,7 +648,7 @@ export function VulnBurndownClient() {
               exposed={exposed}
               onExposed={setExposed}
             />
-            <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+            <div className="col-span-full space-y-1">
               <Label htmlFor="vuln-description" className="text-xs text-sub">
                 Description (optional)
               </Label>
@@ -635,90 +702,119 @@ export function VulnBurndownClient() {
             return (
               <Card key={v.id} className="bg-surface border-border">
                 <CardContent className="p-3 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className="font-data uppercase tracking-wider text-xs"
-                      style={{
-                        color: SEVERITY_COLOR[v.severity],
-                        borderColor: tint(SEVERITY_COLOR[v.severity], 40),
-                      }}
-                    >
-                      {v.severity}
-                    </Badge>
-                    {v.exploited && (
-                      <Badge variant="outline" className="border-danger/40 text-xs text-danger">
-                        Exploited
-                      </Badge>
-                    )}
-                    {v.exposed && (
-                      <Badge variant="outline" className="text-xs text-sub">
-                        Internet-facing
-                      </Badge>
-                    )}
-                    {v.cve && <span className="min-w-0 font-data text-xs text-text">{v.cve}</span>}
-                    <span
-                      className={"font-data text-xs " + (breaching ? "text-danger" : "text-sub")}
-                      title={`Age ${age}d / SLA ${v.slaTargetDays}d`}
-                    >
-                      {age}d / {v.slaTargetDays}d
-                      {breaching && <span className="sr-only"> (past SLA)</span>}
-                    </span>
-                    {suggested !== null && (
-                      <span className="text-xs text-danger">
-                        Suggested: {plural(suggested, "day")}
-                      </span>
-                    )}
-                    {v.owner && <span className="min-w-0 text-xs text-sub">@{v.owner}</span>}
-                    <div className="ml-auto flex items-center gap-2">
-                      <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
-                        <SelectTrigger
-                          className="h-8 w-36 bg-bg border-border text-xs capitalize"
-                          aria-label={`Status for ${vulnLabel(v)}`}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUS_OPTIONS.map((o) => (
-                            <SelectItem key={o.value} value={o.value}>
-                              {o.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        id={`vuln-edit-${v.id}`}
-                        onClick={() => setEditing(editing === v.id ? null : v.id)}
-                        aria-expanded={editing === v.id}
-                        aria-label={`Edit ${vulnLabel(v)}`}
-                        className="text-sub hover:text-text min-touch-coarse"
-                      >
-                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        data-remove-vuln
-                        onClick={() => {
-                          remove(v);
-                          focusAfterRemoval(listRef, "[data-remove-vuln]", at, () =>
-                            document.getElementById("vuln-cve")
-                          );
-                        }}
-                        className="text-sub hover:text-danger min-touch-coarse"
-                        aria-label={`Remove ${vulnLabel(v)}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                  <div className="flex gap-3">
+                    <InkArt
+                      drawing={wallOf(v)}
+                      still
+                      rich
+                      className="h-10 w-10 shrink-0 sm:h-12 sm:w-12"
+                    />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-start gap-2">
+                        {/* The fuses of the list stand under each other, to compare. */}
+                        <div className="min-w-0 flex-1 basis-64 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <SeverityTag severity={v.severity}>
+                              <span className="capitalize">{v.severity}</span>
+                            </SeverityTag>
+                            {v.exploited && (
+                              <Badge
+                                variant="outline"
+                                className="border-danger/40 text-xs text-danger"
+                              >
+                                Exploited
+                              </Badge>
+                            )}
+                            {v.exposed && (
+                              <Badge variant="outline" className="gap-1 text-xs text-sub">
+                                <InkArt drawing={GLOBE_MARK} still className="h-4 w-4 shrink-0" />
+                                Internet-facing
+                              </Badge>
+                            )}
+                            {v.cve && (
+                              <span className="min-w-0 font-data text-xs text-text">{v.cve}</span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="flex items-center gap-1.5">
+                              <Fuse age={age} sla={v.slaTargetDays} status={v.status} />
+                              <span
+                                className={
+                                  "font-data text-xs " + (breaching ? "text-danger" : "text-sub")
+                                }
+                                title={`Age ${age}d / SLA ${v.slaTargetDays}d`}
+                              >
+                                {age}d / {v.slaTargetDays}d
+                                {breaching && <span className="sr-only"> (past SLA)</span>}
+                              </span>
+                            </span>
+                            {suggested !== null && (
+                              <span className="text-xs text-danger">
+                                Suggested: {plural(suggested, "day")}
+                              </span>
+                            )}
+                            {v.owner && (
+                              <span className="flex min-w-0 items-center gap-1.5 text-xs text-sub">
+                                <PersonBadge name={v.owner} className="h-7 w-7 shrink-0" />
+                                <span className="min-w-0 break-words">@{v.owner}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="ml-auto flex items-center gap-2">
+                          <Select
+                            value={v.status}
+                            onValueChange={(s) => setStatus(v.id, s as Status)}
+                          >
+                            <SelectTrigger
+                              className="h-8 w-36 bg-bg border-border text-xs capitalize"
+                              aria-label={`Status for ${vulnLabel(v)}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STATUS_OPTIONS.map((o) => (
+                                <SelectItem key={o.value} value={o.value}>
+                                  {o.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            id={`vuln-edit-${v.id}`}
+                            onClick={() => setEditing(editing === v.id ? null : v.id)}
+                            aria-expanded={editing === v.id}
+                            aria-label={`Edit ${vulnLabel(v)}`}
+                            className="text-sub hover:text-text min-touch-coarse"
+                          >
+                            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            data-remove-vuln
+                            onClick={() => {
+                              remove(v);
+                              focusAfterRemoval(listRef, "[data-remove-vuln]", at, () =>
+                                document.getElementById("vuln-cve")
+                              );
+                            }}
+                            className="text-sub hover:text-danger min-touch-coarse"
+                            aria-label={`Remove ${vulnLabel(v)}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                      {v.description && (
+                        <div className="text-xs text-sub whitespace-pre-wrap break-words">
+                          {v.description}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  {v.description && (
-                    <div className="text-xs text-sub whitespace-pre-wrap break-words">
-                      {v.description}
-                    </div>
-                  )}
                   {editing === v.id && (
                     <VulnEditor
                       vuln={v}

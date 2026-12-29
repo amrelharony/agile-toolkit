@@ -1,5 +1,7 @@
 "use client";
 
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { ToolPicture } from "@/components/ink/tool-picture";
 import Link from "@/components/motion/transition-link";
 import { Clock, Star } from "lucide-react";
 import { isVipHidden } from "@/lib/tools/catalog";
@@ -17,14 +19,14 @@ function timeAgo(ms: number, now = Date.now()): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
+/** A tool under its own drawing, as on its card further down the page. */
 function ToolLink({ tool, meta }: { tool: ToolDefinition; meta?: string }) {
-  const Icon = tool.icon;
   return (
     <Link
       href={tool.path}
-      className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-1.5 transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+      <ToolPicture tool={tool} />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-text">{tool.name}</span>
       {meta && <span className="shrink-0 text-xs text-sub">{meta}</span>}
     </Link>
@@ -56,8 +58,8 @@ export function ContinueSection() {
       <div className="grid gap-6 md:grid-cols-2">
         {recentTools.length > 0 && (
           <div>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <h3 className="mb-3 flex items-center gap-2.5 text-sm font-semibold text-text">
+              <HeadingIcon icon={Clock} />
               Recent
             </h3>
             <ul className="grid gap-2">
@@ -71,8 +73,8 @@ export function ContinueSection() {
         )}
         {favoriteTools.length > 0 && (
           <div>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sub">
-              <Star className="h-3.5 w-3.5" aria-hidden="true" />
+            <h3 className="mb-3 flex items-center gap-2.5 text-sm font-semibold text-text">
+              <HeadingIcon icon={Star} />
               Favorites
             </h3>
             <ul className="grid gap-2">

@@ -3,7 +3,7 @@
 /**
  * A revealed grid round (Quick Vote's 2×2 and XY plot, and pin on a
  * picture), for phones, the host and the big screen alike:
- *  - a 2×2 or XY plot shows every item's average spot as a numbered dot on
+ *  - a 2×2 or XY plot shows every item's average spot as a numbered pin on
  *    one plane, with the items listed under it;
  *  - then, per item, a heat grid of how many people put it at each spot
  *    (on a picture: where the taps landed, on the picture), with a sentence
@@ -19,6 +19,8 @@
  */
 
 import { useEffect, useId, useRef } from "react";
+import { MapAxes, Nib } from "@/components/ink/diagram";
+import { draftLine } from "@/lib/ink/draft";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { cn } from "@/lib/utils";
@@ -31,19 +33,22 @@ import {
   gridResultsVerdict,
   gridRoundSummary,
   spotCount,
+  spotIndex,
 } from "@/lib/quick-vote/grid";
 import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
 import { QV_OWN_PICTURE_PHONE } from "@/lib/site/workshop-disclosure";
+import { InkPin, PRINTED_CELL, RingedCount, RuledGrid, leaders } from "./marks";
 import { PairGridBackdrop, backdropDescription } from "./pair-grid-board";
 import { usePairGridOnHost, usePairGridPicture } from "./pair-grid-picture";
 import { pairCellFill, type PairResultsProps } from "./pair-results";
+import { PlanePin, pinTurns } from "./plane-pins";
 import { ResultsIntro } from "./results-intro";
 
 export type PairGridResultsProps = PairResultsProps;
 
-/** Where a dot sits on the plane, in % of its side, so a dot at either end stays inside. */
-function planePercent(meanIndex: number, points: number): number {
-  const pad = 8;
+/** Where a pin's point stands on the plane, in % of its side, so a pin at either end stays inside. */
+export function planePercent(meanIndex: number, points: number): number {
+  const pad = 16;
   return pad + (points > 1 ? meanIndex / (points - 1) : 0.5) * (100 - 2 * pad);
 }
 
@@ -122,6 +127,31 @@ export function PairGridResults({
   );
 }
 
+/** A short nib tick across each arrow where an answer lies. */
+function PlaneTicks({ points }: { points: number }) {
+  return (
+    <svg
+      viewBox="0 0 400 400"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {Array.from({ length: points }, (_, k) => {
+        const at = planePercent(k, points) * 4;
+        if (at === 200) return null;
+        return (
+          <Nib
+            key={k}
+            d={`${draftLine(at, 192, at, 208, { seed: k + 1 })}${draftLine(192, 400 - at, 208, 400 - at, { seed: k + 9 })}`}
+            width={1.9}
+            seed={k + 2}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
 /** Every item's average spot on one plane, numbered as the list under it. */
 function Plane({ sheet, revealed }: { sheet: PairSheet; revealed: readonly RevealedPair[] }) {
   const points = sheet.answers.length;
@@ -143,6 +173,11 @@ function Plane({ sheet, revealed }: { sheet: PairSheet; revealed: readonly Revea
     ) ?? undefined;
   const lowest = sheet.answers[0];
   const highest = sheet.answers[points - 1];
+  const spots = dots.map(({ m }) => ({
+    x: planePercent(m.across, points),
+    y: planePercent(m.up, points),
+  }));
+  const turns = pinTurns(spots);
   return (
     <ChartFigure
       label="Where the room put each item, on average"
@@ -167,28 +202,12 @@ function Plane({ sheet, revealed }: { sheet: PairSheet; revealed: readonly Revea
             <span className="break-words">{lowest}</span>
           </div>
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="relative aspect-square w-full rounded-md border border-border bg-card-hover">
-              {/* The middle lines: the four corners of a 2×2. */}
-              <span
-                aria-hidden="true"
-                className="absolute inset-y-0 left-1/2 border-l border-border"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 top-1/2 border-t border-border"
-              />
-              {dots.map(({ n, m }) => (
-                <span
-                  key={n}
-                  aria-hidden="true"
-                  className="absolute flex h-7 w-7 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border-2 border-accent bg-card font-data text-xs font-semibold text-text"
-                  style={{
-                    left: `${planePercent(m.across, points)}%`,
-                    bottom: `${planePercent(m.up, points)}%`,
-                  }}
-                >
-                  {n}
-                </span>
+            <div className="relative aspect-square w-full rounded-md border border-border bg-card">
+              {/* Both arrows point at "more"; a tick on them for each answer. */}
+              <MapAxes />
+              <PlaneTicks points={points} />
+              {dots.map(({ n }, i) => (
+                <PlanePin key={n} n={n} {...spots[i]} {...turns[i]} />
               ))}
             </div>
             <div aria-hidden="true" className="flex justify-between gap-2 text-xs text-sub">
@@ -272,6 +291,7 @@ function ItemGrid({
           caption: text,
         };
 
+  const lead = leaders(joint, 3);
   const count = (a: number, u: number, onPicture: boolean) => {
     const n = spotCount(joint, points, { across: a, up: u });
     return (
@@ -279,7 +299,7 @@ function ItemGrid({
         key={`${a}:${u}`}
         className={cn(
           "relative flex items-center justify-center overflow-hidden",
-          onPicture ? "border border-border" : "h-9 rounded bg-card-hover"
+          !onPicture && PRINTED_CELL
         )}
       >
         <span
@@ -287,16 +307,33 @@ function ItemGrid({
           data-pair-fill=""
           style={{ opacity: pairCellFill(n, top) }}
         />
-        {(!onPicture || n > 0) && (
-          <span
-            className={cn(
-              "relative font-data text-xs text-text",
-              onPicture && "rounded bg-card px-1",
-              n === top && n > 0 && "font-semibold"
-            )}
+        {onPicture ? (
+          n > 0 && (
+            <span className="relative flex items-center">
+              {/* A pin's size by the people it stands for: as much paint as people. */}
+              <InkPin
+                style={{
+                  height: `${1.1 + 0.9 * Math.sqrt(n / top)}rem`,
+                  width: `${(1.1 + 0.9 * Math.sqrt(n / top)) * 0.78}rem`,
+                }}
+              />
+              <span
+                className={cn(
+                  "-ml-0.5 rounded bg-card px-1 font-data text-xs text-text",
+                  n === top && "font-semibold"
+                )}
+              >
+                {n}
+              </span>
+            </span>
+          )
+        ) : (
+          <RingedCount
+            ringed={lead[spotIndex({ across: a, up: u }, points)]}
+            className={cn("text-xs", n === top && n > 0 && "font-semibold")}
           >
             {n}
-          </span>
+          </RingedCount>
         )}
       </span>
     );
@@ -317,24 +354,27 @@ function ItemGrid({
       >
         {layout === "picture" ? (
           <div
-            className="relative grid aspect-square w-full max-w-xs overflow-hidden rounded-md border border-border bg-card"
+            className="relative grid aspect-square w-full max-w-xs overflow-hidden rounded-md border border-border bg-card [print-color-adjust:exact]"
             style={{
               gridTemplateColumns: `repeat(${points}, minmax(0, 1fr))`,
               gridTemplateRows: `repeat(${points}, minmax(0, 1fr))`,
             }}
           >
             {description && <span className="sr-only">{description}</span>}
-            {backdrop && <PairGridBackdrop backdrop={backdrop} />}
+            {backdrop && <PairGridBackdrop backdrop={backdrop} points={points} />}
             {ups.map((u) => acrosses.map((a) => count(a, u, true)))}
           </div>
         ) : (
           <div
-            className="grid w-fit max-w-full gap-1 text-xs"
-            style={{ gridTemplateColumns: `minmax(2.5rem, 5rem) repeat(${points}, 2.75rem)` }}
+            className="relative grid w-fit max-w-full pr-0.5 text-xs [--cell:3rem] [print-color-adjust:exact] sm:[--cell:3.5rem]"
+            style={{
+              gridTemplateColumns: `minmax(2.5rem, 5rem) repeat(${points}, var(--cell))`,
+              gridTemplateRows: `repeat(${points}, minmax(2.25rem, 1fr)) auto`,
+            }}
           >
             {ups.map((u) => (
               <div key={u} className="contents">
-                <span className="self-center break-words pr-1 text-right leading-tight text-sub">
+                <span className="self-center break-words pr-2 text-right leading-tight text-sub">
                   {sheet.answers[u]}
                 </span>
                 {acrosses.map((a) => count(a, u, false))}
@@ -342,10 +382,18 @@ function ItemGrid({
             ))}
             <span />
             {acrosses.map((a) => (
-              <span key={a} className="break-words text-center leading-tight text-sub">
+              <span
+                key={a}
+                className="break-words px-0.5 pt-1.5 text-center leading-tight text-sub"
+              >
                 {sheet.answers[a]}
               </span>
             ))}
+            <RuledGrid
+              cols={points}
+              rows={points}
+              style={{ gridColumn: "2 / -1", gridRow: `1 / span ${points}` }}
+            />
           </div>
         )}
       </ChartFigure>

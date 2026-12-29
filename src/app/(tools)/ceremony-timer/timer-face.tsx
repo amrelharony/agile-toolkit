@@ -10,6 +10,9 @@ import {
   type RefObject,
 } from "react";
 import { Maximize, Minimize, Pause, Play, SkipForward, StepForward, UserX } from "lucide-react";
+import { clockColor } from "@/components/ink/mini-dial";
+import { Stopwatch } from "@/components/ink/stopwatch";
+import { TimeUpBell } from "@/components/timer/time-up-bell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
@@ -18,25 +21,19 @@ import { Switch } from "@/components/ui/switch";
 import { formatClock } from "@/lib/timer/dock-timer";
 import { cn } from "@/lib/utils";
 import { shortClock, type Agenda } from "./agenda";
+import { MeetingStrip } from "./agenda-strip";
 import type { RunView } from "./run";
 import { SHORTCUT_KEYS } from "./shortcuts";
+import { SpeakerBadge } from "./speaker-badge";
 
-const SVG_SIZE = 280;
-const STROKE_WIDTH = 10;
-const RADIUS = (SVG_SIZE - STROKE_WIDTH) / 2;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+/** The ring's colour is every clock's: calm, then amber, then over. */
+export const ringColor = clockColor;
 
-/**
- * The ring's colour, as theme variables so it follows light, dark and high
- * contrast: the accent while there's time, amber in the last fifth, and the
- * warning colour once the segment runs over (with "over" said in text too).
- * Nothing before zero is more urgent than running over, so there is no red
- * step on the way.
- */
-export function ringColor(fraction: number, over: boolean): string {
-  if (over) return "var(--warning)";
-  if (fraction <= 0.2) return "var(--chart-4)";
-  return "var(--accent)";
+/** How much bigger the card's content can be on a screen of this size, twice at most. */
+export function fitOf(content: HTMLElement, width: number, height: number): number {
+  const wide = Math.max(0, ...Array.from(content.children, (c) => (c as HTMLElement).offsetWidth));
+  const high = content.offsetHeight;
+  return Math.min(2, wide > 0 ? width / wide : 2, high > 0 ? height / high : 2);
 }
 
 /** "+0:42" once past zero, else the countdown "09:30". */
@@ -80,7 +77,9 @@ export function TimerFace({
   onChime,
 }: TimerFaceProps) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fit, setFit] = useState(1);
   const chimeId = useId();
   const startRef = useRef<HTMLButtonElement>(null);
   const nextSegmentRef = useRef<HTMLButtonElement>(null);
@@ -122,6 +121,22 @@ export function TimerFace({
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  // On the whole screen the card is shown as big as it fits, twice its size at most:
+  // on a laptop twice the size cut its name off at the top and its buttons at the foot.
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!isFullscreen || !el) return;
+    const measure = () => setFit(fitOf(el, window.innerWidth, window.innerHeight));
+    measure();
+    const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    seen?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      seen?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isFullscreen]);
+
   const toggleFullscreen = async () => {
     if (!cardRef.current) return;
     try {
@@ -155,10 +170,9 @@ export function TimerFace({
       )}
     >
       <CardContent
-        className={cn(
-          "flex flex-col items-center gap-5 pb-8 pt-6",
-          isFullscreen && "scale-[1.4] sm:scale-[2]"
-        )}
+        ref={contentRef}
+        className={cn("flex flex-col items-center gap-5", isFullscreen ? "px-4 py-3" : "pb-8 pt-6")}
+        style={isFullscreen ? { transform: `scale(${fit})` } : undefined}
       >
         <p className="text-center text-sm text-sub [overflow-wrap:anywhere]">
           <span className="font-medium text-text">{agenda.label}</span>
@@ -172,98 +186,86 @@ export function TimerFace({
           )}
         </p>
 
-        <div className="mx-auto w-full max-w-[280px]">
-          <div className="relative aspect-square w-full">
-            <svg
-              width="100%"
-              height="100%"
-              viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
-              preserveAspectRatio="xMidYMid meet"
-              className="rotate-[-90deg]"
-              aria-hidden="true"
-            >
-              <circle
-                cx={SVG_SIZE / 2}
-                cy={SVG_SIZE / 2}
-                r={RADIUS}
-                fill="none"
-                stroke="var(--surface-hover)"
-                strokeWidth={STROKE_WIDTH}
-              />
-              <circle
-                cx={SVG_SIZE / 2}
-                cy={SVG_SIZE / 2}
-                r={RADIUS}
-                fill="none"
-                stroke={color}
-                strokeWidth={STROKE_WIDTH}
-                strokeLinecap="round"
-                strokeDasharray={CIRCUMFERENCE}
-                strokeDashoffset={CIRCUMFERENCE * (1 - (over ? 1 : fraction))}
-                style={{ transition: "stroke-dashoffset 0.4s linear, stroke 0.5s ease" }}
-              />
-            </svg>
-
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
-              {view.finished ? (
-                <>
-                  <span className="font-data text-4xl tabular-nums tracking-tight text-text">
-                    {formatClock(view.totalSpent)}
-                  </span>
-                  <span className="text-sm text-sub">in total</span>
-                </>
-              ) : (
-                <>
-                  <span
-                    role="timer"
-                    className="font-data text-5xl tabular-nums tracking-tight"
-                    style={{ color }}
-                  >
-                    {countText(left)}
-                  </span>
-                  {over ? (
-                    <span className="animate-pulse rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-sm font-semibold uppercase tracking-wider text-warning">
-                      Over time
-                    </span>
-                  ) : null}
-                  {paused ? (
-                    <span className="rounded-md border border-border bg-surface-hover px-2 py-0.5 text-sm font-semibold uppercase tracking-wider text-text">
-                      Paused
-                    </span>
-                  ) : null}
-                  {multi && segment && (
-                    <span className="line-clamp-2 max-w-full text-sm font-medium text-text [overflow-wrap:anywhere]">
-                      {segment.label}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {!view.finished && turnTaking && (
-          <p className="max-w-full text-center text-sm [overflow-wrap:anywhere]">
-            {current ? (
+        <div className="relative mx-auto w-full max-w-[280px]">
+          {/* In the corner the round dial leaves free, so ringing moves nothing. */}
+          {over && <TimeUpBell className="absolute -left-1 top-3 h-14 w-14" />}
+          <Stopwatch left={over ? 1 : view.finished ? 0 : fraction} color={color}>
+            {view.finished ? (
               <>
-                <span className="text-sub">
-                  {!view.started ? "Up first: " : paused ? "Paused: " : "Speaking: "}
+                <span className="font-data text-4xl tabular-nums tracking-tight text-text">
+                  {formatClock(view.totalSpent)}
                 </span>
-                {/* bdi: after an Arabic name the time left would read before it. */}
-                <bdi className="font-medium text-accent">{current.name}</bdi>
-                <span className="text-sub"> · </span>
-                {turnLeft < 0 ? (
-                  <span className="font-medium text-warning">+{shortClock(-turnLeft)} over</span>
-                ) : (
-                  <span className="text-sub">
-                    {shortClock(turnLeft)} {view.started ? "left" : "each"}
+                <span className="text-sm text-sub">in total</span>
+              </>
+            ) : (
+              <>
+                <span
+                  role="timer"
+                  className="font-data text-5xl tabular-nums tracking-tight"
+                  style={{ color }}
+                >
+                  {countText(left)}
+                </span>
+                {over ? (
+                  <span className="rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-sm font-semibold uppercase tracking-wider text-warning">
+                    Over time
+                  </span>
+                ) : null}
+                {paused ? (
+                  <span className="rounded-md border border-border bg-surface-hover px-2 py-0.5 text-sm font-semibold uppercase tracking-wider text-text">
+                    Paused
+                  </span>
+                ) : null}
+                {multi && segment && (
+                  <span className="line-clamp-2 max-w-full text-sm font-medium text-text [overflow-wrap:anywhere]">
+                    {segment.label}
                   </span>
                 )}
               </>
-            ) : (
-              <span className="text-sub">Everyone has spoken.</span>
             )}
-          </p>
+          </Stopwatch>
+        </div>
+
+        {!view.finished && turnTaking && (
+          <div className="flex min-h-14 max-w-full items-center justify-center gap-2.5">
+            {current && (
+              <SpeakerBadge
+                name={current.name}
+                status="current"
+                left={current.shareSeconds > 0 ? turnLeft / current.shareSeconds : 1}
+                big
+              />
+            )}
+            <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
+              {current ? (
+                <>
+                  <span className="text-sub">
+                    {!view.started ? "Up first: " : paused ? "Paused: " : "Speaking: "}
+                  </span>
+                  {/* bdi: after an Arabic name the time left would read before it. */}
+                  <bdi className="font-medium text-accent">{current.name}</bdi>
+                  <span className="text-sub"> · </span>
+                  {turnLeft < 0 ? (
+                    <span className="font-medium text-warning">+{shortClock(-turnLeft)} over</span>
+                  ) : (
+                    <span className="text-sub">
+                      {shortClock(turnLeft)} {view.started ? "left" : "each"}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-sub">Everyone has spoken.</span>
+              )}
+            </p>
+          </div>
+        )}
+
+        {multi && !view.finished && (
+          <MeetingStrip
+            lines={view.lines}
+            totalSpent={view.totalSpent}
+            totalPlanned={view.totalPlanned}
+          />
         )}
 
         {view.started && !view.finished && (
@@ -293,7 +295,7 @@ export function TimerFace({
             aria-keyshortcuts={SHORTCUT_KEYS.toggle}
             data-timer-control=""
             className={cn(
-              "h-14 w-14 rounded-full p-0",
+              "h-14 w-14 shrink-0 rounded-full p-0 md-fine:h-14",
               view.running
                 ? "bg-surface-hover text-accent hover:bg-surface-hover/80"
                 : "bg-accent text-[var(--bg)] hover:bg-accent/80"
@@ -371,7 +373,7 @@ export function TimerFace({
         </div>
 
         {!isFullscreen && (
-          <p className="text-center text-xs text-sub">
+          <p className="text-center text-xs leading-6 text-sub">
             Keys: <Kbd>Space</Kbd> start or pause
             {turnTaking && (
               <>

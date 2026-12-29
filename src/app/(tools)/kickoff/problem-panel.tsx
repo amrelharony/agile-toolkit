@@ -102,7 +102,7 @@ export function ProblemPanel({ handle }: { handle: KickoffHandle }) {
           <p className="text-sm text-sub">
             The problem statement, from who, what, when and the cost:
           </p>
-          <blockquote className="border-l-2 border-accent pl-3 text-sm text-text">
+          <blockquote className="ink-note taped mt-3 px-4 py-3 text-base font-medium text-text">
             {statement}
           </blockquote>
           {current === statement ? (

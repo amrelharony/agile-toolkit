@@ -294,9 +294,9 @@ describe("items left", () => {
       expect.arrayContaining(["grid-cols-2", "lg:grid-cols-4"])
     );
     expect(cards.className).not.toContain("grid-cols-3");
-    expect(cards).toHaveTextContent("Coin flip (P50)16items");
-    expect(cards).toHaveTextContent("Commit (P85)16items");
-    expect(cards).toHaveTextContent("Safe (P95)16items");
+    expect(cards).toHaveTextContent("Coin flip (P50)16 items");
+    expect(cards).toHaveTextContent("Commit (P85)16 items");
+    expect(cards).toHaveTextContent("Safe (P95)16 items");
     expect(screen.getByTestId("items-verdict")).toHaveTextContent(
       "By Dec 14, 2026 the team finishes at least 16 items in 85% of runs."
     );

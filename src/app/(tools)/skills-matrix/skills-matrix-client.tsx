@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
-import { AlertTriangle, GraduationCap, Info, Plus, Sparkles, Target, Users } from "lucide-react";
+import { GraduationCap, Info, Plus, Sparkles, Users } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import {
@@ -25,6 +25,13 @@ import { useToday } from "@/hooks/use-today";
 import { generateSkillsMatrixPrompts } from "@/lib/ai-prompts/skills-matrix";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SKILLS_ACTIONS } from "@/lib/history/event-actions";
+import {
+  CARRIED_BY_TWO,
+  EMPTY_CHAIR,
+  HELD_BY_ONE,
+  NOT_KNOWN_YET,
+} from "@/lib/ink/drawings/options/skills-matrix";
+import { unpainted } from "@/lib/ink/unpainted";
 import { AMR_NO_TEAM } from "@/lib/mascot/pictures/no-team";
 import { AMR_TOOLBOX } from "@/lib/mascot/pictures/toolbox";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -83,6 +90,15 @@ import { SkillForm } from "./skill-form";
 import { TrainingPlan } from "./training";
 
 export const TOOL_ID = "skills-matrix";
+
+/** The figures' pictures: painted once there is something to count. */
+const FIGURE_ART = {
+  atTarget: [unpainted(CARRIED_BY_TWO), CARRIED_BY_TWO],
+  spofs: [unpainted(HELD_BY_ONE), HELD_BY_ONE],
+  gaps: [unpainted(EMPTY_CHAIR), EMPTY_CHAIR],
+} as const;
+const figureArt = (figure: keyof typeof FIGURE_ART, count: number) =>
+  FIGURE_ART[figure][count > 0 ? 1 : 0];
 
 /** A change to the matrix, given it and its columns as they are now. */
 type MatrixUpdate = (doc: SkillsMatrix, columns: SkillColumn[]) => SkillsMatrix;
@@ -477,8 +493,11 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
       <SectionCard title="Add a skill" icon={Plus}>
         {missingSkills.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-sub">
-            <Sparkles className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
             <span className="min-w-0">
+              <Sparkles
+                className="mr-2 inline-block h-4 w-4 align-text-bottom text-accent"
+                aria-hidden="true"
+              />
               {missingSkills.length === 1
                 ? "1 skill is listed on the Team page but not here:"
                 : `${missingSkills.length} skills are listed on the Team page but not here:`}{" "}
@@ -518,7 +537,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
           <KpiGrid cols={4} gap="lg">
             <StatCard
               variant="compact"
-              icon={Target}
+              art={figureArt("atTarget", counts.atTarget)}
               label="Skills at target"
               value={judged > 0 ? `${counts.atTarget}/${judged}` : "—"}
               hint={
@@ -531,34 +550,35 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
             />
             <StatCard
               variant="compact"
-              icon={AlertTriangle}
+              art={figureArt("spofs", dash ? 0 : counts.spofs)}
               label="Single points of failure"
               value={dash ? "—" : counts.spofs}
               tone={!dash && counts.spofs > 0 ? "warning" : "default"}
             />
             <StatCard
               variant="compact"
-              icon={AlertTriangle}
+              art={figureArt("gaps", dash ? 0 : counts.gaps)}
               label="Gaps"
               value={dash ? "—" : counts.gaps}
               tone={!dash && counts.gaps > 0 ? "danger" : "default"}
             />
             <StatCard
               variant="compact"
-              icon={Users}
+              art={NOT_KNOWN_YET}
               label="Ratings missing"
               value={columns.length > 0 ? counts.unrated : "—"}
             />
           </KpiGrid>
-          {columns.length > 0 && counts.unrated > 0 && (
-            <div className="flex justify-end">
-              <Button type="button" size="sm" variant="outline" onClick={goToUnrated}>
-                Go to the first unrated cell
-              </Button>
-            </div>
-          )}
-
-          <ActionRow>
+          <ActionRow
+            left={
+              columns.length > 0 &&
+              counts.unrated > 0 && (
+                <Button type="button" size="sm" variant="outline" onClick={goToUnrated}>
+                  Go to the first unrated cell
+                </Button>
+              )
+            }
+          >
             <AiPromptGenerator config={promptConfig} />
             <ExportButton
               filename="team-skills-matrix"
@@ -579,7 +599,13 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
             )}
           </ActionRow>
 
-          <SectionCard title="Skills grid" icon={Users} titleSize="lg">
+          <SectionCard
+            title="Skills grid"
+            icon={Users}
+            titleSize="lg"
+            // Its head stood alone at a sheet's foot, and again over the rows on the next.
+            className="print:break-inside-avoid"
+          >
             <div ref={gridRef}>
               <SkillsGrid
                 doc={doc}
@@ -596,7 +622,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
                 }}
               />
             </div>
-            <details className="mt-4 rounded-lg border border-border bg-card px-4 py-2">
+            <details className="mt-4 rounded-lg border border-border bg-card px-4 py-2 [&:not([open])]:print:hidden">
               <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text">
                 What the levels mean
               </summary>

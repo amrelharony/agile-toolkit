@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
-import { Camera, Gauge, Trash2, Triangle } from "lucide-react";
+import { ChevronDown, Camera, Trash2, Triangle } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
@@ -31,6 +31,7 @@ import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { TEST_PYRAMID_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { BOTTOM_LAYER, RUN_TIME, TEST_SLIPS } from "@/lib/ink/drawings/options/test-pyramid";
 import { AMR_TEST_PYRAMID } from "@/lib/mascot/pictures/test-pyramid";
 import {
   PYRAMID_SHAPE_LABEL,
@@ -70,11 +71,13 @@ import {
   type SnapshotDraft,
 } from "./forms";
 import { pyramidMarkdown } from "./markdown";
+import { PyramidPlot } from "./pyramid-plot";
+import { ShapesOverTime, ThenAndNow } from "./shape-marks";
+import { SHAPE_ART } from "./shapes";
 import {
   compareWithNow,
   count,
   dayLabel,
-  minutes,
   runCostText,
   shapeChartText,
   shapePoints,
@@ -394,7 +397,6 @@ export function TestPyramidClient() {
   // On the page's weighting, so it names the same shapes as the Shape card and the table.
   const comparison = compared && doc ? compareWithNow(compared, doc, weighting) : null;
   const runCostCard = runCostText(cost);
-  const maxShare = shares ? Math.max(shares.unit, shares.integration, shares.e2e) : 0;
 
   return (
     <ToolPageWrapper
@@ -441,13 +443,16 @@ export function TestPyramidClient() {
             <KpiGrid cols={4}>
               <StatCard
                 variant="compact"
-                icon={Triangle}
+                art={TEST_SLIPS}
                 label="Total tests"
                 value={count(total)}
                 valueClassName="text-accent"
               />
               <StatCard
                 variant="compact"
+                // Room for the longest shape's name, or the page moves with the toggle below.
+                className="min-h-[7.125rem] sm:min-h-[8.375rem]"
+                art={SHAPE_ART[shape]}
                 label="Shape"
                 value={PYRAMID_SHAPE_LABEL[shape]}
                 hint={weighting === "runtime" ? "By run time" : "By test count"}
@@ -461,13 +466,14 @@ export function TestPyramidClient() {
               />
               <StatCard
                 variant="compact"
+                art={BOTTOM_LAYER}
                 label={weighting === "runtime" ? "Unit share of run time" : "Unit share of tests"}
                 value={percents ? `${percents.unit}%` : "—"}
                 hint={percents ? `E2E ${percents.e2e}%` : undefined}
               />
               <StatCard
                 variant="compact"
-                icon={Gauge}
+                art={RUN_TIME}
                 label={cost?.basis === "runtime" ? "Run time" : "Relative run cost"}
                 value={runCostCard.value}
                 hint={runCostCard.hint}
@@ -477,6 +483,7 @@ export function TestPyramidClient() {
             <SectionCard
               title="Pyramid shape"
               icon={Triangle}
+              className="print:break-inside-avoid"
               contentClassName="space-y-4"
               actions={
                 <>
@@ -512,34 +519,7 @@ export function TestPyramidClient() {
                 </>
               }
             >
-              <ol className="space-y-3" aria-label="Layers, top of the pyramid first">
-                {[...TEST_LAYERS].reverse().map((l) => {
-                  const share = shares ? shares[l] : 0;
-                  const width = maxShare > 0 ? `${(share / maxShare) * 100}%` : "0%";
-                  const time = doc.runtime?.[l];
-                  return (
-                    <li key={l} className="flex items-center gap-3">
-                      <span className="w-24 shrink-0 text-xs uppercase tracking-wider text-sub">
-                        {TEST_LAYER_LABEL[l]}
-                      </span>
-                      <span className="relative h-8 min-w-0 flex-1 overflow-hidden rounded bg-surface">
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-0 left-0 rounded border-r-2 border-accent bg-accent/20 transition-all"
-                          style={{ width }}
-                        />
-                        <span className="absolute inset-0 flex items-center gap-2 px-2 text-xs font-data">
-                          <span className="text-text">{count(doc[l])}</span>
-                          {typeof time === "number" && (
-                            <span className="text-sub">{minutes(time)}</span>
-                          )}
-                          <span className="text-sub">({percents ? `${percents[l]}%` : "—"})</span>
-                        </span>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
+              <PyramidPlot counts={doc} runtime={doc.runtime} shares={shares} percents={percents} />
 
               <div className="space-y-1.5">
                 <span className="block text-sm text-text" aria-hidden="true">
@@ -552,10 +532,11 @@ export function TestPyramidClient() {
                   onValueChange={setWeighting}
                   aria-describedby="pyramid-weighting-note"
                   options={[
-                    { value: "count", label: WEIGHTING_LABEL.count },
+                    { value: "count", label: WEIGHTING_LABEL.count, art: TEST_SLIPS },
                     {
                       value: "runtime",
                       label: WEIGHTING_LABEL.runtime,
+                      art: RUN_TIME,
                       disabled: !timed,
                       description: timed
                         ? undefined
@@ -576,6 +557,10 @@ export function TestPyramidClient() {
               >
                 <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-sm text-text [&::-webkit-details-marker]:hidden">
                   Run time per layer (optional)
+                  <ChevronDown
+                    className="ml-auto h-4 w-4 shrink-0 text-sub transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
                 </summary>
                 <div className="border-t border-border p-3">
                   <RuntimeForm
@@ -639,41 +624,48 @@ export function TestPyramidClient() {
                     )}
                   </Field>
                   {comparison && compared && (
-                    <div className="scroll-x-snap relative">
-                      <table className="w-full min-w-[22rem] text-sm">
-                        <caption className="mb-2 text-left text-xs text-sub">
-                          {dayLabel(compared.takenOn)}: {comparison.thenShape.toLowerCase()} · now:{" "}
-                          {comparison.nowShape.toLowerCase()} (shares {comparison.basis})
-                        </caption>
-                        <thead>
-                          <tr className="border-b border-border text-xs uppercase tracking-wide text-sub">
-                            <th className="px-2 py-1.5 text-left font-medium">Layer</th>
-                            <th className="px-2 py-1.5 text-right font-medium">
-                              {dayLabel(compared.takenOn)}
-                            </th>
-                            <th className="px-2 py-1.5 text-right font-medium">Now</th>
-                            <th className="px-2 py-1.5 text-right font-medium">Change</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {comparison.rows.map((r) => (
-                            <tr key={r.layer} className="border-b border-border last:border-0">
-                              <th scope="row" className="px-2 py-1.5 text-left font-normal">
-                                {r.label}
+                    <div className="space-y-4">
+                      <ThenAndNow
+                        thenShape={comparison.thenShape}
+                        nowShape={comparison.nowShape}
+                        rows={comparison.rows}
+                      />
+                      <div className="scroll-x-snap relative">
+                        <table className="w-full min-w-[22rem] text-sm">
+                          <caption className="mb-2 text-left text-xs text-sub">
+                            {dayLabel(compared.takenOn)}: {comparison.thenShape.toLowerCase()} ·
+                            now: {comparison.nowShape.toLowerCase()} (shares {comparison.basis})
+                          </caption>
+                          <thead>
+                            <tr className="border-b border-border text-xs uppercase tracking-wide text-sub">
+                              <th className="px-2 py-1.5 text-left font-medium">Layer</th>
+                              <th className="px-2 py-1.5 text-right font-medium">
+                                {dayLabel(compared.takenOn)}
                               </th>
-                              <td className="px-2 py-1.5 text-right font-data">
-                                {count(r.then)} ({shareText(r.thenPct)})
-                              </td>
-                              <td className="px-2 py-1.5 text-right font-data">
-                                {count(r.now)} ({shareText(r.nowPct)})
-                              </td>
-                              <td className="px-2 py-1.5 text-right font-data">
-                                {signed(r.change)}
-                              </td>
+                              <th className="px-2 py-1.5 text-right font-medium">Now</th>
+                              <th className="px-2 py-1.5 text-right font-medium">Change</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {comparison.rows.map((r) => (
+                              <tr key={r.layer} className="border-b border-border last:border-0">
+                                <th scope="row" className="px-2 py-1.5 text-left font-normal">
+                                  {r.label}
+                                </th>
+                                <td className="px-2 py-1.5 text-right font-data">
+                                  {count(r.then)} ({shareText(r.thenPct)})
+                                </td>
+                                <td className="px-2 py-1.5 text-right font-data">
+                                  {count(r.now)} ({shareText(r.nowPct)})
+                                </td>
+                                <td className="px-2 py-1.5 text-right font-data">
+                                  {signed(r.change)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   )}
                 </>
@@ -684,16 +676,19 @@ export function TestPyramidClient() {
                   label="Layer shares across snapshots"
                   summary={chart.summary}
                   table={chart.table}
-                  plotClassName="h-[220px]"
+                  plotClassName="flex h-[264px] flex-col gap-1 print:h-auto"
                 >
-                  <ShapeOverTimeChart
-                    data={points.map((p) => ({
-                      day: dayLabel(p.takenOn),
-                      unit: p.percents?.unit ?? null,
-                      integration: p.percents?.integration ?? null,
-                      e2e: p.percents?.e2e ?? null,
-                    }))}
-                  />
+                  <ShapesOverTime points={points} />
+                  <div className="min-h-0 flex-1">
+                    <ShapeOverTimeChart
+                      data={points.map((p) => ({
+                        day: dayLabel(p.takenOn),
+                        unit: p.percents?.unit ?? null,
+                        integration: p.percents?.integration ?? null,
+                        e2e: p.percents?.e2e ?? null,
+                      }))}
+                    />
+                  </div>
                 </ChartFigure>
               ) : (
                 <NotEnoughData

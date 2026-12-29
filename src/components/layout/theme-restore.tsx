@@ -1,12 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
-import { applyStoredTheme, getThemePreference, setThemePreference } from "@/lib/theme/theme";
+import {
+  applyStoredTheme,
+  getThemePreference,
+  printInLight,
+  setThemePreference,
+} from "@/lib/theme/theme";
 
 /**
  * Puts the visitor's theme back once the app is in the browser. On a normal
  * page the boot script already did and this changes nothing; on a page the
  * server couldn't render, nothing else would. Re-check after a history restore.
+ * It also has a page printed in the light colours, then puts the theme back.
  */
 export function ThemeRestore() {
   useEffect(() => {
@@ -21,7 +27,9 @@ export function ThemeRestore() {
     };
     window.addEventListener("amr:theme", select);
     window.addEventListener("pageshow", applyStoredTheme);
+    const screenAgain = printInLight();
     return () => {
+      screenAgain();
       window.removeEventListener("amr:theme", select);
       window.removeEventListener("pageshow", applyStoredTheme);
     };

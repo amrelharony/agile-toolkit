@@ -20,6 +20,8 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { CalendarClock, Goal, History, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AmrBeside } from "@/components/shared/amr-still";
+import { InkArt } from "@/components/ink/ink-art";
+import { OUTCOME_ART } from "@/lib/ink/drawings/options/product-goal";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -63,10 +65,12 @@ import {
   withGoalValues,
   type GoalOutcome,
 } from "@/lib/product-goal/model";
+import { cn } from "@/lib/utils";
 import { savedDay } from "@/lib/utils/formatters";
 import { EXAMPLE_STORY_TITLES, EXAMPLE_VISION, buildExample } from "./example";
 import { toMarkdown } from "./markdown";
 import { CheckList } from "./check-list";
+import { GoalTrail } from "./goal-trail";
 import { GoalForm, type GoalFormValues } from "./goal-form";
 import { VISION_MAX, normalizeVision, useProductGoalPrefs } from "./store";
 
@@ -476,12 +480,30 @@ export function GoalBoard({
         <SectionCard title="Earlier goals" icon={History}>
           <ul className="divide-y divide-border" aria-label="Earlier goals">
             {history.map((g) => (
-              <li key={g.id} className="flex flex-wrap items-start gap-2 py-2">
+              <li key={g.id} className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3">
+                {g.status !== "active" && (
+                  <InkArt
+                    drawing={OUTCOME_ART[g.status]}
+                    still
+                    rich
+                    className="h-10 w-10 sm:h-12 sm:w-12"
+                  />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm text-text">{g.statement}</p>
-                  <p className="text-xs text-sub">
-                    {GOAL_STATUS_LABEL[g.status]} {savedDay(g.closedAt ?? g.updatedAt)}
-                    {g.note?.trim() ? ` · ${g.note.trim()}` : ""}
+                  <p className="mt-0.5 text-xs text-sub">
+                    <span
+                      className={cn(
+                        "ink-stamp -ml-px mr-2",
+                        g.status === "achieved" ? "text-success" : "text-sub"
+                      )}
+                    >
+                      {GOAL_STATUS_LABEL[g.status]}
+                    </span>{" "}
+                    {savedDay(g.closedAt ?? g.updatedAt)}
+                    {g.note?.trim() && (
+                      <span className="mt-1 block break-words">{g.note.trim()}</span>
+                    )}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1">
@@ -582,14 +604,17 @@ function ActiveGoal({
           </p>
         )}
         {target && (
-          <p className="flex items-center gap-1.5 text-sm text-sub">
-            <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Target {target.replace(/^by /, "")}
-            {days !== null &&
-              (days >= 0
-                ? ` · ${days} ${days === 1 ? "day" : "days"} left`
-                : ` · ${-days} ${days === -1 ? "day" : "days"} past it`)}
-          </p>
+          <div className="space-y-1">
+            <GoalTrail goal={goal} today={today} />
+            <p className="flex items-center gap-1.5 text-sm text-sub">
+              <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Target {target.replace(/^by /, "")}
+              {days !== null &&
+                (days >= 0
+                  ? ` · ${days} ${days === 1 ? "day" : "days"} left`
+                  : ` · ${-days} ${days === -1 ? "day" : "days"} past it`)}
+            </p>
+          </div>
         )}
         <div>
           <h3 className="text-xs font-medium text-sub">How you&apos;ll know</h3>
@@ -598,7 +623,7 @@ function ActiveGoal({
               No measures yet. Add one so each review can show progress.
             </p>
           ) : (
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-text">
+            <ul className="ink-points mt-1 space-y-0.5 text-sm text-text">
               {goal.measures.map((m, i) => (
                 <li key={i} className="break-words">
                   {m}

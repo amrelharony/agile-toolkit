@@ -3,7 +3,9 @@
 /**
  * The fishbone (Ishikawa) diagram as a phone-friendly board: the problem
  * as the head, then a box per category with its causes, each with how
- * often it happened. Any category can be renamed (every cause in one moves
+ * often it happened. It is drawn as the fish the method is named after
+ * (fishbone.module.css lays it out, fish-art draws it): lying down where the
+ * card has room, standing up on a phone. Any category can be renamed (every cause in one moves
  * with the new name), an empty one removed, and the team can add its own.
  * A category is the name on its causes: one of the team's own with no
  * causes is only on this screen until a cause goes in it, and a starting
@@ -23,6 +25,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
   type MutableRefObject,
 } from "react";
@@ -53,7 +56,18 @@ import {
 import { cn } from "@/lib/utils";
 import { undoable } from "@/lib/utils/undoable";
 import { setCategoryHidden, useHiddenCategories } from "./checks-store";
+import {
+  FishBones,
+  FishEye,
+  FishHead,
+  FishRib,
+  TallyStrokes,
+  bonePlace,
+  fishPlan,
+} from "./fish-art";
+import styles from "./fishbone.module.css";
 import { markRootFrom } from "./mark-root";
+import { CardRoots, RootMark } from "./root-mark";
 
 /** A native select the size of the other fields: 44 px and 16 px text on a phone (no iOS zoom). */
 const SELECT_CLASS =
@@ -145,8 +159,8 @@ function CauseRow({
   return (
     <li
       className={cn(
-        "space-y-1.5 rounded-md border bg-bg px-2.5 py-2",
-        isRoot ? "border-accent" : "border-border"
+        "relative space-y-1.5 rounded-md border px-2 py-2",
+        isRoot ? "border-accent bg-accent/10 ring-1 ring-accent" : "border-border bg-bg"
       )}
     >
       {edit.editing ? (
@@ -161,20 +175,23 @@ function CauseRow({
           }}
         />
       ) : (
-        <button
-          ref={(el) => {
-            (edit.triggerRef as MutableRefObject<HTMLButtonElement | null>).current = el;
-            textRef(el);
-          }}
-          type="button"
-          onClick={edit.start}
-          aria-label={`${cause.text}. Edit`}
-          className="block w-full break-words text-left text-sm text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:py-2"
-        >
-          {cause.text}
-        </button>
+        <div className="flex min-h-7 items-start gap-1.5">
+          <button
+            ref={(el) => {
+              (edit.triggerRef as MutableRefObject<HTMLButtonElement | null>).current = el;
+              textRef(el);
+            }}
+            type="button"
+            onClick={edit.start}
+            aria-label={`${cause.text}. Edit`}
+            className="block min-w-0 flex-1 break-words text-left text-sm text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 pointer-coarse:py-2"
+          >
+            {cause.text}
+          </button>
+          <TallyStrokes count={cause.count} />
+        </div>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         <div
           className="inline-flex items-center gap-1"
           role="group"
@@ -208,39 +225,36 @@ function CauseRow({
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         </div>
-        {isRoot ? (
-          <span
-            data-root-mark=""
-            tabIndex={-1}
-            className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Target className="h-3.5 w-3.5" aria-hidden="true" />
-            Root cause
-          </span>
-        ) : (
+        {/* The two wrap together: a bin alone on a line says nothing. */}
+        <div className="flex flex-auto items-center justify-between gap-1">
+          {isRoot ? (
+            <RootMark />
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-xs"
+              onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
+              aria-label={`Mark “${cause.text}” as the root cause`}
+            >
+              <Target className="h-3.5 w-3.5" aria-hidden="true" />
+              Root cause?
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
             variant="ghost"
-            className="h-7 gap-1 px-2 text-xs"
-            onClick={(e) => markRootFrom(e.currentTarget, onMarkRoot)}
-            aria-label={`Mark “${cause.text}” as the root cause`}
+            className="min-touch-coarse ml-auto h-7 shrink-0 px-2 text-sub hover:text-danger"
+            onClick={onRemove}
+            aria-label={`Delete “${cause.text}”`}
           >
-            <Target className="h-3.5 w-3.5" aria-hidden="true" />
-            Root cause?
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="min-touch-coarse ml-auto h-7 px-2 text-sub hover:text-danger"
-          onClick={onRemove}
-          aria-label={`Delete “${cause.text}”`}
-        >
-          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-        </Button>
+        </div>
       </div>
+      {isRoot && <CardRoots className="left-3" />}
     </li>
   );
 }
@@ -469,6 +483,7 @@ export function Fishbone({
     pendingFocus.current = { causeId: neighbour?.id, category: cause.category };
   };
 
+  const plan = fishPlan(categories.length);
   const causeById = new Map(analysis.causes.map((c) => [c.id, c]));
   const spelling = new Map(categories.map((c) => [c.toLowerCase(), c]));
   /**
@@ -541,77 +556,101 @@ export function Fishbone({
           </div>
         )}
       </div>
-      <p className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-text">
-        <span className="font-semibold">Effect:</span> {analysis.title}
-      </p>
-
-      {suggested &&
-        (suggested.moves.length > 0 ? (
-          <AiSuggestions
-            items={suggested.moves}
-            itemKey={(m) => m.causeId}
-            source={suggested.source}
-            title="Better categories"
-            acceptLabel="Move"
-            render={(m) => {
-              const c = causeById.get(m.causeId);
-              return {
-                title: `Move “${c?.text ?? m.text}” to ${m.category}`,
-                detail: `Now under ${c?.category ?? m.from}.`,
-              };
-            }}
-            onAccept={acceptMove}
-            onDismiss={() => setSuggested(null)}
-            returnFocus={() => askRef.current?.querySelector<HTMLElement>("button")}
-          />
-        ) : (
-          <p role="status" className="text-xs text-sub">
-            Every cause already sits where it fits.
+      <div className="@container">
+        <div
+          className={styles.fish}
+          data-lie={plan.across ? "across" : "up"}
+          style={
+            {
+              "--n": categories.length,
+              "--cols": plan.cols,
+              "--pairs": plan.pairs,
+            } as CSSProperties
+          }
+        >
+          <FishBones filled={categories.map((c) => causesIn(analysis.causes, c).length > 0)} />
+          <p className={cn("break-words text-sm text-text", styles.head)}>
+            <FishHead />
+            <FishEye />
+            <span className="font-semibold">Effect:</span> {analysis.title}
           </p>
-        ))}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {categories.map((category) => {
-          const list = causesIn(analysis.causes, category);
-          return (
-            <div
-              key={category}
-              className="space-y-2 rounded-lg border border-border bg-card p-3"
-              aria-label={`${category}: ${list.length} ${list.length === 1 ? "cause" : "causes"}`}
-              role="group"
-            >
-              <CategoryName
-                name={category}
-                onRename={(to) => renameCategory(category, to)}
-                onRemove={list.length === 0 ? () => removeCategory(category) : undefined}
-                renameRef={(el) => {
-                  if (el) renameButtons.current.set(category.toLowerCase(), el);
-                  else renameButtons.current.delete(category.toLowerCase());
-                }}
-              />
-              {list.length === 0 ? (
-                <p className="text-xs text-sub">No causes here yet.</p>
+          {suggested && (
+            <div className={styles.aside}>
+              {suggested.moves.length > 0 ? (
+                <AiSuggestions
+                  items={suggested.moves}
+                  itemKey={(m) => m.causeId}
+                  source={suggested.source}
+                  title="Better categories"
+                  acceptLabel="Move"
+                  render={(m) => {
+                    const c = causeById.get(m.causeId);
+                    return {
+                      title: `Move “${c?.text ?? m.text}” to ${m.category}`,
+                      detail: `Now under ${c?.category ?? m.from}.`,
+                    };
+                  }}
+                  onAccept={acceptMove}
+                  onDismiss={() => setSuggested(null)}
+                  returnFocus={() => askRef.current?.querySelector<HTMLElement>("button")}
+                />
               ) : (
-                <ul className="space-y-1.5">
-                  {list.map((c) => (
-                    <CauseRow
-                      key={c.id}
-                      cause={c}
-                      isRoot={root !== "" && c.text.trim() === root}
-                      onPatch={(patch) => onPatch(c.id, patch)}
-                      onRemove={() => removeCause(c)}
-                      onMarkRoot={() => onMarkRoot(c.text)}
-                      textRef={(el) => {
-                        if (el) causeButtons.current.set(c.id, el);
-                        else causeButtons.current.delete(c.id);
-                      }}
-                    />
-                  ))}
-                </ul>
+                <p role="status" className="text-xs text-sub">
+                  Every cause already sits where it fits.
+                </p>
               )}
             </div>
-          );
-        })}
+          )}
+
+          {categories.map((category, i) => {
+            const list = causesIn(analysis.causes, category);
+            return (
+              <div
+                key={category}
+                className={cn(
+                  "ink-box space-y-2 px-2 pb-3 pt-2",
+                  list.length === 0 && "border-dashed shadow-none",
+                  styles.bone
+                )}
+                aria-label={`${category}: ${list.length} ${list.length === 1 ? "cause" : "causes"}`}
+                role="group"
+                {...bonePlace(i, categories.length)}
+              >
+                <CategoryName
+                  name={category}
+                  onRename={(to) => renameCategory(category, to)}
+                  onRemove={list.length === 0 ? () => removeCategory(category) : undefined}
+                  renameRef={(el) => {
+                    if (el) renameButtons.current.set(category.toLowerCase(), el);
+                    else renameButtons.current.delete(category.toLowerCase());
+                  }}
+                />
+                {list.length === 0 ? (
+                  <p className="text-xs text-sub">No causes here yet.</p>
+                ) : (
+                  <ul className="space-y-4">
+                    {list.map((c) => (
+                      <CauseRow
+                        key={c.id}
+                        cause={c}
+                        isRoot={root !== "" && c.text.trim() === root}
+                        onPatch={(patch) => onPatch(c.id, patch)}
+                        onRemove={() => removeCause(c)}
+                        onMarkRoot={() => onMarkRoot(c.text)}
+                        textRef={(el) => {
+                          if (el) causeButtons.current.set(c.id, el);
+                          else causeButtons.current.delete(c.id);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                )}
+                <FishRib filled={list.length > 0} />
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {full ? (
@@ -623,10 +662,10 @@ export function Fishbone({
         <form
           onSubmit={submit}
           aria-label="Add a cause"
-          className="space-y-2 rounded-lg border border-border bg-card p-3"
+          className="space-y-2 rounded-lg border border-border bg-card p-3 @container"
           noValidate
         >
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_6rem]">
+          <div className="grid gap-2 @md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_6rem]">
             <div>
               <label htmlFor={`${formId}-cat`} className="mb-1 block text-xs font-medium text-sub">
                 Category
@@ -696,8 +735,8 @@ export function Fishbone({
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add cause
             </Button>
-            <div className="flex w-full min-w-0 items-end gap-1.5 sm:ml-auto sm:w-auto">
-              <div className="min-w-0 flex-1 sm:flex-none">
+            <div className="flex w-full min-w-0 items-end gap-1.5 @md:ml-auto @md:w-auto">
+              <div className="min-w-0 flex-1 @md:flex-none">
                 <label
                   htmlFor={`${formId}-newcat`}
                   className="mb-1 block text-xs font-medium text-sub"
@@ -709,7 +748,7 @@ export function Fishbone({
                   ref={addCategoryRef}
                   value={newCategory}
                   maxLength={CATEGORY_MAX}
-                  className="w-full min-w-0 sm:w-40"
+                  className="w-full min-w-0 @md:w-40"
                   placeholder="e.g. Suppliers"
                   onChange={(e) => setNewCategory(e.target.value)}
                   onKeyDown={(e) => {

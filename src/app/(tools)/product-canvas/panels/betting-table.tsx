@@ -11,14 +11,17 @@
  * Phone first: the columns stack as lists until the screen is wide.
  */
 
-import { useRef, useState, type Ref } from "react";
+import { useRef, useState, type CSSProperties, type Ref } from "react";
 import Link from "@/components/motion/transition-link";
 import { Vote } from "lucide-react";
+import { InkCircle } from "@/components/ink/ink-circle";
+import { Tally } from "@/components/ink/tally";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import { useToday } from "@/hooks/use-today";
 import { PRODUCT_CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import {
   BET_COLUMNS,
@@ -27,6 +30,7 @@ import {
   cycles,
   undoCycleDates,
   withCycleDates,
+  type BetColumn,
   type Cycle,
 } from "@/lib/product-canvas/bets";
 import { WEEKS_MAX } from "@/lib/product-canvas/fields";
@@ -35,7 +39,21 @@ import type { ProductCanvas } from "@/lib/stores/workspace-types";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
+import { cn } from "@/lib/utils";
 import { BetControls, type BetWriter } from "./bet-controls";
+import { CycleLine } from "./cycle-line";
+
+/** The cloth on the table, thin enough to read on. */
+const CLOTH = {
+  "--note": "color-mix(in srgb, var(--pigment-moss) 70%, var(--card))",
+} as CSSProperties;
+/** What a column's pitches lie on: the table's cloth, a mat for the bets, and nothing. */
+const LAID: Record<BetColumn, string> = {
+  table: "ink-note self-start rounded-xl p-2 sm:p-3 md:p-2 lg:p-3",
+  bet: "self-start rounded-xl border-2 border-dashed border-sub p-2 sm:p-3 md:p-2 lg:p-3",
+  passed: "p-3",
+  done: "p-3",
+};
 
 const weeksText = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
 
@@ -181,6 +199,7 @@ export function BettingTable({
   headingRef?: Ref<HTMLSpanElement>;
 }) {
   const focus = useReturnFocus();
+  const today = useToday();
   const table = bettingTable(pitches);
   const cycleList = cycles(pitches);
   const onTable = table.table;
@@ -226,7 +245,12 @@ export function BettingTable({
           const list = table[col];
           const headingId = `pc-bets-${col}`;
           return (
-            <section key={col} aria-labelledby={headingId} className="space-y-2">
+            <section
+              key={col}
+              aria-labelledby={headingId}
+              className={cn("space-y-2", LAID[col])}
+              style={col === "table" ? CLOTH : undefined}
+            >
               <h3 id={headingId} className="font-display text-base text-text">
                 {BET_COLUMN_LABEL[col]}{" "}
                 <span className="font-mono text-xs text-sub">{list.length}</span>
@@ -234,12 +258,33 @@ export function BettingTable({
               {list.length === 0 ? (
                 <p className="text-xs text-sub">None.</p>
               ) : (
-                <ul className="space-y-2">
+                <ul className="space-y-3">
                   {list.map((c) => {
                     const key = col === "table" ? poll.keys.get(c.id) : undefined;
                     return (
-                      <li key={c.id} className="space-y-2 rounded-md border border-border p-2">
+                      <li
+                        key={c.id}
+                        className={cn(
+                          "space-y-2 p-2.5",
+                          col === "table" || col === "bet"
+                            ? "ink-box"
+                            : "rounded-md border border-border"
+                        )}
+                      >
                         <div className="flex flex-wrap items-baseline gap-2">
+                          {col === "bet" && c.bet?.cycle !== undefined && (
+                            <InkCircle
+                              decorative
+                              seed={c.bet.cycle}
+                              paint="tool"
+                              className="h-8 w-8 self-center font-data text-sm"
+                            >
+                              <span
+                                data-text={c.bet.cycle}
+                                className="before:content-[attr(data-text)]"
+                              />
+                            </InkCircle>
+                          )}
                           {key && (
                             <span className="font-mono text-xs text-sub">
                               <span className="sr-only">Poll option </span>
@@ -257,6 +302,10 @@ export function BettingTable({
                             <span className="text-xs text-sub">{weeksText(c.appetiteWeeks)}</span>
                           )}
                         </div>
+                        {c.appetiteWeeks !== undefined && (
+                          // What it may cost: a coin a week.
+                          <Tally shape="coin" tone="warning" count={c.appetiteWeeks} limit={12} />
+                        )}
                         <BetControls pitch={c} writer={writer} focus={focus} />
                       </li>
                     );
@@ -272,6 +321,7 @@ export function BettingTable({
           <h3 id="pc-bets-cycles" className="font-display text-base text-text">
             Cycles
           </h3>
+          <CycleLine cycles={cycleList} today={today} />
           <ul className="space-y-2">
             {cycleList.map((cy) => (
               <CycleDates key={cy.number} cycle={cy} writer={writer} />

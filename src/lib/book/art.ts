@@ -33,5 +33,5 @@ export const PREVIEW_SPINE_URL = "/media/agile-v1-spine.f604f881.webp";
 export const SHARE_SIZE = { width: 1200, height: 630 } as const;
 /** The book's cover beside its title, for /book and the comics without a story. */
 export const BOOK_SHARE_URL = "/media/share-book.a53dc6d5.jpg";
-/** Amr waving beside the toolkit's name, for every other page. */
-export const SITE_SHARE_URL = "/media/share-site.2525b046.jpg";
+/** Amr waving beside the toolkit's name and five of its tools, for every other page. */
+export const SITE_SHARE_URL = "/media/share-site.2fe8cc29.jpg";

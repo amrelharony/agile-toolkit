@@ -41,13 +41,12 @@ import {
 } from "@/lib/realtime/wall-room/collect";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
-import { CATEGORY_LABELS, FEEDBACK_CATEGORIES } from "../constants";
+import { CATEGORY_LABELS, FEEDBACK_CATEGORIES, FEEDBACK_ROOM_STAKEHOLDER } from "../constants";
 import { shortName } from "../doc";
 import type { FeedbackCategory, FeedbackItem, ReviewSource } from "../types";
 import { FEEDBACK_MAX } from "./feedback-form";
 
-/** Who the imported feedback is from: the room, never a person. */
-export const FEEDBACK_ROOM_STAKEHOLDER = "Feedback room";
+export { FEEDBACK_ROOM_STAKEHOLDER };
 
 /** The room's kind of wall, as Amr's room_status reports it. */
 export const FEEDBACK_ROOM_KIND = "sprint-review-feedback";

@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * The hill: one smooth bump in the comic ink look, the left half "Still
- * working it out", the right half "Getting it done", and a dot per scope
- * that drags along the curve (one linear axis from 0 to 100, the maths of
- * lib/utils/matrix). Each dot is a slider: arrow keys move it 5 (Shift 15),
+ * The hill: one smooth bump drawn with the pen (./hill-art), the left half
+ * "Still working it out", the right half "Getting it done", and a numbered
+ * token per scope that drags along the curve (one linear axis from 0 to 100,
+ * the maths of lib/utils/matrix). Footprints lead to a token from where it
+ * was at the check-in compared with. Each dot is a slider: arrow keys move it 5 (Shift 15),
  * Home and End go to the feet of the hill; each move is announced, and the
  * move is saved once, when it ends (the pointer lifts, Enter, the dot loses
  * focus, or the keys pause). Only the dots take `touch-none`, so a swipe
@@ -21,10 +22,21 @@ import {
   HILL_DONE,
   HILL_TOP,
   SIDE_LABEL,
-  hillY,
   positionText,
   sideOf,
+  type ScopeMovement,
 } from "@/lib/hill-chart/model";
+import {
+  Boulder,
+  HILL_PAD,
+  HILL_RATIO,
+  HillScenery,
+  HillTrails,
+  ScopeToken,
+  across,
+  down,
+  slopeAt,
+} from "./hill-art";
 
 /** The one axis: a whole number from 0 to 100. */
 const AXIS: MatrixAxis = { kind: "linear", min: 0, max: HILL_DONE, step: 1 };
@@ -35,29 +47,6 @@ const SHIFT_STEP = 15;
 const KEY_COMMIT_MS = 700;
 /** A press that moves less than this is a tap, not a drag. */
 const DRAG_PX = 4;
-
-/** The drawing's box: 16 by 9, so the dots (laid over it in percentages) sit on the line. */
-const W = 1000;
-const H = 562;
-/** The hill's feet sit this far in from each side, as a share of the width. */
-const PAD = 0.05;
-const BASE = 500;
-const PEAK = 400;
-
-/** Where position `p` sits across the box, 0 to 1. */
-const across = (p: number) => PAD + (p / HILL_DONE) * (1 - 2 * PAD);
-/** How far down the box the line is at position `p`, 0 to 1. */
-const down = (p: number) => (BASE - hillY(p / HILL_DONE) * PEAK) / H;
-
-/** The hill's line as an SVG path. */
-const HILL_PATH = (() => {
-  const pts: string[] = [];
-  for (let i = 0; i <= 50; i++) {
-    const p = (i / 50) * HILL_DONE;
-    pts.push(`${(across(p) * W).toFixed(1)} ${(down(p) * H).toFixed(1)}`);
-  }
-  return `M ${pts.join(" L ")}`;
-})();
 
 /** How far each dot on the same spot sits above the one before it, in px. */
 const STACK_STEP = 12;
@@ -72,27 +61,28 @@ function roomAbove(scopes: readonly HillScope[]): string | undefined {
     .filter(([, n]) => n > 1)
     .map(
       ([p, n]) =>
-        `calc(${(n - 1) * STACK_STEP + DOT_ROOM}px - ${((down(p) * H * 100) / W).toFixed(2)}%)`
+        `calc(${(n - 1) * STACK_STEP + DOT_ROOM}px - ${(down(p) * HILL_RATIO * 100).toFixed(2)}%)`
     );
   return over.length > 0 ? `max(0px, ${over.join(", ")})` : undefined;
 }
 
 export interface HillViewProps {
   scopes: readonly HillScope[];
-  /** Ids of the stuck scopes: their dots get the warning ring. */
+  /** Ids of the stuck scopes: their dots get the warning ring and a boulder in the way. */
   stuckIds: ReadonlySet<string>;
+  /** How each scope moved since a check-in, by its id: where its footprints start. */
+  since?: ReadonlyMap<string, Pick<ScopeMovement, "from">>;
   /** Save a move (once, when it ends). */
   onMove: (scopeId: string, position: number) => void;
   className?: string;
 }
 
-const DOT_TONE: Record<ReturnType<typeof sideOf>, string> = {
-  uphill: "bg-accent text-bg",
-  downhill: "bg-success text-bg",
-  done: "bg-card text-success border-2 border-success",
-};
+/** From a token's middle to the boulder's, along the slope: further where the token is bigger. */
+const AHEAD = "[--ahead:1.85rem] @lg:[--ahead:2.1rem] @lg:pointer-coarse:[--ahead:2.3rem]";
+/** On a small hill, a phone's, tokens are small too, or near ones lie over each other. */
+const TOKEN_SIZE = "h-6 w-6 @lg:h-8 @lg:w-8 @lg:pointer-coarse:h-9 @lg:pointer-coarse:w-9";
 
-export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps) {
+export function HillView({ scopes, stuckIds, since, onMove, className }: HillViewProps) {
   const announce = useAnnounce();
   const boxRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<{ id: string; position: number } | null>(null);
@@ -129,7 +119,7 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
     const rect = boxRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return null;
     const f = (clientX - rect.left) / rect.width;
-    return valueAtFraction(AXIS, (f - PAD) / (1 - 2 * PAD));
+    return valueAtFraction(AXIS, (f - HILL_PAD) / (1 - 2 * HILL_PAD));
   };
 
   const onPointerDown = (e: PointerEvent<HTMLElement>, id: string) => {
@@ -191,52 +181,31 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
     keyTimer.current = setTimeout(commit, KEY_COMMIT_MS);
   };
 
+  /** Where a scope is now: the one being moved is where it's held. */
+  const placeOf = (s: HillScope) => (pending?.id === s.id ? pending.position : s.position);
+  const trails = scopes.flatMap((s) => {
+    const from = since?.get(s.id)?.from;
+    return typeof from === "number" ? [{ from, to: placeOf(s) }] : [];
+  });
+
   // Dots on the same spot stack a little upwards, in list order.
   const seen = new Map<number, number>();
 
   return (
-    <div className={cn("space-y-2", className)} style={{ paddingTop: roomAbove(scopes) }}>
+    <div
+      className={cn("space-y-2 @container", className)}
+      style={{ paddingTop: roomAbove(scopes) }}
+    >
       <div ref={boxRef} className="relative aspect-video w-full">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          className="absolute inset-0 h-full w-full text-text"
-          aria-hidden="true"
-        >
-          <line
-            x1={0}
-            x2={W}
-            y1={BASE}
-            y2={BASE}
-            className="stroke-border"
-            strokeWidth={2}
-            vectorEffect="non-scaling-stroke"
-          />
-          <line
-            x1={W / 2}
-            x2={W / 2}
-            y1={BASE - PEAK - 30}
-            y2={BASE}
-            className="stroke-sub"
-            strokeWidth={1.5}
-            strokeDasharray="6 8"
-            vectorEffect="non-scaling-stroke"
-          />
-          <path
-            d={HILL_PATH}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={3}
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
+        <HillScenery />
+        <HillTrails moves={trails} />
         {scopes.map((s, i) => {
           const moving = pending?.id === s.id;
-          const position = moving ? (pending as { position: number }).position : s.position;
+          const position = placeOf(s);
           const stack = seen.get(position) ?? 0;
           seen.set(position, stack + 1);
-          const side = sideOf(position);
+          const stuck = stuckIds.has(s.id);
+          const [ux, uy] = slopeAt(position);
           return (
             <div
               key={s.id}
@@ -249,10 +218,8 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
               aria-valuetext={positionText(s.title, position)}
               data-hill-dot={s.id}
               className={cn(
-                "absolute flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-full text-xs font-semibold shadow-md transition-transform pointer-coarse:h-11 pointer-coarse:w-11",
+                "absolute flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-full transition-transform pointer-coarse:h-11 pointer-coarse:w-11",
                 "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-                DOT_TONE[side],
-                stuckIds.has(s.id) && "ring-2 ring-warning ring-offset-2 ring-offset-bg",
                 moving && "scale-110 cursor-grabbing"
               )}
               style={{
@@ -268,15 +235,43 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerCancel}
             >
-              <span aria-hidden="true">{i + 1}</span>
+              {stuck && (
+                <span
+                  className={cn(
+                    "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2",
+                    AHEAD
+                  )}
+                  style={{
+                    left: `calc(50% + var(--ahead) * ${ux.toFixed(3)} + ${(uy * 11).toFixed(1)}px)`,
+                    top: `calc(50% + var(--ahead) * ${uy.toFixed(3)} - ${(ux * 11).toFixed(1)}px)`,
+                  }}
+                >
+                  <Boulder />
+                </span>
+              )}
+              {/* On touch the target stays 44 px and the token a little less, so a phone's hill shows. */}
+              <ScopeToken
+                number={i + 1}
+                side={sideOf(position)}
+                className={cn(
+                  "rounded-full",
+                  TOKEN_SIZE,
+                  stuck && "ring-2 ring-warning ring-offset-2 ring-offset-bg"
+                )}
+              />
             </div>
           );
         })}
       </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 text-xs text-sub" aria-hidden="true">
+      <div
+        className="grid grid-cols-2 gap-x-2 gap-y-1 text-xs text-sub @lg:grid-cols-[1fr_auto_1fr]"
+        aria-hidden="true"
+      >
         <span>← {SIDE_LABEL.uphill}</span>
         {/* The crest: a scope at 50 already counts as over the hill. */}
-        <span className="text-center">Top of the hill: {HILL_TOP} counts as over</span>
+        <span className="order-last col-span-2 text-center @lg:order-none @lg:col-span-1">
+          Top of the hill: {HILL_TOP} counts as over
+        </span>
         <span className="text-right">{SIDE_LABEL.downhill} →</span>
       </div>
     </div>

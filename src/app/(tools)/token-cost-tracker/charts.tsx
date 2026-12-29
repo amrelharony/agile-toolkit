@@ -12,7 +12,8 @@ import {
   Tooltip,
   ReferenceLine,
 } from "recharts";
-import { chartTheme } from "@/components/charts/chart-theme";
+import { baseAxis, chartTheme, onPlot, valueAxis } from "@/components/charts/chart-theme";
+import { ruledRows } from "@/components/charts/ruled-grid";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { tint } from "@/lib/utils/theme-color";
 import { formatSignedCostUsd } from "@/lib/llm/pricing";
@@ -28,9 +29,9 @@ export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) 
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
-        <XAxis dataKey="date" stroke={chartTheme.axisColor} fontSize={11} />
-        <YAxis stroke={chartTheme.axisColor} fontSize={11} />
+        <CartesianGrid {...ruledRows} />
+        <XAxis {...baseAxis} dataKey="date" />
+        <YAxis {...valueAxis} />
         {/* The day's spend in the page's money format: a raw sum of sub-cent
             costs carries float drift (0.0024000000000000002). */}
         <Tooltip
@@ -49,7 +50,7 @@ export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) 
               value: "daily budget",
               position: "insideBottomRight",
               fill: chartTheme.colors.red,
-              fontSize: 11,
+              ...onPlot,
             }}
           />
         )}

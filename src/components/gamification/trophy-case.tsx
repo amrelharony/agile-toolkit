@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog } from "@/components/ui/alert-dialog";
-import { Trophy, Lock, Crown, Flag, Users, Activity, SlidersHorizontal, X } from "lucide-react";
+import { Trophy, Crown, Flag, Users, Activity, SlidersHorizontal, X } from "lucide-react";
 import { whatOpensActivity } from "@/components/notify/activity-panel";
 import { AmrBeside } from "@/components/shared/amr-still";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -46,10 +46,20 @@ import type {
   ChallengeDef,
   ChallengeProgress,
 } from "@/lib/gamification/types";
+import { HeadingIcon } from "@/components/ink/heading-icon";
+import { InkArt } from "@/components/ink/ink-art";
+import { FLAG_PLANTED, FLAME } from "@/lib/ink/drawings/options/signs";
+import { MEDAL, TOOLBOX } from "@/lib/ink/drawings/options/gamification";
+import { unpainted } from "@/lib/ink/unpainted";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { tools as toolRegistry } from "@/lib/constants/tools";
+import { BadgeMedal } from "./badge-medal";
+import { ChallengeFlag } from "./challenge-flag";
+import { LeaderboardRows } from "./leaderboard-rows";
+import { LevelRosette, PrestigeCrown } from "./level-rosette";
 
 const CATEGORY_LABEL: Record<AchievementCategory, string> = {
   exploration: "Exploration",
@@ -135,7 +145,7 @@ function TrophyFrame({
             <div className="flex items-start gap-2 border-b border-border px-4 pt-3 pb-2">
               <div className="min-w-0 flex-1">
                 <DialogPrimitive.Title className="flex items-center gap-2 text-base font-semibold text-text">
-                  <Trophy className="w-5 h-5 text-accent" aria-hidden="true" />
+                  <HeadingIcon icon={Trophy} />
                   Trophy Case
                 </DialogPrimitive.Title>
                 <DialogPrimitive.Description className="text-xs text-sub">
@@ -166,7 +176,7 @@ function TrophyFrame({
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-text">
-            <Trophy className="w-5 h-5 text-accent" />
+            <HeadingIcon icon={Trophy} className="h-5 w-5" />
             Trophy Case
           </DialogTitle>
           <DialogDescription className="text-sub">{description}</DialogDescription>
@@ -226,9 +236,7 @@ export function TrophyCase({ open, onOpenChange }: TrophyCaseProps) {
       <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] gap-4 pt-2">
         <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg border border-border bg-accent flex items-center justify-center">
-              <Trophy className="w-6 h-6 text-bg" />
-            </div>
+            <LevelRosette level={info.level} crowned={dna.prestige > 0} />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-lg font-bold text-text">Level {info.level}</span>
@@ -239,7 +247,7 @@ export function TrophyCase({ open, onOpenChange }: TrophyCaseProps) {
                 )}
                 {dna.prestige > 0 && (
                   <Badge className="bg-warning/20 text-warning border-warning/40 gap-1">
-                    <Crown className="w-3 h-3" />
+                    <PrestigeCrown />
                     Prestige {dna.prestige}
                   </Badge>
                 )}
@@ -259,25 +267,28 @@ export function TrophyCase({ open, onOpenChange }: TrophyCaseProps) {
             <Progress
               value={info.progress01 * 100}
               aria-label={info.atMax ? "Level progress" : `Progress to level ${info.level + 1}`}
-              className="h-2"
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4 md:grid-cols-2 lg:grid-cols-4">
             <div>
+              <FigureArt drawing={FLAME} none={dna.streak === 0} />
               <div className="text-xs text-sub uppercase tracking-wider">Streak</div>
               <div className="font-data text-xl text-accent">{dna.streak}</div>
             </div>
             <div>
+              <FigureArt drawing={FLAG_PLANTED} none={dna.longestStreak === 0} />
               <div className="text-xs text-sub uppercase tracking-wider">Best</div>
               <div className="font-data text-xl text-text">{dna.longestStreak}</div>
             </div>
             <div>
+              <FigureArt drawing={TOOLBOX} none={dna.toolsVisited.length === 0} />
               <div className="text-xs text-sub uppercase tracking-wider">Tools</div>
               <div className="font-data text-xl text-text">
                 {dna.toolsVisited.length} / {toolRegistry.filter((t) => t.access !== "vip").length}
               </div>
             </div>
             <div>
+              <FigureArt drawing={MEDAL} none={totalUnlocked === 0} />
               <div className="text-xs text-sub uppercase tracking-wider">Unlocks</div>
               <div className="font-data text-xl text-accent">
                 {totalUnlocked} / {totalAvailable}
@@ -487,6 +498,21 @@ export function TrophyCase({ open, onOpenChange }: TrophyCaseProps) {
   );
 }
 
+const NONE_YET = Object.fromEntries(
+  [FLAME, FLAG_PLANTED, TOOLBOX, MEDAL].map((d) => [d.name, unpainted(d)])
+);
+
+/** A figure's picture over its name, without its paint while there is none of it yet. */
+function FigureArt({ drawing, none }: { drawing: InkDrawing; none: boolean }) {
+  return (
+    <InkArt
+      drawing={none ? NONE_YET[drawing.name] : drawing}
+      still
+      className="mx-auto mb-1 h-10 w-10"
+    />
+  );
+}
+
 function LeaderboardTab() {
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -555,32 +581,7 @@ function LeaderboardTab() {
         </div>
       )}
       {loading && <div className="text-sm text-sub">Loading…</div>}
-      {rows && rows.length > 0 && (
-        <div className="space-y-1">
-          {rows.map((r, i) => (
-            <div
-              key={r.visitor_id}
-              data-testid="leaderboard-row"
-              className="grid grid-cols-[auto_1fr_auto] gap-2 items-center rounded border border-border bg-surface px-2 py-1.5 text-xs"
-            >
-              <span className="font-data text-accent min-w-8">#{i + 1}</span>
-              <span className="text-text truncate">
-                {r.display_name || `Anonymous ${r.visitor_id.slice(0, 6)}`}
-              </span>
-              <span className="flex items-center justify-end gap-2 font-data">
-                {r.prestige > 0 && (
-                  <span className="flex items-center gap-1 text-warning">
-                    <Crown className="w-3 h-3" aria-hidden="true" />
-                    {r.prestige}
-                  </span>
-                )}
-                <span className="text-text">L{r.level}</span>
-                <span className="text-sub text-right min-w-14">{r.xp.toLocaleString()}</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+      {rows && rows.length > 0 && <LeaderboardRows rows={rows} />}
     </div>
   );
 }
@@ -596,24 +597,22 @@ function AchievementCard({
   return (
     <div
       className={cn(
-        "rounded-lg border p-2.5 text-xs",
+        "flex items-center gap-2.5 rounded-lg border p-2.5 text-xs",
         unlocked ? "border-accent/40 bg-accent/5" : "border-border bg-surface text-sub"
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold truncate">{hidden ? "???" : a.title}</span>
-        {unlocked ? (
-          <Trophy className="w-3.5 h-3.5 text-accent shrink-0" />
-        ) : (
-          <Lock className="w-3.5 h-3.5 text-sub shrink-0" />
-        )}
-        {/* The trophy / lock icons are decorative; say it. */}
-        <span className="sr-only">{unlocked ? "Unlocked" : "Locked"}</span>
+      <BadgeMedal achievement={a} unlocked={unlocked} secret={hidden} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center">
+          <span className="font-semibold truncate">{hidden ? "???" : a.title}</span>
+          {/* The medal, or the empty place for it, is decorative; say it. */}
+          <span className="sr-only">{unlocked ? "Unlocked" : "Locked"}</span>
+        </div>
+        <div className="text-xs mt-0.5 line-clamp-3">
+          {hidden ? "Hidden achievement" : a.description}
+        </div>
+        <div className="text-xs mt-1 font-data text-accent">+{a.xp} XP</div>
       </div>
-      <div className="text-xs mt-0.5 line-clamp-2">
-        {hidden ? "Hidden achievement" : a.description}
-      </div>
-      <div className="text-xs mt-1 font-data text-accent">+{a.xp} XP</div>
     </div>
   );
 }
@@ -629,26 +628,29 @@ function ChallengeCard({ c, def }: { c: ChallengeProgress; def: ChallengeDef | u
   return (
     <div
       className={cn(
-        "rounded-lg border p-3",
+        "flex items-center gap-3 rounded-lg border p-3",
         c.completed ? "border-accent/40 bg-accent/5" : "border-border bg-surface"
       )}
     >
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-sm font-semibold text-text">{title}</span>
-        <Badge variant="outline" className="font-data">
-          +{c.xp} XP
-        </Badge>
-      </div>
-      <div className="text-xs text-sub mb-2">{description}</div>
-      <div className="flex items-center gap-2">
-        <Progress
-          value={c.goal > 0 ? (c.progress / c.goal) * 100 : 100}
-          aria-label={`${title} progress`}
-          className="h-1.5 flex-1"
-        />
-        <span className="text-xs font-data text-text">
-          {c.progress} / {c.goal}
-        </span>
+      <ChallengeFlag progress={c.progress} goal={c.goal} done={c.completed} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <span className="text-sm font-semibold text-text">{title}</span>
+          <Badge variant="outline" className="font-data">
+            +{c.xp} XP
+          </Badge>
+        </div>
+        <div className="text-xs text-sub mb-2">{description}</div>
+        <div className="flex items-center gap-2">
+          <Progress
+            value={c.goal > 0 ? (c.progress / c.goal) * 100 : 100}
+            aria-label={`${title} progress`}
+            className="meter-sm flex-1"
+          />
+          <span className="text-xs font-data text-text">
+            {c.progress} / {c.goal}
+          </span>
+        </div>
       </div>
     </div>
   );

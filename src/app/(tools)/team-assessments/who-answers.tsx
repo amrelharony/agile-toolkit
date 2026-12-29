@@ -19,6 +19,10 @@
 import { useId } from "react";
 import { LIVE_PICKER_REASON } from "@/components/assessments/use-loaded-instruments";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import {
+  ANSWERED_BY_STAKEHOLDERS,
+  ANSWERED_BY_TEAM,
+} from "@/lib/ink/drawings/options/team-assessments";
 import { TEAM_ASSESSMENT_STAKEHOLDER_NOTE } from "@/lib/site/assessment-disclosure";
 import type { AssessmentRound } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
@@ -49,6 +53,7 @@ export function pairFromKey(key: string | undefined): string | null {
 }
 
 const LABELS: Record<WhoAnswers, string> = { team: "The team", stakeholders: "Stakeholders" };
+const PICTURES = { team: ANSWERED_BY_TEAM, stakeholders: ANSWERED_BY_STAKEHOLDERS };
 
 export function WhoAnswersField({
   value,
@@ -79,6 +84,7 @@ export function WhoAnswersField({
       </span>
     ),
     ariaLabel: LABELS[v],
+    art: PICTURES[v],
     disabled: busy,
   });
   return (

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Activity, AlertTriangle, Archive, Clock, Plus, ToggleLeft } from "lucide-react";
+import { Activity, Clock, Plus, ToggleLeft } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
@@ -39,6 +39,12 @@ import {
 } from "@/lib/flags/model";
 import { FEATURE_FLAG_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import {
+  DAY_CROSSED,
+  LIVE,
+  STALE,
+  TAKEN_DOWN,
+} from "@/lib/ink/drawings/options/feature-flag-tracker";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_FEATURE_FLAGS } from "@/lib/mascot/pictures/feature-flags";
 import { AMR_NEEDS_AN_OWNER } from "@/lib/mascot/pictures/needs-an-owner";
@@ -396,6 +402,7 @@ export function FeatureFlagTrackerClient() {
                 today={today}
                 releases={options}
                 offerAddToRoster={!preview}
+                explain
               />
             </ItemForm>
           </div>
@@ -417,7 +424,7 @@ export function FeatureFlagTrackerClient() {
             <KpiGrid cols={4} gap="lg">
               <StatCard
                 variant="compact"
-                icon={ToggleLeft}
+                art={LIVE}
                 label="Not retired"
                 value={summary.live}
                 hint={`${summary.on} on · ${summary.off} off`}
@@ -425,7 +432,7 @@ export function FeatureFlagTrackerClient() {
               />
               <StatCard
                 variant="compact"
-                icon={AlertTriangle}
+                art={STALE}
                 label="Stale"
                 value={summary.stale}
                 hint={summary.exempt > 0 ? `${summary.exempt} exempt` : undefined}
@@ -433,14 +440,14 @@ export function FeatureFlagTrackerClient() {
               />
               <StatCard
                 variant="compact"
-                icon={Clock}
+                art={DAY_CROSSED}
                 label="Past removal date"
                 value={summary.pastRemoval}
                 tone={summary.pastRemoval > 0 ? "danger" : "default"}
               />
               <StatCard
                 variant="compact"
-                icon={Archive}
+                art={TAKEN_DOWN}
                 label="Retired this quarter"
                 value={summary.retiredThisQuarter}
                 hint={`${summary.retired} retired in all`}

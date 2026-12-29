@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   type MutableRefObject,
 } from "react";
-import { Award, Crown, Flag, Sparkles, TrendingUp, X, type LucideIcon } from "lucide-react";
+import { X } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
@@ -19,17 +19,25 @@ import { cornerAt } from "@/components/agent/mascot/amr-corner";
 import { CHIP_MS, useMomentStore, type MomentShown } from "@/lib/notify/moment-scheduler";
 import { momentChipText } from "@/lib/notify/copy";
 import { useActivityUiStore } from "@/lib/stores/activity-ui-store";
-import { InkTick } from "@/components/ink/ink-tick";
+import { InkArt } from "@/components/ink/ink-art";
+import { ACTIVITY_ART, NOTE } from "@/lib/ink/drawings/options/notify";
 
-/** Moments that mean something got finished get a tick written by hand. */
-const TICK_KINDS = new Set(["achievement", "challenge"]);
-
-const KIND_ICON: Record<string, LucideIcon> = {
-  "level-up": TrendingUp,
-  achievement: Award,
-  challenge: Flag,
-  prestige: Crown,
-};
+/**
+ * Moments that mean something got finished: the tick on their picture, its last
+ * line, is written in by hand. The picture under it is there from the start.
+ */
+const TICKED = new Map(
+  ["achievement", "challenge"].map((kind) => {
+    const art = ACTIVITY_ART[kind];
+    return [
+      kind,
+      {
+        picture: { ...art, strokes: art.strokes.slice(0, -1) },
+        tick: { ...art, strokes: art.strokes.slice(-1) },
+      },
+    ];
+  })
+);
 
 /** A horizontal swipe this long (px) dismisses the chip. */
 const SWIPE_PX = 40;
@@ -156,8 +164,8 @@ function ChipBody({
   setHeld: (held: boolean) => void;
   swipeFrom: MutableRefObject<number | null>;
 }) {
-  const Icon = KIND_ICON[moment.kind] ?? Sparkles;
   const text = momentChipText(moment.title);
+  const ticked = TICKED.get(moment.kind);
   // Held open while the pointer or focus is on either button.
   const hold = {
     onPointerEnter: () => setHeld(true),
@@ -173,7 +181,7 @@ function ChipBody({
     <div
       data-moment-chip
       data-rarity={moment.rarity}
-      className="pointer-events-auto flex max-w-full items-center gap-1 rounded-[var(--panel-radius)] border border-border bg-surface py-1 pl-3 pr-1 text-sm text-text shadow-lg"
+      className="pointer-events-auto flex max-w-full items-center gap-1 rounded-[var(--panel-radius)] border border-border bg-surface py-1 pl-2 pr-1 text-sm text-text shadow-lg"
     >
       <button
         type="button"
@@ -191,13 +199,18 @@ function ChipBody({
         onPointerCancel={() => {
           swipeFrom.current = null;
         }}
-        className="flex min-h-[44px] min-w-0 touch-pan-y items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="flex min-h-[44px] min-w-0 touch-pan-y items-center gap-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        {TICK_KINDS.has(moment.kind) ? (
-          <InkTick className="h-5 w-5" />
-        ) : (
-          <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden />
-        )}
+        <span className="relative h-7 w-7 shrink-0">
+          <InkArt
+            drawing={ticked?.picture ?? ACTIVITY_ART[moment.kind] ?? NOTE}
+            still
+            className="h-full w-full"
+          />
+          {ticked && (
+            <InkArt drawing={ticked.tick} delay={120} className="absolute inset-0 h-full w-full" />
+          )}
+        </span>
         <span className="truncate">{text}</span>
       </button>
       <button

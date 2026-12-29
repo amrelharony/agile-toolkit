@@ -22,6 +22,7 @@ import {
   weeksForRecord,
   type ForecastRecord,
 } from "@/lib/sprints/forecast-record";
+import { RecordChart } from "./planner-art";
 
 const RESULT = { below: "Below Commit", commit: "Commit met", coin: "Both met" };
 
@@ -88,6 +89,7 @@ export function TrackRecordCard({
             Too few of these weeks had finished work before them to make a forecast from.
           </p>
         )}
+        {record.checks.length > 0 && <RecordChart checks={record.checks} />}
         {record.checks.length > 0 && (
           <ChartDataTable
             table={{

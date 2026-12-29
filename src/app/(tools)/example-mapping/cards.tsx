@@ -2,7 +2,8 @@
 
 import { forwardRef, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/motion/transition-link";
-import { Check, CircleHelp, ListChecks, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { Check, ListChecks, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { PaperClip } from "@/components/ink/paper-clip";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/stories/fields";
 import { cn } from "@/lib/utils";
 import { focusBeside, focusSoon } from "@/lib/utils/focus-soon";
+import { PLAIN_PAPER, QuestionMark, cardPaper } from "./map-art";
 
 export const SELECT_CLASS =
   "flex h-11 pointer-fine:md:h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base pointer-fine:md:text-sm text-text shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
@@ -236,8 +238,12 @@ function EditableText({
 const addField = (scope: Element | null | undefined) =>
   scope?.querySelector<HTMLElement>("form input");
 
+/** How far in the cards under a rule stand (`ink-tree`), for what is not one of them. */
+export const UNDER_RULE = "ml-1 pl-3 md:ml-2 md:pl-6";
+
 /* ── Rule card ───────────────────────────────────────────────────────── */
 
+/** A rule's blue card, and what hangs under it. */
 export function RuleCard({
   rule,
   index,
@@ -260,42 +266,48 @@ export function RuleCard({
 }) {
   const cardRef = useRef<HTMLLIElement>(null);
   return (
+    // Printed, a rule with many examples may run on over the page: no card of it is cut.
     <li
       ref={cardRef}
-      className="flex min-w-0 flex-col gap-2 rounded-lg border border-info/40 bg-info/10 p-3"
+      className="flex min-w-0 flex-col gap-2 print:break-inside-auto"
       data-rule-id={rule.id}
     >
-      <div className="flex items-start gap-2">
-        <span className="mt-0.5 shrink-0 text-xs font-semibold text-info">Rule {index + 1}</span>
-        <EditableText text={rule.text} label="Rule" onSave={onEdit} className="font-medium" />
-        <IconButton
-          label={`Delete the rule “${rule.text}” and its examples`}
-          icon={<Trash2 aria-hidden="true" />}
-          variant="ghost"
-          size="icon"
-          className="shrink-0"
-          onClick={() => {
-            // The field that adds a rule stands above the list.
-            const section = cardRef.current?.parentElement?.parentElement;
-            focusBeside(cardRef.current, () => addField(section));
-            onDelete();
-          }}
-        />
+      <div className="ink-note px-3 pb-2 print:break-after-avoid" style={cardPaper("rule")}>
+        {/* An index card: its number above the ruled line, the rule under it. */}
+        <span className="-mx-3 block border-b border-sub px-3 py-1 text-xs font-semibold text-text">
+          Rule {index + 1}
+        </span>
+        <div className="flex items-start gap-2 pt-2">
+          <EditableText text={rule.text} label="Rule" onSave={onEdit} className="font-medium" />
+          <IconButton
+            label={`Delete the rule “${rule.text}” and its examples`}
+            icon={<Trash2 aria-hidden="true" />}
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            onClick={() => {
+              // The field that adds a rule stands above the list.
+              const section = cardRef.current?.parentElement?.parentElement;
+              focusBeside(cardRef.current, () => addField(section));
+              onDelete();
+            }}
+          />
+        </div>
+        {split && (
+          <p className="flex flex-wrap items-center gap-2 pt-1.5 text-xs text-sub">
+            <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+            Split already: a story of its own.
+            <Link
+              href={split.href}
+              className="min-touch-coarse inline-flex items-center rounded text-accent underline-offset-2 hover:underline"
+            >
+              Open
+            </Link>
+          </p>
+        )}
       </div>
-      {split && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-sub">
-          <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-          Split already: a story of its own.
-          <Link
-            href={split.href}
-            className="min-touch-coarse inline-flex items-center rounded text-accent underline-offset-2 hover:underline"
-          >
-            Open
-          </Link>
-        </p>
-      )}
       {children}
-      {actions}
+      {actions && <div className={UNDER_RULE}>{actions}</div>}
     </li>
   );
 }
@@ -303,9 +315,9 @@ export function RuleCard({
 /* ── Example card ────────────────────────────────────────────────────── */
 
 /**
- * A green card under a rule. "Write as Given, When, Then" opens the three
- * parts (each needed, each at most 1,000 characters); a structured example
- * shows them under its line.
+ * A green card hanging under its rule. "Write as Given, When, Then" opens the
+ * three parts (each needed, each at most 1,000 characters); a structured
+ * example shows them under its line, each on a ruled line of its own.
  */
 export function ExampleCard({
   example,
@@ -328,75 +340,77 @@ export function ExampleCard({
   };
   const structured = isStructured(example);
   return (
-    <li
-      ref={cardRef}
-      className="flex min-w-0 flex-col gap-1.5 rounded-md border border-success/40 bg-success/10 p-2"
-      data-example-id={example.id}
-    >
-      <div className="flex items-start gap-2">
-        <EditableText text={example.text} label="Example" onSave={onEdit} />
-        <IconButton
-          label={`Delete the example “${example.text}”`}
-          icon={<Trash2 aria-hidden="true" />}
-          variant="ghost"
-          size="icon"
-          className="shrink-0"
-          onClick={() => {
-            const rule = cardRef.current?.closest("[data-rule-id]");
-            focusBeside(cardRef.current, () => addField(rule));
-            onDelete();
-          }}
-        />
+    <li ref={cardRef} className="min-w-0" data-example-id={example.id}>
+      <div className="ink-note flex flex-col gap-1.5 px-2.5 py-2" style={cardPaper("example")}>
+        <div className="flex items-start gap-2">
+          <EditableText text={example.text} label="Example" onSave={onEdit} />
+          <IconButton
+            label={`Delete the example “${example.text}”`}
+            icon={<Trash2 aria-hidden="true" />}
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            onClick={() => {
+              const rule = cardRef.current?.closest("[data-rule-id]");
+              focusBeside(cardRef.current, () => addField(rule));
+              onDelete();
+            }}
+          />
+        </div>
+        {structured && !open && (
+          <dl className="text-xs text-sub">
+            {GWT_PARTS.map((p) => (
+              <div
+                key={p}
+                className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2 border-t border-sub/50 py-1"
+              >
+                <dt className="font-semibold text-text">{GWT_LABEL[p]}</dt>
+                <dd className="min-w-0 break-words">{example[p]}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {open ? (
+          <GwtForm
+            initial={
+              structured
+                ? { given: example.given ?? "", when: example.when ?? "", then: example.then ?? "" }
+                : EMPTY_GWT_DRAFT
+            }
+            onSave={(d) => {
+              onGwt(d);
+              close();
+            }}
+            onCancel={close}
+            onClear={
+              structured
+                ? () => {
+                    onGwt(null);
+                    close();
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          <Button
+            ref={openRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            // Its words start level with the card's, and wrap in a narrow one.
+            className="-ml-1.5 max-w-full self-start whitespace-normal px-1.5 text-start md-fine:h-auto"
+            aria-expanded={false}
+            onClick={() => {
+              setOpen(true);
+              focusSoon(() => cardRef.current?.querySelector("textarea"));
+            }}
+          >
+            <ListChecks aria-hidden="true" />
+            {structured ? "Edit Given, When, Then" : "Write as Given, When, Then"}
+            <span className="sr-only">: {example.text}</span>
+          </Button>
+        )}
       </div>
-      {structured && !open && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-xs text-sub">
-          {GWT_PARTS.map((p) => (
-            <div key={p} className="contents">
-              <dt className="font-semibold text-text">{GWT_LABEL[p]}</dt>
-              <dd className="min-w-0 break-words">{example[p]}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {open ? (
-        <GwtForm
-          initial={
-            structured
-              ? { given: example.given ?? "", when: example.when ?? "", then: example.then ?? "" }
-              : EMPTY_GWT_DRAFT
-          }
-          onSave={(d) => {
-            onGwt(d);
-            close();
-          }}
-          onCancel={close}
-          onClear={
-            structured
-              ? () => {
-                  onGwt(null);
-                  close();
-                }
-              : undefined
-          }
-        />
-      ) : (
-        <Button
-          ref={openRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          aria-expanded={false}
-          onClick={() => {
-            setOpen(true);
-            focusSoon(() => cardRef.current?.querySelector("textarea"));
-          }}
-        >
-          <ListChecks aria-hidden="true" />
-          {structured ? "Edit Given, When, Then" : "Write as Given, When, Then"}
-          <span className="sr-only">: {example.text}</span>
-        </Button>
-      )}
     </li>
   );
 }
@@ -451,6 +465,10 @@ function GwtForm({
 
 /* ── Question card ───────────────────────────────────────────────────── */
 
+/**
+ * A red card with its question mark. Answered, it is a plain card with a tick and
+ * the answer on a slip clipped under it; dropped, it is struck through.
+ */
 export function QuestionCard({
   question,
   ruleText,
@@ -490,19 +508,25 @@ export function QuestionCard({
   const open = question.status === "open";
   return (
     <li
-      className={cn(
-        "flex min-w-0 flex-col gap-1.5 rounded-md border p-2",
-        open ? "border-danger/40 bg-danger/10" : "border-border bg-card"
-      )}
+      className="ink-note flex min-w-0 flex-col gap-1.5 p-2.5"
+      style={open ? cardPaper("question") : PLAIN_PAPER}
       ref={cardRef}
       data-question-id={question.id}
     >
       <div className="flex items-start gap-2">
-        <CircleHelp
-          className={cn("mt-0.5 h-4 w-4 shrink-0", open ? "text-danger" : "text-sub")}
-          aria-hidden="true"
+        {/* On a level with one line of text, whose touch target is 44 px high. */}
+        <span className="shrink-0 pointer-coarse:mt-1.5">
+          <QuestionMark status={question.status} />
+        </span>
+        <EditableText
+          text={question.text}
+          label="Question"
+          onSave={onEdit}
+          className={cn(
+            "mt-1.5 pointer-coarse:mt-0",
+            question.status === "dropped" && "text-sub line-through"
+          )}
         />
-        <EditableText text={question.text} label="Question" onSave={onEdit} />
         <IconButton
           label={`Delete the question “${question.text}”`}
           icon={<Trash2 aria-hidden="true" />}
@@ -522,7 +546,8 @@ export function QuestionCard({
         {ruleText ? ` · about “${ruleText}”` : ""}
       </p>
       {question.answer && !answering && (
-        <p className="whitespace-pre-line text-sm text-text">
+        <p className="ink-note relative ml-3 mt-3 whitespace-pre-line bg-card px-3 pb-2 pt-2.5 text-sm text-text shadow-none">
+          <PaperClip className="-top-4 right-4" />
           <span className="font-semibold">Answer: </span>
           {question.answer}
         </p>

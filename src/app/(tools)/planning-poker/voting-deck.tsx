@@ -11,6 +11,9 @@
 
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
+import { ChosenTick } from "@/components/ink/choice-picture";
+import { CardArt, CardBack, cardLevel, drawnOnly } from "@/components/ink/play-card";
+import { cn } from "@/lib/utils";
 
 function CardFace({
   value,
@@ -23,27 +26,22 @@ function CardFace({
   selected: boolean;
   small: boolean;
 }) {
-  return faceDown ? (
-    <div
-      className="absolute inset-1 rounded-lg overflow-hidden"
-      // Theme variables, so the card back reads in every theme: the stripes
-      // mix the secondary text colour into the deep surface (the light
-      // theme's two surfaces were too close to see as stripes).
-      style={{
-        background:
-          "repeating-linear-gradient(45deg, color-mix(in srgb, var(--sub) 22%, var(--surface-deep)) 0px, color-mix(in srgb, var(--sub) 22%, var(--surface-deep)) 4px, var(--surface-deep) 4px, var(--surface-deep) 8px)",
-      }}
-    />
-  ) : (
-    <span
-      className={[
-        "font-data font-bold tabular-nums leading-none z-10",
-        faceSize(value, small),
-        selected ? "text-accent" : "text-text",
-      ].join(" ")}
-    >
-      {value}
-    </span>
+  if (faceDown) return <CardBack />;
+  // A mug says it all: its emoji stays for a screen reader, and for search.
+  const drawn = drawnOnly(value);
+  return (
+    <>
+      <CardArt value={value} selected={selected} />
+      <span
+        className={[
+          "font-data font-bold tabular-nums leading-none z-10",
+          drawn ? "sr-only" : faceSize(value, small),
+          selected ? "text-accent" : "text-text",
+        ].join(" ")}
+      >
+        {value}
+      </span>
+    </>
   );
 }
 
@@ -55,9 +53,10 @@ function CardFace({
 function faceSize(value: string, small: boolean): string {
   const longest = Math.max(...value.split(/\s+/).map((w) => w.length));
   if (longest <= 3 && value.length <= 7) return small ? "text-sm" : "text-2xl";
-  const wraps = "min-w-0 px-0.5 text-center [overflow-wrap:anywhere]";
-  if (small) return `${wraps} line-clamp-5 text-xs`;
-  return `${wraps} ${longest <= 5 ? "text-base" : longest <= 7 ? "text-sm" : "text-xs"}`;
+  const wraps = "min-w-0 text-center [overflow-wrap:anywhere]";
+  // "Medium" is the longest word that still fits a small card on one line.
+  if (small) return `${wraps} line-clamp-5 text-xs tracking-tight`;
+  return `${wraps} px-0.5 ${longest <= 5 ? "text-base" : longest <= 7 ? "text-sm" : "text-xs"}`;
 }
 
 /**
@@ -88,16 +87,20 @@ export function PlayingCard({
   const w = small ? 48 : 64;
   const h = small ? 68 : 90;
   const className = [
-    "relative rounded-xl border-2 flex items-center justify-center shrink-0 select-none",
+    "relative rounded-[9px] border-2 flex items-center justify-center shrink-0 select-none",
+    // A number stands in the corners too, as on a real card, where it has room.
+    !faceDown && !small && cardLevel(value) !== null && "play-index",
     onSelect
       ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
       : "cursor-default",
     faceDown
-      ? "bg-surface border-border"
+      ? "bg-card border-text/70"
       : selected
-        ? "bg-surface-deep border-accent shadow-lg shadow-accent/40"
-        : "bg-surface-hover border-border hover:border-accent/40",
-  ].join(" ");
+        ? "bg-card border-accent shadow-lg"
+        : "bg-card border-text/70 hover:border-accent",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const face = <CardFace value={value} faceDown={faceDown} selected={selected} small={small} />;
 
   if (!onSelect) {
@@ -107,6 +110,7 @@ export function PlayingCard({
         transition={{ type: "spring", stiffness: 300, damping: 20 }}
         style={{ width: w, height: h, rotate: rotation }}
         className={className}
+        data-index={value}
       >
         {face}
       </motion.div>
@@ -127,9 +131,66 @@ export function PlayingCard({
       transition={{ type: "spring", stiffness: 300, damping: 20 }}
       style={{ width: w, height: h, rotate: rotation }}
       className={className}
+      data-index={value}
     >
       {face}
+      {selected && <ChosenTick className="absolute -right-2.5 -top-2.5 z-10 h-6 w-6" />}
     </motion.button>
+  );
+}
+
+/** A revealed card on the big screen, read from across a room. */
+export function BigCard({ value }: { value: string }) {
+  const long = value.trim().length;
+  return (
+    <span className="relative flex h-[8.4rem] w-24 shrink-0 items-center justify-center overflow-hidden rounded-[13px] border-[3px] border-text/80 bg-card shadow-lg">
+      <CardArt value={value} />
+      <span
+        className={cn(
+          "relative min-w-0 px-1 text-center font-data font-bold leading-none text-text [overflow-wrap:anywhere]",
+          drawnOnly(value)
+            ? "sr-only"
+            : long <= 2
+              ? "text-5xl"
+              : long <= 3
+                ? "text-4xl"
+                : long <= 6
+                  ? "text-xl"
+                  : "text-base"
+        )}
+      >
+        {value}
+      </span>
+    </span>
+  );
+}
+
+/** The place on the table of someone who hasn't played a card: its outline, no card. */
+export function EmptyCardPlace({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-empty-place=""
+      className={cn(
+        "block h-[68px] w-12 shrink-0 rounded-[9px] border-2 border-dashed border-sub",
+        className
+      )}
+    />
+  );
+}
+
+/** A card's back beside a line of text: a vote is in, and stays face down. */
+export function MiniCardBack({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative block h-6 w-[1.05rem] shrink-0 overflow-hidden rounded-[3px] border-[1.5px] border-text/70 bg-card",
+        className
+      )}
+    >
+      <CardBack />
+    </span>
   );
 }
 

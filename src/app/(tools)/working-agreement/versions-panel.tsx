@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { InkArt } from "@/components/ink/ink-art";
 import { BlurInput, BlurTextarea } from "@/components/shared/blur-fields";
 import type { CharterVersionRule, WorkingAgreement } from "@/lib/stores/workspace-types";
 import {
@@ -17,8 +18,11 @@ import {
   versionConsentWords,
   type VersionDiff,
 } from "@/lib/working-agreement/model";
+import { VERSION_ART } from "@/lib/ink/drawings/options/working-agreement";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { CATEGORY_LABEL } from "./catalog";
+import { sealOf } from "./charter";
+import { ChangeMark } from "./marks";
 
 const DRAFT = "draft";
 
@@ -28,33 +32,49 @@ export function DiffList({ diff, label }: { diff: VersionDiff; label: string }) 
   return (
     <ul className="space-y-1 text-sm" aria-label={label}>
       {diff.added.map((r) => (
-        <li key={`a:${r.id}`}>
-          <span className="font-medium text-success">Added: </span>
-          {r.text}
+        <li key={`a:${r.id}`} className="flex gap-2">
+          <ChangeMark change="added" />
+          <span className="min-w-0">
+            <span className="font-medium text-success">Added: </span>
+            {r.text}
+          </span>
         </li>
       ))}
       {diff.removed.map((r) => (
-        <li key={`r:${r.id}`}>
-          <span className="font-medium text-danger">Removed: </span>
-          <span className="line-through decoration-danger/60">{r.text}</span>
+        <li key={`r:${r.id}`} className="flex gap-2">
+          <ChangeMark change="removed" />
+          <span className="min-w-0">
+            <span className="font-medium text-danger">Removed: </span>
+            <span className="line-through decoration-danger/60">{r.text}</span>
+          </span>
         </li>
       ))}
       {diff.reworded.map((c) => (
-        <li key={`w:${c.after.id}`}>
-          <span className="font-medium text-warning">Reworded: </span>
-          <span className="text-sub line-through">{c.before.text}</span> → {c.after.text}
+        <li key={`w:${c.after.id}`} className="flex gap-2">
+          <ChangeMark change="reworded" />
+          <span className="min-w-0">
+            <span className="font-medium text-warning">Reworded: </span>
+            <span className="text-sub line-through">{c.before.text}</span> → {c.after.text}
+          </span>
         </li>
       ))}
       {diff.recategorised.map((c) => (
-        <li key={`c:${c.after.id}`}>
-          <span className="font-medium text-info">Moved: </span>
-          {c.after.text} ({CATEGORY_LABEL[c.before.category]} → {CATEGORY_LABEL[c.after.category]})
+        <li key={`c:${c.after.id}`} className="flex gap-2">
+          <ChangeMark change="moved" />
+          <span className="min-w-0">
+            <span className="font-medium text-info">Moved: </span>
+            {c.after.text} ({CATEGORY_LABEL[c.before.category]} → {CATEGORY_LABEL[c.after.category]}
+            )
+          </span>
         </li>
       ))}
       {diff.redescribed.map((c) => (
-        <li key={`d:${c.after.id}`}>
-          <span className="font-medium text-sub">Description changed: </span>
-          {c.after.text}
+        <li key={`d:${c.after.id}`} className="flex gap-2">
+          <ChangeMark change="redescribed" />
+          <span className="min-w-0">
+            <span className="font-medium text-sub">Description changed: </span>
+            {c.after.text}
+          </span>
         </li>
       ))}
     </ul>
@@ -181,29 +201,39 @@ export function VersionsPanel({
           >
             Published versions
           </h3>
-          <ul className="space-y-1 text-sm text-text" aria-label="Published versions">
+          <ul className="space-y-2 text-sm text-text" aria-label="Published versions">
             {[...versions].reverse().map((v) => {
               // A version published before consent was kept with it says nothing about it.
               const words = versionConsentWords(v);
               return (
-                <li key={v.version}>
-                  v{v.version}
-                  <span className="text-sub">
-                    {" "}
-                    · {dayLabel(v.publishedAt, true)} · {v.rules.length}{" "}
-                    {v.rules.length === 1 ? "rule" : "rules"}
-                  </span>
-                  {words && (
-                    <span className={versionConsent(v)?.proposal ? "text-warning" : "text-success"}>
+                <li key={v.version} className="flex items-center gap-3">
+                  <InkArt
+                    drawing={VERSION_ART[sealOf(v)]}
+                    still
+                    rich
+                    className="h-11 w-11 shrink-0"
+                  />
+                  <span className="min-w-0">
+                    v{v.version}
+                    <span className="text-sub">
                       {" "}
-                      · {words}
+                      · {dayLabel(v.publishedAt, true)} · {v.rules.length}{" "}
+                      {v.rules.length === 1 ? "rule" : "rules"}
                     </span>
-                  )}
+                    {words && (
+                      <span
+                        className={versionConsent(v)?.proposal ? "text-warning" : "text-success"}
+                      >
+                        {" "}
+                        · {words}
+                      </span>
+                    )}
+                  </span>
                 </li>
               );
             })}
           </ul>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3 print:break-inside-avoid">
             <div className="flex flex-col gap-1">
               <label htmlFor={fromId} className="text-xs font-medium text-sub">
                 Compare

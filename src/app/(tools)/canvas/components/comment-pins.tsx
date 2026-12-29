@@ -1,8 +1,9 @@
 "use client";
 
 import { memo } from "react";
-import { MessageCircle, CheckCircle2 } from "lucide-react";
 import type { Camera } from "@/lib/geometry/bbox";
+import { nib } from "@/lib/ink/draft";
+import { IDENTITY_INK } from "@/lib/squads/colors";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { pinWorldPoint } from "@/lib/whiteboard/comment-pin";
 import { BOARD_Z } from "../lib/layers";
@@ -10,6 +11,56 @@ import { PIN_TOUCH_HIT_CLASS } from "../lib/touch-hit";
 
 /** A pin's size, px on screen at every zoom. */
 export const PIN_PX = 24;
+
+/** A balloon in that box, its tail a little out of it: the spot it speaks of is under the tip. */
+const BALLOON =
+  "M12.2 29Q9.8 25 7.2 22.4Q0.4 19.2 0.6 11.6Q1.6 0.6 12.4 0.6Q23.6 1.2 23.4 12Q22.8 19.6 16.6 22.4Q14 25 12.2 29Z";
+const TICK = nib("M6.8 12.2Q9 14.4 10.6 17Q13 11 17.8 6.8", 3, 5);
+
+/** The pin itself: how many messages are in it, or a tick on bare paper once it's resolved. */
+function Pin({ count, resolved, active }: { count: number; resolved: boolean; active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={PIN_PX}
+      height={PIN_PX}
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      data-comment-pin={resolved ? "resolved" : count}
+      style={{ display: "block", overflow: "visible", pointerEvents: "none" }}
+    >
+      <path
+        d={BALLOON}
+        fill="none"
+        stroke={active ? "var(--accent)" : "var(--card)"}
+        strokeWidth={active ? 8 : 5}
+      />
+      <path
+        d={BALLOON}
+        fill={resolved ? "var(--card)" : "var(--pigment-warning)"}
+        stroke="var(--text)"
+        strokeWidth={1.75}
+      />
+      {resolved ? (
+        <path className="ink-fill-success" d={TICK} />
+      ) : (
+        <text
+          x={12}
+          y={16.4}
+          textAnchor="middle"
+          fontSize={count > 99 ? 12 : 13}
+          fontWeight={700}
+          fill={IDENTITY_INK}
+          // Three signs are as wide as the pin: drawn closer.
+          {...(count > 99 && { textLength: 18, lengthAdjust: "spacingAndGlyphs" as const })}
+        >
+          {count > 99 ? "99+" : count}
+        </text>
+      )}
+    </svg>
+  );
+}
 
 interface Props {
   threads: readonly WhiteboardCommentThread[];
@@ -22,8 +73,9 @@ interface Props {
 }
 
 /**
- * Comment pins drawn at each thread's world position. Resolved threads
- * show a check icon and dim out. Click a pin to open it in the drawer.
+ * Comment pins drawn at each thread's world position: a balloon with how
+ * many messages are in it. A resolved one is bare paper with a tick. Click
+ * a pin to open it in the drawer.
  *
  * If a thread carries an `objectId` we resolve the current world position
  * from the live object (so dragging the object moves its pin); otherwise
@@ -66,27 +118,11 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
               top: y - PIN_PX / 2,
               width: PIN_PX,
               height: PIN_PX,
-              borderRadius: "50% 50% 50% 4px",
-              background: t.resolved ? "rgba(52, 211, 153, 0.85)" : "rgba(245, 158, 11, 0.95)",
-              border: active ? "2px solid var(--accent)" : "1.5px solid rgba(0,0,0,0.6)",
-              color: "#0b0f17",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
               cursor: "pointer",
               zIndex: BOARD_Z.commentPins,
-              boxShadow: "0 2px 6px rgba(0,0,0,0.4)",
-              transform: "rotate(-45deg)",
-              opacity: t.resolved ? 0.7 : 1,
             }}
           >
-            <div style={{ transform: "rotate(45deg)", display: "flex" }}>
-              {t.resolved ? (
-                <CheckCircle2 className="w-3 h-3" />
-              ) : (
-                <MessageCircle className="w-3 h-3" />
-              )}
-            </div>
+            <Pin count={t.comments.length} resolved={!!t.resolved} active={active} />
           </button>
         );
       })}

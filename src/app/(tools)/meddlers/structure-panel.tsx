@@ -9,9 +9,11 @@
  * it. Every remove and spread has Undo.
  */
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Copy, Plus, Shuffle, Trash2 } from "lucide-react";
-import { CellBoard } from "@/components/boards/cell-board";
+import { lanePaint } from "@/components/boards/board-art";
+import { CellBoard, type BoardArt } from "@/components/boards/cell-board";
+import { PersonMark } from "@/components/boards/person-mark";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -56,7 +58,16 @@ import { focusSoon } from "@/lib/utils/focus-soon";
 import { hashSeed } from "@/lib/utils/random";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type GameHandle } from "./game-handle";
+import { TodaysTeams, TypeShape, todaysPaints } from "./structure-picture";
 import { cantLoad } from "@/lib/utils/cant-load";
+
+/** A team's shape, name, type and button in a line; without the shape, or one under another, where there is less room. */
+const TEAM_ROW =
+  "grid min-w-0 grid-cols-1 gap-2 @[21rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @[21rem]:items-end @xl:grid-cols-[2.5rem_minmax(0,1fr)_12rem_8.5rem]";
+
+/** From a tablet up the teams wrap onto a second row where they would be cut off or break "Person 1" in two. */
+const TEAMS_WRAP =
+  "md:[&_.scroll-x-snap]:!grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -88,6 +99,21 @@ export function StructurePanel({
     type: "",
   });
   const unplaced = unplacedIn(game, s);
+  // People wear their team of today in every structure; only today's teams wear a paint themselves.
+  const teamPaint = (i: number) => (s.today ? lanePaint(i) : undefined);
+  const art = useMemo((): BoardArt => {
+    const paints = todaysPaints(game);
+    const place = new Map(s.teams.map((t, i) => [t.id, i]));
+    const teamOf = (id: string) => s.teams[place.get(id) ?? -1];
+    return {
+      lead: (c) => <PersonMark label={c.text} tone={paints.get(c.id)} />,
+      lane: (l) => {
+        const type = teamOf(l.id)?.type;
+        return type && <TypeShape type={type} />;
+      },
+      laneTone: (l) => (s.today ? lanePaint(place.get(l.id) ?? 0) : undefined),
+    };
+  }, [game, s]);
   const gaps = structureGaps(game).find((g) => g.structureId === s.id)?.lines ?? [];
 
   const report = (w: { ok: boolean; message?: string | null }) => {
@@ -259,17 +285,15 @@ export function StructurePanel({
         </label>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2 @container">
         <h3 className="text-sm font-medium text-text">Teams</h3>
         {s.teams.length === 0 && (
           <p className="text-sm text-sub">No teams yet. Add the first below.</p>
         )}
         <ul className="space-y-2">
           {s.teams.map((t, i) => (
-            <li
-              key={t.id}
-              className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
-            >
+            <li key={t.id} className={TEAM_ROW}>
+              <TypeShape type={t.type} paint={teamPaint(i)} className="mb-1.5 hidden @xl:block" />
               <TeamName
                 label={`Team ${i + 1}'s name`}
                 name={t.name}
@@ -326,11 +350,8 @@ export function StructurePanel({
           ))}
         </ul>
         {s.teams.length < MEDDLERS_MAX.teams && (
-          <div
-            data-new-team=""
-            className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
-          >
-            <Field label="New team">
+          <div data-new-team="" className={TEAM_ROW}>
+            <Field label="New team" className="@xl:col-start-2">
               {(props) => (
                 <Input
                   {...props}
@@ -379,11 +400,14 @@ export function StructurePanel({
         )}
       </div>
 
+      {s.teams.length > 0 && !s.today && <TodaysTeams game={game} />}
       {s.teams.length > 0 && (
         <CellBoard
           label={`Who is in which team in ${s.name}`}
           layout={boardLayout(s)}
           cards={boardCards(game, s)}
+          art={art}
+          className={TEAMS_WRAP}
           onChange={(next, { moved }) => {
             const w = write((g) => withCardPlaced(g, s.id, next, moved));
             report(w);

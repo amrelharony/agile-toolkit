@@ -62,6 +62,7 @@ import {
 import { policiesInput } from "./ai-input";
 import { SELECT_CLASS, TextField } from "./fields";
 import type { WorkflowController } from "./use-workflow";
+import { MixMeter, StageMap, TypeDot } from "./workflow-art";
 
 const LABEL: Record<TextKey, { label: string; hint?: string; placeholder?: string }> = {
   workItem: {
@@ -331,6 +332,18 @@ export function DowEditor({
 
       <fieldset className="space-y-3">
         <legend className="mb-1 text-sm font-medium text-text">Policies per stage</legend>
+        <StageMap
+          stages={stages.map((s) => {
+            const column = wipColumns(board).find((c) => c.label === s.label);
+            return {
+              ...s,
+              limit: (column && wipLimits[column.key]) || 0,
+              written: Boolean(
+                draft[draftKeys.enterKey(s.id)]?.trim() || draft[draftKeys.exitKey(s.id)]?.trim()
+              ),
+            };
+          })}
+        />
         {stages.map((s) => (
           <div key={s.id} className="rounded-lg border border-border p-3">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text">
@@ -554,10 +567,21 @@ export function DowEditor({
           The target mix applies to both boards: Flow Insights compares what you finish with it.
           Four whole numbers that add up to 100, or leave all four blank.
         </p>
-        {WORK_TYPES.map((t) => (
+        <MixMeter
+          parts={WORK_TYPES.map((t) => ({
+            id: t,
+            typed: draft[draftKeys.targetKey(t)],
+          }))}
+        />
+        {WORK_TYPES.map((t, i) => (
           <div key={t} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,7rem)]">
             <TextField
-              label={`${WORK_TYPE_LABEL[t]}: what it means here`}
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <TypeDot index={i} />
+                  {`${WORK_TYPE_LABEL[t]}: what it means here`}
+                </span>
+              }
               placeholder={WORK_TYPE_MEANING[t]}
               value={draft[draftKeys.meaningKey(t)] ?? ""}
               max={WORKFLOW_TEXT_MAX}

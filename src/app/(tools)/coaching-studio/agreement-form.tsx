@@ -56,7 +56,7 @@ export function AgreementForm({
         submitLabel="Start agreement"
         submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
         onCancel={onCancel}
-        className="space-y-4"
+        className="space-y-4 @container"
       >
         <Field label="Title" hint="Use a topic, not a name." error={errors.title} required>
           {(props) => (
@@ -69,7 +69,7 @@ export function AgreementForm({
             />
           )}
         </Field>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 @lg:grid-cols-3">
           <Field label="Coach" error={errors.coach} required>
             {(props) => (
               <Input

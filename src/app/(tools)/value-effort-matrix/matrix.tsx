@@ -7,6 +7,10 @@ import {
   type DragMatrixPlace,
   type PlaceHow,
 } from "@/components/shared/drag-matrix";
+import { InkArt } from "@/components/ink/ink-art";
+import { MapDot } from "@/components/ink/map-dot";
+import { BIG_BETS, FILL_INS, QUICK_WINS, TIME_WASTERS } from "@/lib/ink/drawings/options/matrix";
+import type { InkDrawing } from "@/lib/ink/types";
 import { cn } from "@/lib/utils";
 import type { MatrixAt } from "@/lib/utils/matrix";
 import {
@@ -30,32 +34,65 @@ export const QUADRANT_DOT: Record<ValueEffortQuadrant, string> = {
   fill_ins: "bg-sub",
   time_wasters: "bg-danger",
 };
-const UNPLACED_DOT = "bg-card border-2 border-sub";
+const UNPLACED_DOT = "bg-card border-2 border-dashed border-sub";
 
-/** The upper names sit under the row of dots at value 20, not behind it. */
-const UNDER_TOP_ROW = "pt-6 sm:pt-9";
+/** What a job in each quadrant is like, as its pane, its list and the legend draw it. */
+export const QUADRANT_ART: Record<ValueEffortQuadrant, InkDrawing> = {
+  quick_wins: QUICK_WINS,
+  big_bets: BIG_BETS,
+  fill_ins: FILL_INS,
+  time_wasters: TIME_WASTERS,
+};
 
 /**
- * Panes, top row high value: Quick Wins (low effort), Big Bets (high effort).
- * pl-7, pr-7: room beside the name for a corner dot on a phone too.
+ * Values are seven steps, so dots stand in seven rows. A pane's name and picture
+ * share the empty band between the outermost row and the next one: from the
+ * map's edge, 10.3% of its height, which is 20.7% of a pane's width.
  */
+const NAME = "@md:pt-[calc(20.7%-1.125rem)]";
+const LOW_NAME = "@md:flex @md:flex-col @md:justify-end @md:pb-[calc(20.7%-1.125rem)]";
+/** The pictures into the same band, beside the names (a narrow map has them in its legend). */
+const PICTURES = cn(
+  "[&_[role=group]_.ink-art]:hidden",
+  "@md:[&_[role=group]_.ink-art]:block",
+  "@md:[&_[role=group]_.ink-art]:h-10",
+  "@md:[&_[role=group]_.ink-art]:w-10",
+  "@md:[&_[role=group]_.ink-art]:opacity-100",
+  "@md:[&_[role=group]_div:nth-child(-n+2)>.ink-art]:bottom-auto",
+  "@md:[&_[role=group]_div:nth-child(-n+2)>.ink-art]:top-[calc(24.8%-1.25rem)]",
+  "@md:[&_[role=group]_div:nth-child(n+3)>.ink-art]:bottom-[calc(17.7%-1.25rem)]"
+);
+
+/** Panes, top row high value: Quick Wins (low effort), Big Bets (high effort). */
 const PANES: readonly [DragMatrixPane, DragMatrixPane, DragMatrixPane, DragMatrixPane] = [
   {
     id: "quick_wins",
     label: VE_LABEL.quick_wins,
-    className: cn("bg-success/5 pl-7 text-success", UNDER_TOP_ROW),
+    art: QUICK_WINS,
+    hint: "Do these first",
+    className: cn("bg-success/5 text-success @md:pl-16", NAME),
   },
   {
     id: "big_bets",
     label: VE_LABEL.big_bets,
-    className: cn("bg-accent/10 pr-7 text-accent", UNDER_TOP_ROW),
+    art: BIG_BETS,
+    hint: "Plan them as investments",
+    className: cn("bg-accent/10 text-accent @md:pr-16", NAME),
     align: "right",
   },
-  { id: "fill_ins", label: VE_LABEL.fill_ins, className: "bg-bg pl-7 text-sub" },
+  {
+    id: "fill_ins",
+    label: VE_LABEL.fill_ins,
+    art: FILL_INS,
+    hint: "When there's room",
+    className: cn("bg-bg text-sub @md:pl-16", LOW_NAME),
+  },
   {
     id: "time_wasters",
     label: VE_LABEL.time_wasters,
-    className: "bg-danger/5 pr-7 text-danger",
+    art: TIME_WASTERS,
+    hint: "Drop or rethink them",
+    className: cn("bg-danger/5 text-danger @md:pr-16", LOW_NAME),
     align: "right",
   },
 ];
@@ -74,7 +111,13 @@ const PLACES: readonly DragMatrixPlace[] = [
 ];
 
 /** A row as a matrix item: effort across, value up. */
-type MapItem = { id: string; title: string; quadrant: ValueEffortQuadrant | null } & {
+type MapItem = {
+  id: string;
+  title: string;
+  quadrant: ValueEffortQuadrant | null;
+  /** Its number in the lists under the map; none until it is placed. */
+  number?: number;
+} & {
   x: number | null;
   y: number | null;
 };
@@ -106,12 +149,14 @@ export function ValueEffortMap({
 }) {
   const items = useMemo<MapItem[]>(
     () =>
-      rows.map((r) => {
+      rows.map((r, i) => {
         const p = placeOf(r);
+        const quadrant = quadrantOf(r);
         return {
+          number: quadrant === null ? undefined : i + 1,
           id: r.row.id,
           title: r.row.title,
-          quadrant: quadrantOf(r),
+          quadrant,
           x: p.effort,
           y: p.value,
         };
@@ -119,37 +164,44 @@ export function ValueEffortMap({
     [rows]
   );
   return (
-    <DragMatrix<MapItem>
-      items={items}
-      xAxis={VE_EFFORT_AXIS}
-      yAxis={VE_VALUE_AXIS}
-      yLabel="↑ Value"
-      xLabel="Effort →"
-      label="Value × Effort matrix"
-      help={`Drag a dot, or focus it and use the arrow keys: Left and Right change effort, Up and Down change value (Shift moves 3). Value ${VE_HIGH_VALUE_FROM} or more and effort ${VE_HIGH_EFFORT_FROM} or more are high.`}
-      panes={PANES}
-      places={PLACES}
-      positionText={at}
-      itemName={(s) => s.title}
-      chipLabel={(s) => `${s.title}: not placed yet. Drag onto the matrix, or pick a quadrant.`}
-      dotClass={(s) => (s.quadrant ? QUADRANT_DOT[s.quadrant] : UNPLACED_DOT)}
-      selectedId={selectedId}
-      onSelect={onSelect}
-      onPlace={onPlace}
-      legend={
-        <ul className="flex flex-wrap justify-center gap-3 text-xs" aria-label="Quadrant legend">
-          {VE_QUADRANTS.map((q) => (
-            <li key={q} className="flex items-center gap-1.5 text-sub">
-              <span className={cn("h-3 w-3 rounded-full", QUADRANT_DOT[q])} aria-hidden="true" />
-              {VE_LABEL[q]}
+    <div className={PICTURES}>
+      <DragMatrix<MapItem>
+        items={items}
+        xAxis={VE_EFFORT_AXIS}
+        yAxis={VE_VALUE_AXIS}
+        yLabel="↑ Value"
+        xLabel="Effort →"
+        label="Value × Effort matrix"
+        help={`Drag a dot, or focus it and use the arrow keys: Left and Right change effort, Up and Down change value (Shift moves 3). Value ${VE_HIGH_VALUE_FROM} or more and effort ${VE_HIGH_EFFORT_FROM} or more are high.`}
+        panes={PANES}
+        places={PLACES}
+        positionText={at}
+        itemName={(s) => s.title}
+        chipLabel={(s) => `${s.title}: not placed yet. Drag onto the matrix, or pick a quadrant.`}
+        dotClass={(s) => (s.quadrant ? QUADRANT_DOT[s.quadrant] : UNPLACED_DOT)}
+        dotMark={(s) => (s.number === undefined ? undefined : String(s.number))}
+        selectedId={selectedId}
+        onSelect={onSelect}
+        onPlace={onPlace}
+        legend={
+          <ul
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs"
+            aria-label="Quadrant legend"
+          >
+            {VE_QUADRANTS.map((q) => (
+              <li key={q} className="flex items-center gap-1.5 text-sub">
+                <MapDot className={QUADRANT_DOT[q]} />
+                <InkArt drawing={QUADRANT_ART[q]} still className="h-6 w-6 shrink-0" />
+                {VE_LABEL[q]}
+              </li>
+            ))}
+            <li className="flex items-center gap-1.5 text-sub">
+              <span className={cn("h-3.5 w-3.5 rounded-full", UNPLACED_DOT)} aria-hidden="true" />
+              Not placed yet
             </li>
-          ))}
-          <li className="flex items-center gap-1.5 text-sub">
-            <span className={cn("h-3 w-3 rounded-full", UNPLACED_DOT)} aria-hidden="true" />
-            Not placed yet
-          </li>
-        </ul>
-      }
-    />
+          </ul>
+        }
+      />
+    </div>
   );
 }

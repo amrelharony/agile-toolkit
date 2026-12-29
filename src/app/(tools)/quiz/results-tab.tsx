@@ -11,13 +11,21 @@
 
 import { useEffect, useRef } from "react";
 import { BarChart3, Target, Trash2 } from "lucide-react";
+import { Meter } from "@/components/ink/meter";
+import { AnswerWheel, QuestionPip, type MarkedQuestion } from "@/components/quiz/answer-marks";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { QUIZ_ACTIONS } from "@/lib/history/event-actions";
 import { AMR_LEADERBOARD } from "@/lib/mascot/pictures/leaderboard";
 import { dayText, percentText } from "@/lib/quiz-tool/format";
-import { QUIZ_RUN_MODE_LABEL, isExampleRun, runSourceId, weakTopics } from "@/lib/quiz-tool/runs";
+import {
+  QUIZ_RUN_MODE_LABEL,
+  WEAK_TOPIC_BELOW,
+  isExampleRun,
+  runSourceId,
+  weakTopics,
+} from "@/lib/quiz-tool/runs";
 import { missedPrompts } from "@/lib/quiz-tool/team-runs";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { QuizRun } from "@/lib/stores/workspace-types";
@@ -31,6 +39,16 @@ function questionResult(run: QuizRun, q: QuizRun["questions"][number]): string {
     return q.answered === 0 ? "Time ran out" : q.right > 0 ? "Right" : "Missed";
   return `${q.right} of ${q.answered} right (${percentText(q.right, q.answered)})`;
 }
+
+/** How right a question went: right or not for one person, the share of the answers for a team. */
+function runMark(q: QuizRun["questions"][number]): Omit<MarkedQuestion, "id"> {
+  if (q.skipped) return { mark: "open", fraction: 0 };
+  const fraction = q.answered > 0 ? Math.min(1, q.right / q.answered) : 0;
+  return { mark: fraction >= 1 ? "right" : fraction > 0 ? "partly" : "missed", fraction };
+}
+
+const runMarks = (run: QuizRun): MarkedQuestion[] =>
+  run.questions.map((q, i) => ({ id: String(i), ...runMark(q) }));
 
 export function ResultsTab({
   runs,
@@ -126,9 +144,19 @@ export function ResultsTab({
           <ul className="min-w-0 space-y-2">
             {weak.map((t) => (
               <li key={t.topic} className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 basis-40 break-words text-sm text-text">
-                  <span className="font-medium">{t.topic}</span>: {t.right} of {t.asked} right
-                </span>
+                <div className="min-w-0 flex-1 basis-40 space-y-0.5">
+                  <span className="block break-words text-sm text-text">
+                    <span className="font-medium">{t.topic}</span>: {t.right} of {t.asked} right
+                  </span>
+                  <Meter
+                    small
+                    value={t.right}
+                    max={t.asked}
+                    flag={t.asked * WEAK_TOPIC_BELOW}
+                    fill="bg-warning"
+                    className="max-w-xs"
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="outline"
@@ -173,12 +201,17 @@ export function ResultsTab({
                   }}
                   className="min-w-0"
                 >
-                  <summary className="flex min-w-0 cursor-pointer flex-wrap items-baseline gap-x-2 gap-y-1 px-3 py-2 pointer-coarse:min-h-11">
-                    <span className="min-w-0 flex-1 basis-48 break-words text-sm font-medium text-text">
-                      {run.title}
+                  <summary className="flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2 pointer-coarse:min-h-11">
+                    <span className="flex h-10 w-10 shrink-0">
+                      <AnswerWheel marks={runMarks(run)} className="h-10 w-10" />
                     </span>
-                    <span className="text-xs text-sub">
-                      {day} · {QUIZ_RUN_MODE_LABEL[run.mode]} · {runScoreText(run)}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="min-w-0 flex-1 basis-48 break-words text-sm font-medium text-text">
+                        {run.title}
+                      </span>
+                      <span className="text-xs text-sub">
+                        {day} · {QUIZ_RUN_MODE_LABEL[run.mode]} · {runScoreText(run)}
+                      </span>
                     </span>
                   </summary>
                   <div className="min-w-0 space-y-2 border-t border-border px-3 py-2">
@@ -186,10 +219,13 @@ export function ResultsTab({
                       {run.questions.map((q, i) => (
                         <li
                           key={i}
-                          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-sm"
+                          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 text-sm"
                         >
-                          <span className="min-w-0 flex-1 basis-48 break-words text-text">
-                            {i + 1}. {q.prompt}
+                          <span className="flex min-w-0 flex-1 basis-48 items-start gap-2 text-text">
+                            <QuestionPip {...runMark(q)} />
+                            <span className="min-w-0 break-words">
+                              {i + 1}. {q.prompt}
+                            </span>
                           </span>
                           <span className="font-data text-xs text-sub">
                             {questionResult(run, q)}

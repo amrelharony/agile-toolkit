@@ -111,7 +111,9 @@ describe("the People sheet's co-facilitators (the board session)", () => {
     expect(within(row).getByText("Sam").parentElement).toHaveClass("min-w-[5rem]", "flex-1");
     fireEvent.click(make);
     expect(useBoardSessionStore.getState().session?.facilitators).toEqual(["sam-room"]);
-    expect(screen.getByRole("img", { name: "co-facilitator" })).toHaveTextContent("★");
+    expect(
+      screen.getByRole("img", { name: "co-facilitator" }).querySelector("[data-facilitator-star]")
+    ).not.toBeNull();
     const remove = screen.getByRole("button", { name: "Remove co-facilitator: Sam" });
     expect(remove).toHaveTextContent(/^Remove$/);
     fireEvent.click(remove);
@@ -192,7 +194,7 @@ describe("the presence chips' co-facilitators (desktop, 1440 x 900)", () => {
     });
     const setFollow = chips();
     const chip = screen.getByRole("button", { name: "Follow Sam, co-facilitator" });
-    expect(chip).toHaveTextContent("★");
+    expect(chip.querySelector("[data-facilitator-star]")).not.toBeNull();
     fireEvent.click(chip);
     expect(setFollow).toHaveBeenCalledWith("sam");
     expect(screen.queryByRole("menuitem")).toBeNull();

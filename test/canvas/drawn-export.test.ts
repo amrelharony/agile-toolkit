@@ -10,6 +10,7 @@ import { getBoardNote, noteFits } from "@/app/(tools)/canvas/lib/board-note";
 import type { BoardExportFormat } from "@/app/(tools)/canvas/lib/export-formats";
 import type { ExportScope } from "@/app/(tools)/canvas/lib/export-area";
 import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
+import { penDashes } from "@/app/(tools)/canvas/lib/object-ink";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { exportPptx, exportSvg } from "@/lib/whiteboard/export";
 import {
@@ -98,8 +99,9 @@ describe("the size of the drawing", () => {
 
   it("has room for a connector whose middle was dragged away from the notes", async () => {
     // Up, over the notes' top: the drawing starts 40 px over its middle.
+    // (Its line stops inside its head, so without one here: the whole wire.)
     for (const routing of ["straight", "curved"] as const) {
-      const bowed: WhiteboardObject = { ...wire, routing, bend: -300 };
+      const bowed: WhiteboardObject = { ...wire, routing, bend: -300, arrowEnd: false };
       for (const svg of [svgOf([a, b, bowed]), await slideOf([a, b, bowed])]) {
         const [from, ...rest] = svg
           .match(/<path d="([^"]+)"/)![1]
@@ -187,7 +189,7 @@ describe("a pick drawn without the rest of the board", () => {
     const twig = mindMapNodeFixture(at("twig", 480, "branch"));
     const leaf = mindMapNodeFixture(at("leaf", 720, "twig"));
     for (const svg of await drawn([root, branch, twig, leaf], pick("twig", "leaf"))) {
-      expect(svg).toMatch(/<path d="M [^"]*" transform="[^"]*" fill="none" stroke="#34d399"/);
+      expect(svg).toMatch(/<path d="M[^"]*" transform="[^"]*" fill="#34d399" stroke="#34d399"/);
     }
     const folded = [root, branch, { ...twig, collapsed: true }, leaf];
     for (const svg of await drawn(folded, pick("twig"))) expect(svg).toMatch(/>1<\/tspan>/);
@@ -233,7 +235,10 @@ describe("what the drawing has of the board", () => {
 
   it.each([undefined, ""])("a note without a colour (%j) see-through, not black", (color) => {
     const svg = svgOf([stickyFixture({ x: 0, y: 0, w: 200, h: 200, color, content: "Ship it" })]);
-    expect(svg).toMatch(/<rect x="40" y="40" width="200" height="200" fill="none"/);
+    const looks = Array.from(svg.matchAll(/<path ([^>]*)>/g), (m) => m[1]);
+    expect(looks.length).toBeGreaterThan(0);
+    // Its outline and no more, a shadow neither: that would show through it.
+    for (const look of looks) expect(look).toContain('fill="none"');
     expect(wordsOf(svg)).toEqual(["Ship it"]);
   });
 
@@ -257,9 +262,12 @@ describe("what the drawing has of the board", () => {
   });
 
   it("a dashed shape's dashes", () => {
-    expect(svgOf([shapeFixture("ellipse", { dashed: true })])).toMatch(
-      /<ellipse [^>]*stroke-dasharray="6 4"/
-    );
+    const dashes = (dashed: boolean) =>
+      svgOf([shapeFixture("ellipse", { dashed, strokeWidth: 2 })]).match(
+        /<path [^>]*stroke-dasharray="([^"]*)"/
+      )?.[1];
+    expect(dashes(true)).toBe(penDashes(2));
+    expect(dashes(false)).toBeUndefined();
   });
 
   it("a table: every cell in its own column and row, coloured as it is", () => {
@@ -310,7 +318,7 @@ describe("what the drawing has of the board", () => {
   it("an Arabic line with English words in it, in the order it is read, and each line on its side", () => {
     const content = "<p>أضف زر الدفع في صفحة Checkout ثم Safari</p><p>Then ship it.</p>";
     const svg = svgOf([
-      stickyFixture({ id: "n", x: 0, y: 0, w: 200, h: 200, content }),
+      stickyFixture({ id: "n", x: 0, y: 0, w: 200, h: 200, content, fontSize: 14 }),
       shapeFixture("rect", { id: "r", x: 300, y: 0, w: 200, h: 100, content: "أضف Login!" }),
     ]);
     // The second line starts with an English word, and is still the Arabic one's.
@@ -398,7 +406,7 @@ describe("what the drawing has of the board", () => {
     });
     const svg = svgOf([root, child, leaf]);
     expect(wordsOf(svg)).toEqual(["Launch plan", "Marketing", "Radio"]);
-    expect(svg.match(/<path d="M [^"]*" transform="translate\(40 40\)"/g)).toHaveLength(2);
+    expect(svg.match(/<path d="M[^"]*" transform="translate\(40 40\)"/g)).toHaveLength(2);
     // Collapsed, as on the board: the branch isn't drawn, and its topic says how many it hides.
     const folded = svgOf([root, { ...child, collapsed: true }, leaf]);
     expect(wordsOf(folded)).toEqual(["Launch plan", "Marketing", "1"]);
@@ -475,7 +483,7 @@ describe("what the drawing has of the board", () => {
     const svg = svgOf([shapeFixture("rect", { ...wide, rotation: 90, content: "On its side" })]);
     // The box is 100 px wide and 1000 px tall as it's drawn, 40 px in.
     expect(size(svg)).toEqual(["800", "1080"]);
-    expect(svg).toMatch(/<g transform="rotate\(90 90 540\)"><rect [^>]*\/><text /);
+    expect(svg).toMatch(/<g transform="rotate\(90 90 540\)">(?:<path [^>]*\/>)+<text /);
     // An embed stays straight on the board, whatever angle was saved on it.
     expect(svgOf([embedFixture({ rotation: 30 })])).not.toContain("rotate(");
   });
@@ -506,7 +514,7 @@ describe("what the drawing leaves out", () => {
   const vote = votingFixture({ id: "v", revealed: true, votes: { me: "3" } });
 
   it("is said on the board as the file is saved, in a line that fits a phone", async () => {
-    const all = "Left out: text styles, icons, vote counts. A PNG has them.";
+    const all = "Left out: text styles, vote counts. A PNG has them.";
     expect(await saidFor([bold, store, vote], "svg")).toBe(all);
     expect(noteFits(all)).toBe(true);
     expect(await saidFor([bold], "pptx")).toBe("Left out: text styles. A PNG has them.");
@@ -515,6 +523,8 @@ describe("what the drawing leaves out", () => {
   it("is not said of a board that is all there, or of another format", async () => {
     const plain = [stickyFixture({ content: "<p>Ship it</p>" }), tableFixture(), shapeFixture()];
     expect(await saidFor(plain, "svg")).toBe("");
+    // A diagram's drawing is in the file too, and a note's words at their own size.
+    expect(await saidFor([store, stickyFixture({ fontSize: 30 })], "svg")).toBe("");
     expect(await saidFor([bold, store], "csv")).toBe("");
   });
 });

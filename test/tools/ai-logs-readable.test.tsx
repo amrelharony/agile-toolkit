@@ -31,7 +31,15 @@ import type { RlhfPair } from "@/lib/stores/workspace-types";
 const AT = "2026-12-01T09:00:00.000Z";
 const LONG = `${"word ".repeat(120)}the last rule`;
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const shown = () => document.body.textContent ?? "";
+/** The page's words, without the parts that carry `className` (jsdom has no Tailwind to hide them). */
+const wordsWithout = (className: string) => {
+  const page = document.body.cloneNode(true) as HTMLElement;
+  for (const el of Array.from(page.getElementsByClassName(className))) el.remove();
+  return page.textContent ?? "";
+};
+/** What the screen shows: the rest of a cut text is there for paper only. */
+const shown = () => wordsWithout("print:inline");
+const printed = () => wordsWithout("print:hidden");
 
 beforeEach(() => {
   useWorkspaceStore.setState({
@@ -57,6 +65,16 @@ describe("a long text can be read whole", () => {
     expect(shown()).not.toContain("the last rule");
   });
 
+  it("on paper, where there is no button to press", () => {
+    useWorkspaceStore.setState({
+      prompts: [{ id: "a", name: "Greet", version: "1.0.0", body: LONG, status: "draft" }],
+    });
+    render(<PromptRegistryClient />);
+    expect(shown()).not.toContain("the last rule");
+    expect(printed()).toContain(LONG);
+    expect(printed()).not.toContain("Show all");
+  });
+
   it("an attack's prompt, and both answers of a pair", () => {
     useWorkspaceStore.setState({
       redTeamFindings: [
@@ -74,6 +92,7 @@ describe("a long text can be read whole", () => {
       ],
     });
     const { unmount } = render(<AIRedTeamClient />);
+    expect(shown()).not.toContain("the last rule");
     press("Show all of the prompt: Injection");
     expect(shown()).toContain("the last rule");
     unmount();

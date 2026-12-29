@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { labelInSentence } from "@/lib/assessments/format";
-import { groupLabel, wrapLabel } from "@/app/(tools)/flow-games/run-chart";
+import { groupLabel, wrapLabel } from "@/app/(tools)/flow-games/group-label";
 import { boxLines } from "@/app/(tools)/team-topologies/components/team-map";
 import { markersByBucket } from "@/app/(tools)/cycle-time/charts";
 import { PERCENTILE_MARKERS } from "@/app/(tools)/cycle-time/chart-text";

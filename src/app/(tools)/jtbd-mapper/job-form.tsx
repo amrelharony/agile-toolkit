@@ -12,6 +12,7 @@ import type { JobStory } from "@/lib/stores/workspace-types";
 import { cutText } from "@/lib/utils/cut-text";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import { descendantIds, jobSentence, jobsInTreeOrder, wouldCycle } from "./jobs";
+import { JobStrip } from "./job-strip";
 import { OPPORTUNITY_TREE_HREF, opportunityIds } from "./opportunities";
 import type { OpportunityGroup } from "./opportunities";
 
@@ -204,50 +205,57 @@ function JobFields({
     ? descendantIds(ctx.jobs, ctx.editingId).add(ctx.editingId)
     : new Set<string>();
   const parents = jobsInTreeOrder(ctx.jobs).filter(({ job }) => !blocked.has(job.id));
-  const preview = jobSentence({
+  const preview = {
     situation: cleanClause("situation", draft.situation),
     motivation: cleanClause("motivation", draft.motivation),
     outcome: cleanClause("outcome", draft.outcome),
-  });
+  };
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Field label="When (the situation)" error={errors.situation} required>
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.situation}
-              onChange={(e) => update({ situation: e.target.value })}
-              placeholder="e.g. a customer asks where their order is"
-            />
-          )}
-        </Field>
-        <Field label="I want to (the motivation)" error={errors.motivation} required>
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.motivation}
-              onChange={(e) => update({ motivation: e.target.value })}
-              placeholder="e.g. see the parcel’s latest scan"
-            />
-          )}
-        </Field>
-        <Field label="So I can (the outcome)" error={errors.outcome} required>
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.outcome}
-              onChange={(e) => update({ outcome: e.target.value })}
-              placeholder="e.g. give a delivery date in my first reply"
-            />
-          )}
-        </Field>
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @[60rem]:grid-cols-3">
+          <Field label="When (the situation)" error={errors.situation} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.situation}
+                onChange={(e) => update({ situation: e.target.value })}
+                placeholder="e.g. a customer asks where their order is"
+              />
+            )}
+          </Field>
+          <Field label="I want to (the motivation)" error={errors.motivation} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.motivation}
+                onChange={(e) => update({ motivation: e.target.value })}
+                placeholder="e.g. see the parcel’s latest scan"
+              />
+            )}
+          </Field>
+          <Field label="So I can (the outcome)" error={errors.outcome} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.outcome}
+                onChange={(e) => update({ outcome: e.target.value })}
+                placeholder="e.g. give a delivery date in my first reply"
+              />
+            )}
+          </Field>
+        </div>
       </div>
-      <p className="break-words text-xs text-sub">
-        <span className="font-medium text-text">Reads: </span>
-        {preview}
+      {/* Its pieces fill as the boxes above them are typed. Read out, it is one sentence. */}
+      <p className="sr-only">
+        <span>Reads: </span>
+        {jobSentence(preview)}
       </p>
+      <div className="@container" aria-hidden="true">
+        <p className="mb-1 text-xs font-medium text-text">Reads:</p>
+        <JobStrip job={preview} draft />
+      </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Field
           label="Under job"

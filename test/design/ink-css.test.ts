@@ -79,7 +79,7 @@ describe("ink graphics CSS", () => {
   });
 
   it("never prints decorative ink", () => {
-    expect(media("print")).toMatch(/\.ink-art\s*\{\s*display:\s*none/);
+    expect(media("print")).toMatch(/\.ink-art(:not\([^{]*\))?\s*\{\s*display:\s*none/);
   });
 
   it("keeps the art click-through, so it never covers a control or Amr's hit test", () => {

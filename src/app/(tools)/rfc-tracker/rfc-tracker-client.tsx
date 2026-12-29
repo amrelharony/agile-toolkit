@@ -52,8 +52,20 @@ import { isIsoDate } from "@/lib/sprints/calendar";
 import { focusBeside } from "@/lib/utils/focus-soon";
 import { focusAfterRemoval } from "../sprint-goal/focus";
 import { pushRfcDecision } from "./push-decision";
+import { RfcTrail, type RfcStatus } from "./rfc-trail";
+import { Balloon } from "@/components/ink/balloon";
+import { PersonBadge } from "@/components/ink/person-badge";
+import { Tally } from "@/components/ink/tally";
+import { DECIDED, HOW_LONG, PROPOSED, TALKED_OVER } from "@/lib/ink/drawings/options/rfc-tracker";
+import { unpainted } from "@/lib/ink/unpainted";
 
-type RfcStatus = "draft" | "in_review" | "decided" | "withdrawn";
+/** What the tiles count, without its paint: there is none of it. */
+const NONE = {
+  drafts: unpainted(PROPOSED),
+  inReview: unpainted(TALKED_OVER),
+  decided: unpainted(DECIDED),
+  howLong: unpainted(HOW_LONG),
+};
 
 interface Comment {
   id: string;
@@ -430,10 +442,17 @@ export function RfcTrackerClient() {
       </ActionRow>
 
       <KpiGrid cols={4} gap="lg">
-        <StatCard variant="compact" icon={FileText} label="Drafts" value={counts.draft} />
+        <StatCard
+          variant="compact"
+          icon={FileText}
+          art={counts.draft > 0 ? PROPOSED : NONE.drafts}
+          label="Drafts"
+          value={counts.draft}
+        />
         <StatCard
           variant="compact"
           icon={MessageSquare}
+          art={counts.in_review > 0 ? TALKED_OVER : NONE.inReview}
           label="In review"
           value={counts.in_review}
           valueClassName="text-accent"
@@ -441,12 +460,14 @@ export function RfcTrackerClient() {
         <StatCard
           variant="compact"
           icon={CheckCircle2}
+          art={decidedThisMonth > 0 ? DECIDED : NONE.decided}
           label="Decided this month"
           value={decidedThisMonth}
         />
         <StatCard
           variant="compact"
           icon={Clock}
+          art={avgTimeToDecide !== null ? HOW_LONG : NONE.howLong}
           label="Avg time-to-decide"
           value={avgTimeToDecide !== null ? `${avgTimeToDecide.toFixed(1)}d` : "—"}
         />
@@ -458,39 +479,46 @@ export function RfcTrackerClient() {
           {/* Disabled until hydration: text typed earlier would be lost. */}
           <ReadyFieldset>
             <form ref={newRfc.formRef} onSubmit={newRfc.submit} noValidate className="space-y-2">
-              <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[2fr_1fr_auto]">
-                <Field label="Title" required error={newRfc.errors.title}>
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={newRfc.draft.title}
-                      onChange={(e) => newRfc.update({ title: e.target.value })}
-                      placeholder="RFC-0001: Replace polling with SSE"
-                      className="bg-bg border-border"
-                      aria-label="RFC title"
-                    />
-                  )}
-                </Field>
-                <Field label="Author" required error={newRfc.errors.author}>
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={newRfc.draft.author}
-                      onChange={(e) => newRfc.update({ author: e.target.value })}
-                      placeholder="Jane Doe"
-                      className="bg-bg border-border"
-                      aria-label="RFC author"
-                    />
-                  )}
-                </Field>
-                {/* Level with the boxes, also while a message shows under one. */}
-                <Button
-                  type="submit"
-                  className="w-full gap-2 bg-accent text-bg hover:bg-accent/90 sm:mt-5"
-                >
-                  <Plus className="w-4 h-4" />
-                  New RFC
-                </Button>
+              <div className="@container">
+                <div className="grid grid-cols-1 items-start gap-2 @[22rem]:grid-cols-[minmax(0,1fr)_auto] @[34rem]:grid-cols-[2fr_1fr_auto]">
+                  <Field
+                    label="Title"
+                    required
+                    error={newRfc.errors.title}
+                    className="@[22rem]:col-span-2 @[34rem]:col-span-1"
+                  >
+                    {(props) => (
+                      <Input
+                        {...props}
+                        value={newRfc.draft.title}
+                        onChange={(e) => newRfc.update({ title: e.target.value })}
+                        placeholder="RFC-0001: Replace polling with SSE"
+                        className="bg-bg border-border"
+                        aria-label="RFC title"
+                      />
+                    )}
+                  </Field>
+                  <Field label="Author" required error={newRfc.errors.author}>
+                    {(props) => (
+                      <Input
+                        {...props}
+                        value={newRfc.draft.author}
+                        onChange={(e) => newRfc.update({ author: e.target.value })}
+                        placeholder="Jane Doe"
+                        className="bg-bg border-border"
+                        aria-label="RFC author"
+                      />
+                    )}
+                  </Field>
+                  {/* Level with the boxes, also while a message shows under one. */}
+                  <Button
+                    type="submit"
+                    className="w-full gap-2 bg-accent text-bg hover:bg-accent/90 @[22rem]:mt-[1.625rem]"
+                  >
+                    <Plus className="w-4 h-4" />
+                    New RFC
+                  </Button>
+                </div>
               </div>
               <Textarea
                 value={newRfc.draft.description}
@@ -516,8 +544,9 @@ export function RfcTrackerClient() {
             return (
               <Card key={r.id} className="bg-surface border-border">
                 <CardContent className="p-4 space-y-3">
-                  <div className="flex flex-col xs:flex-row xs:items-start xs:justify-between gap-2">
-                    <div className="min-w-0 flex-1">
+                  {/* The state goes under the title where the title would be left a word a line. */}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 basis-56">
                       <div className="text-sm font-semibold text-text break-words">{r.title}</div>
                       <div className="text-xs text-sub mt-0.5 break-words">
                         by {r.author} · opened {r.openedAt} · day {ageDays}
@@ -568,18 +597,30 @@ export function RfcTrackerClient() {
                     </div>
                   </div>
 
+                  <RfcTrail
+                    status={r.status}
+                    openedAt={r.openedAt}
+                    decidedAt={r.decidedAt}
+                    ageDays={ageDays}
+                    className="max-w-2xl"
+                  />
+
                   {/* Reviewers */}
                   <div data-reviewers>
                     <p className="mb-2 text-xs font-medium leading-none text-sub">Reviewers</p>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
+                    <div className="mb-2 flex flex-wrap items-center gap-1.5">
                       {r.reviewers.length === 0 && (
-                        <span className="text-xs text-sub italic">None yet</span>
+                        <>
+                          <Tally shape="head" count={0} of={2} itemClassName="h-6 w-6" />
+                          <span className="text-xs text-sub italic">None yet</span>
+                        </>
                       )}
                       {r.reviewers.map((name) => (
                         <span
                           key={name}
-                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5 text-xs text-text"
+                          className="ink-box inline-flex max-w-full items-center gap-1.5 pl-0.5 pr-2 text-xs text-text"
                         >
+                          <PersonBadge name={name} className="h-7 w-7" />
                           {/* An email address has no space to wrap at. */}
                           <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
                           <button
@@ -590,7 +631,7 @@ export function RfcTrackerClient() {
                               focusBeside(button.parentElement, () => box?.querySelector("input"));
                               removeReviewer(r.id, name);
                             }}
-                            className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
+                            className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center print:hidden"
                             aria-label={`Remove ${name}`}
                           >
                             ×
@@ -610,19 +651,24 @@ export function RfcTrackerClient() {
                       Comments ({r.comments.length})
                     </p>
                     {r.comments.length > 0 && (
-                      <div className="space-y-1.5 mb-2 max-h-48 overflow-y-auto">
+                      <div className="mb-2 max-h-72 space-y-3 overflow-y-auto pb-0.5 pr-1">
                         {r.comments.map((c) => (
-                          <div
-                            key={c.id}
-                            className="rounded-md border border-border bg-bg p-2 text-xs"
-                          >
-                            <div className="flex items-baseline justify-between gap-2 mb-0.5">
-                              <span className="min-w-0 font-semibold text-text">{c.author}</span>
-                              <span className="text-xs text-sub font-data">
+                          <div key={c.id} className="text-xs print:break-inside-avoid">
+                            {/* The face stands where the balloon's tail points. */}
+                            <div className="flex items-center gap-2 pl-4">
+                              <PersonBadge name={c.author} className="h-7 w-7" />
+                              <span className="min-w-0 flex-1 break-words font-semibold text-text">
+                                {c.author}
+                              </span>
+                              <span className="font-data text-xs text-sub">
                                 {new Date(c.ts).toLocaleString()}
                               </span>
                             </div>
-                            <div className="text-sub whitespace-pre-wrap break-words">{c.text}</div>
+                            <Balloon up>
+                              <div className="whitespace-pre-wrap break-words text-text">
+                                {c.text}
+                              </div>
+                            </Balloon>
                           </div>
                         ))}
                       </div>

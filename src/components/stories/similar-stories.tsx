@@ -23,6 +23,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { RotateCcw } from "lucide-react";
 import { AiButton, type AiResultMeta } from "@/components/ai";
+import { InkCircle } from "@/components/ink/ink-circle";
 import { Button } from "@/components/ui/button";
 import {
   pokerSimilarInput,
@@ -35,6 +36,7 @@ import { formatPoints, isNumericDeck } from "@/lib/estimation/three-point";
 import { similarHint, type ReferencePins, type SimilarTarget } from "@/lib/estimation/similar";
 import type { Story } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { ValueCard } from "./value-card";
 
 /** What the hint compares with. */
 export interface SimilarSource {
@@ -44,8 +46,19 @@ export interface SimilarSource {
   references?: ReferencePins;
 }
 
-const pts = (n: number | undefined) =>
-  n === undefined ? "" : `${formatPoints(n)} ${n === 1 ? "pt" : "pts"}`;
+/** A card low enough to stand in a line of text. */
+const CARD_IN_LINE = "h-7 w-5 align-middle";
+
+/** "5 pts", the number on its card. */
+function Points({ points }: { points: number | undefined }) {
+  if (points === undefined) return null;
+  return (
+    <>
+      <ValueCard value={formatPoints(points)} className={CARD_IN_LINE} />{" "}
+      {points === 1 ? "pt" : "pts"}
+    </>
+  );
+}
 
 interface Picks {
   /** The story the picks were for: a new story drops them. */
@@ -124,11 +137,7 @@ export function SimilarStories({
       className={cn("mt-3 rounded-lg border border-border bg-surface-deep p-3 text-sm", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p
-          ref={labelRef}
-          tabIndex={-1}
-          className="text-xs font-medium uppercase tracking-wider text-sub outline-none"
-        >
+        <p ref={labelRef} tabIndex={-1} className="text-sm font-semibold text-text outline-none">
           Like this one
         </p>
         {canAsk && (
@@ -155,7 +164,10 @@ export function SimilarStories({
                 return (
                   <li key={m.id} className="break-words">
                     <span className="text-text">{story.title}</span>
-                    <span className="text-sub"> · {pts(story.points)}</span>
+                    <span className="text-sub">
+                      {" "}
+                      · <Points points={story.points} />
+                    </span>
                     {m.why && <span className="block text-xs text-sub">{m.why}</span>}
                   </li>
                 );
@@ -181,7 +193,10 @@ export function SimilarStories({
             {hint.items.map((m) => (
               <li key={m.story.id} className="break-words">
                 <span className="text-text">{m.story.title}</span>
-                <span className="text-sub"> · {pts(m.story.points)}</span>
+                <span className="text-sub">
+                  {" "}
+                  · <Points points={m.story.points} />
+                </span>
                 {m.shared.length > 0 && (
                   <span className="block text-xs text-sub">
                     Both mention: {m.shared.join(", ")}
@@ -192,8 +207,11 @@ export function SimilarStories({
           </ul>
           {hint.items.length > 1 && (
             <p className="text-xs text-sub">
-              Middle of these: <span className="font-data text-text">{pts(hint.medianPoints)}</span>
-              .
+              Middle of these:{" "}
+              <InkCircle seed={5} className="h-7 min-w-7 w-auto font-data">
+                {formatPoints(hint.medianPoints)}
+              </InkCircle>{" "}
+              {hint.medianPoints === 1 ? "pt" : "pts"}.
             </p>
           )}
         </div>
@@ -205,7 +223,7 @@ export function SimilarStories({
           <ul className="space-y-0.5">
             {hint.items.map((r, i) => (
               <li key={`${r.card}-${i}`} className="break-words text-text">
-                <span className="font-data">{r.card}</span> · {r.title}
+                <ValueCard value={r.card} className={CARD_IN_LINE} /> · {r.title}
                 {r.example && <span className="text-sub"> (example)</span>}
               </li>
             ))}

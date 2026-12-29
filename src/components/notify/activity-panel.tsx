@@ -3,20 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "@/components/motion/transition-link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import {
-  Award,
-  CheckCheck,
-  Crown,
-  Flag,
-  Gauge,
-  Heart,
-  Sparkles,
-  TrendingUp,
-  Trophy,
-  X,
-  type LucideIcon,
-  Settings,
-} from "lucide-react";
+import { CheckCheck, Trophy, X, Settings } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { ReturningContent, returnFocusTo } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -32,7 +19,11 @@ import { computeLevel } from "@/lib/gamification/xp-curve";
 import { GLOBAL_DAILY_XP_CAP, localDateOf } from "@/lib/gamification/outcomes";
 import { findDaily } from "@/lib/gamification/challenges";
 import { cn } from "@/lib/utils";
+import { ChallengeFlag } from "@/components/gamification/challenge-flag";
+import { LevelRosette } from "@/components/gamification/level-rosette";
+import { InkArt } from "@/components/ink/ink-art";
 import { AmrBeside } from "@/components/shared/amr-still";
+import { ACTIVITY_ART, NOTE } from "@/lib/ink/drawings/options/notify";
 import { AMR_NOTHING_YET } from "@/lib/mascot/pictures/nothing-yet";
 import { visibleInboxItems } from "./activity-dot";
 
@@ -48,22 +39,6 @@ const GROUP_LABEL: Record<InboxGroup, string> = {
   week: "This week",
   earlier: "Earlier",
 };
-
-const KIND_ICON: Record<string, LucideIcon> = {
-  "level-up": TrendingUp,
-  achievement: Award,
-  challenge: Flag,
-  prestige: Crown,
-  kudos: Heart,
-  "xp-cap": Gauge,
-  "carried-over": Sparkles,
-  recap: Sparkles,
-  note: Sparkles,
-};
-
-function iconFor(item: InboxItem): LucideIcon {
-  return KIND_ICON[item.kind] ?? Sparkles;
-}
 
 function timeLabel(at: string, now: Date): string {
   const d = new Date(at);
@@ -314,7 +289,6 @@ function ActivityBody({ items, showProgress }: { items: InboxItem[]; showProgres
 }
 
 function ActivityRow({ item, now }: { item: InboxItem; now: Date }) {
-  const Icon = iconFor(item);
   const setOpen = useActivityUiStore((s) => s.setActivityOpen);
   const sub =
     item.children && item.children.length > 0
@@ -322,9 +296,7 @@ function ActivityRow({ item, now }: { item: InboxItem; now: Date }) {
       : item.body;
   const content = (
     <>
-      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
-        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      </span>
+      <InkArt drawing={ACTIVITY_ART[item.kind] ?? NOTE} still className="mt-0.5 h-8 w-8 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span
@@ -341,15 +313,24 @@ function ActivityRow({ item, now }: { item: InboxItem; now: Date }) {
       <span className="flex shrink-0 flex-col items-end gap-1">
         <span className="text-xs text-sub">{timeLabel(item.at, now)}</span>
         {!item.read && (
-          <span className="h-2 w-2 rounded-full bg-accent" aria-label="Unread" role="img" />
+          <span
+            className="ink-dot m-0.5 h-2 w-2 rounded-full bg-accent"
+            aria-label="Unread"
+            role="img"
+          />
         )}
       </span>
     </>
   );
   const rowClass =
-    "flex min-h-11 items-start gap-3 rounded-md px-1 py-2 text-left hover:bg-surface";
+    "flex min-h-11 items-start gap-2 rounded-md px-1 py-2 text-left hover:bg-surface";
   return (
-    <li data-testid="activity-row" data-read={item.read ? "true" : "false"}>
+    <li
+      data-testid="activity-row"
+      data-read={item.read ? "true" : "false"}
+      // A thread from this row's picture down to the next one's.
+      className="relative after:pointer-events-none after:absolute after:-bottom-2 after:left-[19px] after:top-[2.875rem] after:border-l-2 after:border-dotted after:border-sub last:after:hidden print:after:hidden"
+    >
       {item.href ? (
         <Link href={item.href} className={rowClass} onClick={() => setOpen(false)}>
           {content}
@@ -372,18 +353,25 @@ function ProgressCard({ now }: { now: Date }) {
   return (
     <section
       aria-label="Your progress"
-      className="rounded-md border border-border bg-surface px-3 py-2"
+      className="flex items-center gap-3 rounded-md border border-border bg-surface px-3 py-2"
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium text-text">Level {info.level}</span>
-        <span className="text-xs text-sub">{pct}%</span>
+      <LevelRosette
+        level={info.level}
+        crowned={prestige > 0}
+        className={cn("h-[51px] w-[39px]", prestige > 0 && "mt-1")}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm font-medium text-text">Level {info.level}</span>
+          <span className="text-xs text-sub">{pct}%</span>
+        </div>
+        <div className="meter meter-sm mt-1" aria-hidden="true">
+          <div className="meter-fill" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mt-1 text-xs text-sub">
+          {progressLine(toNext, info.level + 1, today, GLOBAL_DAILY_XP_CAP, info.atMax)}
+        </p>
       </div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg" aria-hidden="true">
-        <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
-      </div>
-      <p className="mt-1 text-xs text-sub">
-        {progressLine(toNext, info.level + 1, today, GLOBAL_DAILY_XP_CAP, info.atMax)}
-      </p>
     </section>
   );
 }
@@ -401,9 +389,11 @@ function TodayChallenges({ now }: { now: Date }) {
           const def = findDaily(c.id);
           return (
             <li key={c.id} className="flex min-h-9 items-center gap-2 text-sm">
-              <Flag
-                className={cn("h-3.5 w-3.5 shrink-0", c.completed ? "text-accent" : "text-sub")}
-                aria-hidden="true"
+              <ChallengeFlag
+                progress={c.progress}
+                goal={c.goal}
+                done={c.completed}
+                className="h-8 w-5"
               />
               <span className={cn("flex-1 truncate", c.completed ? "text-sub" : "text-text")}>
                 {def?.title ?? c.id}

@@ -11,10 +11,11 @@
  * Text is plain text. Pure view: no hooks, no AI, no realtime code.
  */
 
-import type { Ref } from "react";
-import { CheckCircle2, CircleDot } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 import { optionLetter, type QuizShownQuestion } from "@/lib/quiz/game";
+import { AnswerTrail, roomMarks } from "./answer-marks";
+import { OptionLetter, OwnWords, RightWords } from "./option-letter";
 
 export interface QuizPromptProps {
   question: QuizShownQuestion;
@@ -26,6 +27,10 @@ export interface QuizPromptProps {
   headingRef?: Ref<HTMLHeadingElement>;
   /** "lg" on a shared screen. */
   size?: "md" | "lg";
+  /** Draw how far the game has got above the count: a live room, where nobody's answers may show. */
+  trail?: boolean;
+  /** What the count and the prompt stand in, for a game whose questions are cards. */
+  frame?: (prompt: ReactNode) => ReactNode;
 }
 
 /** The question's count line and its prompt as a heading. */
@@ -36,10 +41,17 @@ export function QuizPrompt({
   headingId,
   headingRef,
   size = "md",
+  trail = false,
+  frame,
 }: QuizPromptProps) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
-  return (
+  const prompt = (
     <div className="min-w-0 space-y-1">
+      {trail && (
+        <div className="pb-1">
+          <AnswerTrail marks={roomMarks(question)} size={size} />
+        </div>
+      )}
       {showCount && (
         <p className={cn("font-data text-sub", size === "lg" ? "text-base" : "text-xs")}>
           Question {question.n} of {question.of}
@@ -58,6 +70,7 @@ export function QuizPrompt({
       </Heading>
     </div>
   );
+  return frame ? <>{frame(prompt)}</> : prompt;
 }
 
 export interface QuizQuestionViewProps extends QuizPromptProps {
@@ -84,36 +97,24 @@ function OptionRow({
   return (
     <li
       className={cn(
-        "flex min-w-0 items-start gap-3 rounded-lg border bg-card px-3 py-2.5",
+        "flex min-w-0 items-start gap-3 rounded-lg border bg-card px-3 py-2",
         right ? "border-success" : mine ? "border-accent" : "border-border"
       )}
     >
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-md border border-border font-data font-semibold text-text",
-          size === "lg" ? "h-10 w-10 text-lg" : "h-7 w-7 text-sm"
-        )}
-      >
-        {optionLetter(index)}
-      </span>
-      <span className="min-w-0 flex-1">
+      <OptionLetter index={index} right={right} mine={mine} size={size} />
+      <span className={cn("min-w-0 flex-1", size === "lg" ? "pt-1.5" : "pt-1")}>
         <span className={cn("block break-words text-text", size === "lg" ? "text-xl" : "text-sm")}>
           {text}
         </span>
         {(right || mine) && (
-          <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            {right && (
-              <span className="inline-flex items-center gap-1 font-medium text-success">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Right answer
-              </span>
+          <span
+            className={cn(
+              "mt-1 flex flex-wrap gap-x-3 gap-y-1",
+              size === "lg" ? "text-base" : "text-xs"
             )}
-            {mine && (
-              <span className="inline-flex items-center gap-1 text-sub">
-                <CircleDot className="h-3.5 w-3.5" aria-hidden="true" />
-                Your answer
-              </span>
-            )}
+          >
+            {right && <RightWords>Right answer</RightWords>}
+            {mine && <OwnWords />}
           </span>
         )}
       </span>

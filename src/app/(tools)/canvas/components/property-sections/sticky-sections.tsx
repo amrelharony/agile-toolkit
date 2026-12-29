@@ -30,6 +30,7 @@ import {
 } from "./shared";
 import { BarPopover, ChipButton, ToggleButton, useBarLayout } from "./primitives";
 import { rememberStylePick } from "../../hooks/use-style-patch";
+import { NOTE_DOT } from "../ink-swatches";
 
 /** The colour every one of `stickies` has (lower case), or null when they
  * differ. One that came without a colour (the validator lets it by) has none. */
@@ -64,6 +65,7 @@ function StickyColorSwatches({
           label={`Sticky colour ${colorName(c)}`}
           title={`Sticky colour: ${colorName(c)}`}
           color={c}
+          note
           pressed={current === c}
           onClick={() => onPick(c)}
         />
@@ -73,6 +75,7 @@ function StickyColorSwatches({
           label="Sticky colour Custom"
           title={`Custom: ${colorName(custom)}`}
           color={custom}
+          note
           pressed
           onClick={() => onPick(custom)}
         />
@@ -122,7 +125,7 @@ export function StickyColorSection({ sel, onPatch }: SectionProps) {
           <span
             aria-hidden="true"
             data-swatch-dot=""
-            className="h-3.5 w-3.5 rounded-full border border-black/20"
+            className={cn("h-4 w-4 border border-text/60", NOTE_DOT)}
             style={{ background: dotBackground(stickies.map((o) => o.color || "transparent")) }}
           />
         </ChipButton>

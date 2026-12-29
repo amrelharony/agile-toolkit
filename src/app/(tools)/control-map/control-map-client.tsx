@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { InkArt } from "@/components/ink/ink-art";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -24,14 +25,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, ShieldCheck, X, Link as LinkIcon, FileCheck } from "lucide-react";
+import { Plus, Trash2, ShieldCheck, X, Link as LinkIcon } from "lucide-react";
 import { generateControlMapPrompts } from "@/lib/ai-prompts/control-map";
 import { evidenceLink } from "@/lib/control-map/evidence-link";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CONTROL_MAP_ACTIONS } from "@/lib/history/event-actions";
 import { putBackList } from "@/lib/utils/put-back-list";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
+import {
+  CONTROL_SHEETS,
+  EVIDENCE,
+  MISSING_SHEET,
+  PAPER_CLIP,
+  PROVEN,
+  SEAL,
+  SEAL_PLACE,
+  STATUS_STAMP,
+  WALL,
+} from "@/lib/ink/drawings/options/control-map";
 import { AMR_CONTROL_MAP } from "@/lib/mascot/pictures/control-map";
+import { cn } from "@/lib/utils";
 import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useRequiredBoxes } from "@/hooks/use-required-boxes";
@@ -235,8 +248,11 @@ function ControlRow({
   const note = statusNote(c);
 
   return (
-    <Card className="bg-surface border-border">
-      <CardContent className="p-3 space-y-2">
+    <Card className="ink-box relative">
+      {/* A sheet from a ring binder. */}
+      <PunchedHole className="top-[22%]" />
+      <PunchedHole className="bottom-[22%]" />
+      <CardContent className="space-y-2 p-3 sm:pl-10">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="font-data text-xs">
             {FRAMEWORK_LABEL[c.framework]}
@@ -245,37 +261,44 @@ function ControlRow({
           <span className="text-text font-medium text-sm flex-1 basis-40 min-w-0 [overflow-wrap:anywhere]">
             {c.title}
           </span>
-          <Select
-            value={c.status}
-            onValueChange={(v) => {
-              update(c.id, { status: v as Status });
-              logUpdate(c.id, ["status"]);
-            }}
-          >
-            <SelectTrigger
-              className="h-8 w-36 bg-bg border-border text-xs capitalize"
-              aria-label={`Status for ${c.controlId}`}
+          <div className="flex shrink-0 items-center gap-2">
+            <InkArt
+              drawing={STATUS_STAMP[c.status] ?? STATUS_STAMP.not_started}
+              still
+              className="h-10 w-10 shrink-0"
+            />
+            <Select
+              value={c.status}
+              onValueChange={(v) => {
+                update(c.id, { status: v as Status });
+                logUpdate(c.id, ["status"]);
+              }}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_OPTIONS.map((s) => (
-                <SelectItem key={s.value} value={s.value}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="ghost"
-            size="sm"
-            data-remove-control
-            onClick={() => remove(c.id)}
-            className="text-sub hover:text-danger"
-            aria-label={`Remove ${c.controlId}`}
-          >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </Button>
+              <SelectTrigger
+                className="h-8 w-36 bg-bg border-border text-xs capitalize"
+                aria-label={`Status for ${c.controlId}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-remove-control
+              onClick={() => remove(c.id)}
+              className="text-sub hover:text-danger"
+              aria-label={`Remove ${c.controlId}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-2">
@@ -301,33 +324,43 @@ function ControlRow({
         </div>
 
         <div className="space-y-1">
-          <div className="text-xs uppercase tracking-wider text-sub flex items-center gap-1">
+          <div className="flex items-center gap-1 text-xs text-sub">
             <LinkIcon className="w-3 h-3" aria-hidden="true" /> Evidence ({c.evidenceLinks.length})
           </div>
           {c.evidenceLinks.length > 0 && (
-            <ul className="space-y-1">
-              {c.evidenceLinks.map((url, i) => (
-                <li key={`${c.id}-evidence-${i}`} className="flex items-center gap-2 text-xs">
-                  <StoredLink url={url} />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-remove-row
-                    onClick={(e) =>
-                      removeFocusedRow(
-                        e.currentTarget,
-                        () => removeEvidence(i),
-                        () => newLinkRef.current
-                      )
-                    }
-                    className="h-6 w-6 p-0 text-sub hover:text-danger"
-                    aria-label="Remove evidence link"
+            <div className="relative pb-1 pt-1.5">
+              <InkArt
+                drawing={PAPER_CLIP}
+                still
+                className="pointer-events-none absolute left-0 top-0 z-10 h-10 w-10"
+              />
+              <ul>
+                {c.evidenceLinks.map((url, i) => (
+                  <li
+                    key={`${c.id}-evidence-${i}`}
+                    className="-mt-px flex min-h-9 items-center gap-2 rounded-sm border border-border bg-surface py-0.5 pl-10 pr-1 text-xs odd:mr-1 even:ml-1 print:pl-3"
                   >
-                    <X className="w-3 h-3" aria-hidden="true" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
+                    <StoredLink url={url} />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-remove-row
+                      onClick={(e) =>
+                        removeFocusedRow(
+                          e.currentTarget,
+                          () => removeEvidence(i),
+                          () => newLinkRef.current
+                        )
+                      }
+                      className="h-6 w-6 p-0 text-sub hover:text-danger"
+                      aria-label="Remove evidence link"
+                    >
+                      <X className="w-3 h-3" aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <div className="flex gap-1.5">
             <Input
@@ -354,11 +387,43 @@ function ControlRow({
             </Button>
           </div>
         </div>
-        {note && <div className={`text-xs ${note.className}`}>{note.text}</div>}
+        {note && (
+          <div className={cn("flex items-center gap-1.5 text-xs", note.className)}>
+            {c.status === "verified" && c.evidenceLinks.length === 0 && (
+              <InkArt drawing={MISSING_SHEET} still className="h-7 w-7 shrink-0" />
+            )}
+            {note.text}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
 }
+
+function PunchedHole({ className }: { className: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute left-3 hidden h-3.5 w-3.5 rounded-full border-[1.5px] border-text bg-bg sm:block",
+        className
+      )}
+    />
+  );
+}
+
+/**
+ * So that one framework or five fill the card's width in rows that match. By the
+ * card's own width: with the site's menu open a tablet has room for two or three.
+ */
+const SHEETS_ACROSS = [
+  "",
+  "@sm:max-w-xs",
+  "@sm:grid-cols-2",
+  "@xl:grid-cols-3",
+  "@sm:grid-cols-2 @3xl:grid-cols-4",
+  "@sm:grid-cols-2 @xl:grid-cols-3 @4xl:grid-cols-5",
+];
 
 /* ── Main client ────────────────────────────────────────────────────────── */
 
@@ -577,22 +642,25 @@ export function ControlMapClient() {
         />
       </ActionRow>
 
-      <KpiGrid cols={5}>
+      {/* Two to a row beside an open menu: three leave no room for the drawings. */}
+      <KpiGrid cols={[2, 2, 3, 5]}>
         <StatCard
           variant="compact"
-          icon={ShieldCheck}
+          art={CONTROL_SHEETS}
           label="Total controls"
           value={totalControls}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
+          art={STATUS_STAMP[verifiedCount > 0 ? "verified" : "not_started"]}
           label="% verified"
           value={`${pctVerified.toFixed(0)}%`}
           tone={pctVerified >= 80 ? "success" : pctVerified >= 50 ? "warning" : "default"}
         />
         <StatCard
           variant="compact"
+          art={PROVEN[verifiedWithEvidence > 0 ? 1 : 0]}
           label="Verified with evidence"
           value={verifiedWithEvidence}
           hint={`of ${verifiedCount} verified`}
@@ -600,11 +668,17 @@ export function ControlMapClient() {
         />
         <StatCard
           variant="compact"
+          art={WALL[gapsCount > 0 ? "gap" : totalControls > 0 ? "whole" : "none"]}
           label="Open gaps"
           value={gapsCount}
           tone={gapsCount > 0 ? "warning" : "default"}
         />
-        <StatCard variant="compact" icon={FileCheck} label="Evidence items" value={evidenceCount} />
+        <StatCard
+          variant="compact"
+          art={evidenceCount > 0 ? EVIDENCE : MISSING_SHEET}
+          label="Evidence items"
+          value={evidenceCount}
+        />
       </KpiGrid>
 
       {byFramework.length > 0 && (
@@ -613,26 +687,41 @@ export function ControlMapClient() {
           icon={ShieldCheck}
           className="mb-6 bg-surface border-border"
         >
-          <div className="space-y-3">
-            {byFramework.map((f) => {
-              const pct = Math.min(100, (f.implemented / Math.max(1, f.total)) * 100);
-              return (
-                <div key={f.framework}>
-                  <div className="flex items-center justify-between mb-1 text-xs">
-                    <span className="text-text font-medium">{FRAMEWORK_LABEL[f.framework]}</span>
-                    <span className="text-sub font-data">
-                      {f.implemented} / {f.total}{" "}
-                      <span className="text-accent">({pct.toFixed(0)}%)</span>
-                    </span>
+          <div className="@container">
+            <div className={cn("grid gap-3", SHEETS_ACROSS[byFramework.length])}>
+              {byFramework.map((f) => {
+                const pct = Math.min(100, (f.implemented / Math.max(1, f.total)) * 100);
+                return (
+                  <div key={f.framework} className="ink-box relative p-4">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-1.5 rounded border border-border"
+                    />
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block text-sm font-semibold text-text">
+                          {FRAMEWORK_LABEL[f.framework]}
+                        </span>
+                        <span className="block font-data text-xs text-sub">
+                          {f.implemented} / {f.total}{" "}
+                          <span className="text-accent">({pct.toFixed(0)}%)</span>
+                        </span>
+                      </div>
+                      <InkArt
+                        drawing={f.implemented === f.total ? SEAL : SEAL_PLACE}
+                        still
+                        rich
+                        className="-mr-1 -mt-1 h-14 w-14 shrink-0"
+                      />
+                    </div>
+                    <Progress
+                      value={pct}
+                      aria-label={`${FRAMEWORK_LABEL[f.framework]} controls implemented`}
+                    />
                   </div>
-                  <Progress
-                    value={pct}
-                    className="h-2"
-                    aria-label={`${FRAMEWORK_LABEL[f.framework]} controls implemented`}
-                  />
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </SectionCard>
       )}

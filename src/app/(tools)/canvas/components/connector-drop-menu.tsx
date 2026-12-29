@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { ArrowRight, Copy, StickyNote } from "lucide-react";
+import { Copy } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
@@ -13,8 +13,10 @@ import {
 import type { DropKind } from "../hooks/use-connected-next";
 import { BOARD_Z } from "../lib/layers";
 import { isFlowBox } from "../lib/next-shape";
+import { BAR_CORNERS, BOARD_PAPER } from "./bar-parts";
 import { useBoardPortal } from "./board-portal-host";
 import { ShapeIcon } from "./shape-icon";
+import { ArrowMark, StickyMark } from "./tool-marks";
 
 const KINDS: readonly ShapeKindId[] = ["rect", "rounded", "ellipse", "diamond", "pill"];
 
@@ -75,7 +77,7 @@ export function ConnectorDropMenu({
         }}
         // Focus is the new object's editor's, or the board's (its caller's to say).
         onCloseAutoFocus={(e) => e.preventDefault()}
-        className="flex w-auto flex-wrap gap-0.5 rounded-lg border-border bg-surface p-1 shadow-lg"
+        className={`flex w-auto flex-wrap gap-0.5 p-1 ${BAR_CORNERS} ${BOARD_PAPER}`}
         style={{ zIndex: BOARD_Z.barPopover }}
       >
         {same && (
@@ -90,7 +92,7 @@ export function ConnectorDropMenu({
             {own ? (
               <ShapeIcon kind={own} className="h-5 w-5 text-accent" />
             ) : source?.type === "sticky" ? (
-              <StickyNote className="h-5 w-5 text-accent" aria-hidden="true" />
+              <StickyMark className="h-5 w-5 text-accent" aria-hidden="true" />
             ) : (
               <Copy className="h-5 w-5 text-accent" aria-hidden="true" />
             )}
@@ -117,7 +119,7 @@ export function ConnectorDropMenu({
             title="Sticky"
             onClick={() => onPick("sticky")}
           >
-            <StickyNote className="h-5 w-5" aria-hidden="true" />
+            <StickyMark className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
         <button
@@ -127,7 +129,7 @@ export function ConnectorDropMenu({
           title="Just an arrow to here"
           onClick={() => onPick("arrow")}
         >
-          <ArrowRight className="h-5 w-5" aria-hidden="true" />
+          <ArrowMark className="h-5 w-5" aria-hidden="true" />
         </button>
       </PopoverContent>
     </Popover>

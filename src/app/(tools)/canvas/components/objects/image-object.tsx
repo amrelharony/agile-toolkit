@@ -10,6 +10,7 @@ import React from "react";
 import type { ImageCrop, WhiteboardImage } from "@/lib/stores/workspace-types";
 import { cropWindow, isImageCrop } from "@/lib/whiteboard/image-crop";
 import { safeImageSrc } from "../../lib/object-render-utils";
+import { SELECTED_RING } from "./drawn-parts";
 import { LockBadge } from "./object-render-primitives";
 import { opacityOf } from "@/lib/whiteboard/shape-kinds";
 import type { ObjectViewBaseProps } from "./object-view-shared";
@@ -42,12 +43,7 @@ export function ImageObject({
   onDoubleClick?: () => void;
 }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
+  const selectionStyle = selected ? { boxShadow: SELECTED_RING } : undefined;
 
   // SECURITY: o.src is user-controlled (paste, cross-tool import,
   // realtime patch). Block anything outside the http(s)/data:image

@@ -13,11 +13,14 @@
  * as the button opens the wall.
  */
 
+import type { ReactNode } from "react";
 import { Tv } from "lucide-react";
+import { CalendarLeaf } from "@/components/ink/calendar-leaf";
 import { Button } from "@/components/ui/button";
 import { startPresenting } from "@/components/presentation/presentation-mode";
 import { AmrStill } from "@/components/shared/amr-still";
 import { StatCard } from "@/components/shared/stat-card";
+import { TILE_ART } from "@/components/sprints/sprint-tiles";
 import { CEREMONY_LABEL, whenLabel, type CeremonyOccurrence } from "@/lib/sprints/cadence";
 import type { Tile } from "@/lib/sprints/hub-view";
 import { RISK_LEVEL_LABEL, type SprintRisk } from "@/lib/sprints/risk";
@@ -42,6 +45,7 @@ export const WALL_TILES: readonly Tile["id"][] = [
  */
 export function CockpitWallContent({
   dayLine,
+  days,
   goal,
   verdict,
   risk,
@@ -51,6 +55,8 @@ export function CockpitWallContent({
 }: {
   /** "Day 5 of 14 · 9 days left". */
   dayLine: string;
+  /** The same as a drawing: the sprint's days on a ruler. */
+  days?: ReactNode;
   goal?: string;
   verdict: string;
   risk: SprintRisk;
@@ -66,6 +72,7 @@ export function CockpitWallContent({
     <div className="space-y-6">
       <div className="space-y-2">
         <p className="font-data text-sub">{dayLine}</p>
+        {days}
         {goal && <p className="text-2xl font-semibold sm:text-4xl">Goal: {goal}</p>}
         <p className="sm:text-3xl">{verdict}</p>
       </div>
@@ -112,6 +119,7 @@ export function CockpitWallContent({
               unit={t.unit}
               hint={t.hint}
               tone={t.tone}
+              art={TILE_ART[t.id]}
               className="h-full"
               valueClassName={t.empty ? "font-sans text-xl text-sub" : undefined}
             />
@@ -119,10 +127,13 @@ export function CockpitWallContent({
         </div>
       )}
       {next && (
-        <p className="text-sub">
-          Next: <span className="text-text">{CEREMONY_LABEL[next.kind]}</span> ·{" "}
-          {whenLabel(next.at, now)}
-        </p>
+        <div className="flex items-center gap-4">
+          <CalendarLeaf date={next.at} className="h-[4.7rem] w-16 text-lg" />
+          <p className="text-sub">
+            Next: <span className="text-text">{CEREMONY_LABEL[next.kind]}</span> ·{" "}
+            {whenLabel(next.at, now)}
+          </p>
+        </div>
       )}
     </div>
   );

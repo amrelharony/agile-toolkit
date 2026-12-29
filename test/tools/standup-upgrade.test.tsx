@@ -686,9 +686,10 @@ describe("live mode: walking the board", () => {
     expect(screen.getByRole("button", { name: "Start the standup" })).toBeInTheDocument();
   });
 
-  it("gives each name its own line on a phone while the walk is on", () => {
+  it("gives each name its own line in a narrow list while the walk is on", () => {
     // Beside the chip and the buttons, "Mohamed" and "Mahmoud" both read "M"
-    // at 360 px (measured in a browser). jsdom has no layout: the classes hold it.
+    // at 360 px, and beside the form with the menu open names stood a letter to a
+    // line (measured in a browser). jsdom has no layout: the classes hold it.
     useWorkspaceStore.setState({
       teamMembers: [
         { id: "m1", name: "Mohamed" },
@@ -697,11 +698,11 @@ describe("live mode: walking the board", () => {
     });
     renderStandup();
     const name = () => within(speakingOrderList()).getByText("Mahmoud");
-    expect(name().closest("li")).not.toHaveClass("max-sm:flex-wrap");
+    expect(name().closest("li")).not.toHaveClass("flex-wrap");
     fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
-    expect(name().closest("li")).toHaveClass("max-sm:flex-wrap");
-    // All of the line but the number's place.
-    expect(name()).toHaveClass("max-sm:basis-[calc(100%-2rem)]");
+    expect(name().closest("li")).toHaveClass("flex-wrap", "@md:flex-nowrap");
+    // All of the line but the places of the number and the badge.
+    expect(name()).toHaveClass("basis-[calc(100%-4.5rem)]", "@md:basis-0");
   });
 
   it("keeps skipped people as 'not yet' and gives them a turn after the others", () => {
@@ -930,11 +931,16 @@ describe("async mode", () => {
   it("shows who hasn't posted, with the old update counted, and the verdict", () => {
     renderStandup("async");
     const list = screen.getByRole("list", { name: "Not posted yet" });
-    expect(
-      within(list)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent)
-    ).toEqual(["AlicePost for", "CyPost for"]);
+    // What a row says, without the initials drawn beside the name.
+    const heard = (li: HTMLElement) => {
+      const row = li.cloneNode(true) as Element;
+      row.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove());
+      return row.textContent;
+    };
+    expect(within(list).getAllByRole("listitem").map(heard)).toEqual([
+      "AlicePost for",
+      "CyPost for",
+    ]);
     expect(
       screen.getByText("1 of 3 has posted; 1 open blocker, raised today.")
     ).toBeInTheDocument();

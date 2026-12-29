@@ -7,6 +7,7 @@
  */
 
 import { useRef, useState } from "react";
+import { Tally } from "@/components/ink/tally";
 import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -17,7 +18,9 @@ import { APPETITE_CHIPS, WEEKS_MAX } from "@/lib/product-canvas/fields";
 import { withAppetite } from "@/lib/product-canvas/model";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { unreadableMessage } from "@/lib/utils/form";
+import { cn } from "@/lib/utils";
 import type { CanvasHandle } from "../boxes";
+import { pictureButton } from "../canvas-art";
 
 const weeksText = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
 
@@ -74,13 +77,21 @@ export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
               key={n}
               type="button"
               size="sm"
-              variant={weeks === n ? "toolkit" : "outline"}
+              variant="outline"
               aria-pressed={weeks === n}
+              className={cn(pictureButton(weeks === n), "min-w-[5.5rem] justify-end")}
               onClick={() => {
                 emptyOther();
                 set(n);
               }}
             >
+              <Tally
+                shape="coin"
+                tone="warning"
+                count={n}
+                className="max-w-[4rem] justify-center"
+                itemClassName="!h-[1.125rem] !w-[1.125rem]"
+              />
               {weeksText(n)}
             </Button>
           ))}
@@ -125,6 +136,15 @@ export function AppetitePanel({ handle }: { handle: CanvasHandle }) {
       <p className="text-sm text-text" data-field="appetite">
         {weeks !== undefined ? `Appetite: ${weeksText(weeks)}.` : "No appetite set yet."}
       </p>
+      {/* The purse: a coin a week, out of the most a pitch may ask for. */}
+      <Tally
+        shape="coin"
+        tone="warning"
+        count={weeks ?? 0}
+        of={WEEKS_MAX}
+        className="flex"
+        itemClassName="h-6 w-6"
+      />
       {problem && (
         <p role="alert" className="text-sm text-danger">
           {problem}

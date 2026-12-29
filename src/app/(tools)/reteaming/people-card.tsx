@@ -15,15 +15,19 @@
  * one write with Undo.
  */
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pencil, Plus, Shuffle, Trash2, UserPlus, Users } from "lucide-react";
-import { CellBoard } from "@/components/boards/cell-board";
+import { lanePaint } from "@/components/boards/board-art";
+import { CellBoard, type BoardArt } from "@/components/boards/cell-board";
+import { PersonMark, TeamDot } from "@/components/boards/person-mark";
+import { paintedIn } from "@/components/ink/heading-icon";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useReturnFocus } from "@/hooks/use-return-focus";
+import type { BoardCard } from "@/lib/boards/model";
 import { RETEAMING_ACTIONS } from "@/lib/history/event-actions";
 import {
   NOT_IN_TEAMS,
@@ -59,9 +63,14 @@ import {
 import { RETEAMING_MAX, type OrgTeam, type Reteaming } from "@/lib/stores/workspace-types";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { hashSeed } from "@/lib/utils/random";
+import { ChangeFlow, teamPaint } from "./change-picture";
 import { SELECT_CLASS } from "./fields";
 import { writeWithUndo, type ReteamingHandle } from "./reteaming-handle";
 import { cantLoad } from "@/lib/utils/cant-load";
+
+/** From a tablet up the teams wrap onto a second row where the last would be cut off. */
+const TEAMS_WRAP =
+  "md:[&_.scroll-x-snap]:!grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))]";
 
 const short = (s: string, max = 40) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
@@ -299,6 +308,16 @@ export function PeopleCard({
 
   const personLabel = (id: string) => r.people.find((p) => p.id === id)?.label ?? "";
 
+  /** Everybody in the paint of the team they come from, under the team's own. */
+  const art = useMemo<BoardArt<BoardCard>>(() => {
+    const from = new Map(r.people.map((p) => [p.id, teamPaint(r, p.from)]));
+    const own = new Map(boardLayout(r).columns.map((lane, i) => [lane.id, lanePaint(i)]));
+    return {
+      lead: (c) => <PersonMark label={c.text} tone={from.get(c.id)} />,
+      laneTone: (lane) => own.get(lane.id),
+    };
+  }, [r]);
+
   return (
     <SectionCard title="Who is in which team" icon={Users}>
       <div className="space-y-4">
@@ -349,31 +368,36 @@ export function PeopleCard({
                   </>
                 ) : (
                   <>
-                    <span className="min-w-0 flex-1 break-words text-sm text-text">{team}</span>
-                    <Button
-                      ref={refFor(`rename:${teamKey(team)}`)}
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="min-touch-coarse gap-1"
-                      aria-label={`Rename ${team}`}
-                      data-rename=""
-                      onClick={() => startRename(team)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      Rename
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="min-touch-coarse gap-1"
-                      aria-label={`Remove ${team}`}
-                      onClick={() => removeTeam(i)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Remove
-                    </Button>
+                    <span className="flex min-w-min max-w-full flex-1 items-center gap-2 text-sm text-text">
+                      <TeamDot tone={lanePaint(i)} className="h-4 w-4 sm:h-5 sm:w-5" />
+                      <span className="min-w-0 break-words">{team}</span>
+                    </span>
+                    <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 sm:mr-0 sm:gap-2">
+                      <Button
+                        ref={refFor(`rename:${teamKey(team)}`)}
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-touch-coarse gap-1"
+                        aria-label={`Rename ${team}`}
+                        data-rename=""
+                        onClick={() => startRename(team)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Rename
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-touch-coarse gap-1"
+                        aria-label={`Remove ${team}`}
+                        onClick={() => removeTeam(i)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Remove
+                      </Button>
+                    </span>
                   </>
                 )}
               </li>
@@ -414,9 +438,11 @@ export function PeopleCard({
         {r.teams.length > 0 && (
           <CellBoard
             label="Who is in which team after the change"
+            className={TEAMS_WRAP}
             layout={layout}
             cards={cards}
             cardLabel={(c) => personLabel(c.id) || c.text}
+            art={art}
             onChange={(next, { moved }) => {
               const w = write((cur) => withCardPlaced(cur, next, moved));
               if (w.ok) logPeople(w.reteaming);
@@ -500,47 +526,50 @@ export function PeopleCard({
 
         <fieldset ref={personRef} className="min-w-0 space-y-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-sm font-medium text-text">Add a person</legend>
-          <div className="grid min-w-0 gap-2 sm:grid-cols-3">
-            <PersonPicker
-              label="Person"
-              value={person.label}
-              onChange={(label) => {
-                setPerson((p) => ({ ...p, label }));
-                setPersonError(null);
-              }}
-              offerAddToRoster={false}
-              hideExamples
-              error={personError ?? undefined}
-              placeholder="e.g. Sam"
-            />
-            <Field label="Role">
-              {(props) => (
-                <Input
-                  {...props}
-                  value={person.role}
-                  maxLength={RETEAMING_MAX.role}
-                  placeholder="e.g. Tester"
-                  onChange={(e) => setPerson((p) => ({ ...p, role: e.target.value }))}
-                />
-              )}
-            </Field>
-            <Field label="Team before">
-              {(props) => (
-                <select
-                  {...props}
-                  className={SELECT_CLASS}
-                  value={person.from}
-                  onChange={(e) => setPerson((p) => ({ ...p, from: e.target.value }))}
-                >
-                  <option value="">{NOT_IN_TEAMS} (joining)</option>
-                  {r.teams.map((t) => (
-                    <option key={teamKey(t)} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+          <div className="@container">
+            <div className="grid min-w-0 gap-2 @md:grid-cols-2 @[44rem]:grid-cols-3">
+              <PersonPicker
+                label="Person"
+                value={person.label}
+                onChange={(label) => {
+                  setPerson((p) => ({ ...p, label }));
+                  setPersonError(null);
+                }}
+                offerAddToRoster={false}
+                hideExamples
+                error={personError ?? undefined}
+                placeholder="e.g. Sam"
+              />
+              <Field label="Role">
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={person.role}
+                    maxLength={RETEAMING_MAX.role}
+                    placeholder="e.g. Tester"
+                    onChange={(e) => setPerson((p) => ({ ...p, role: e.target.value }))}
+                  />
+                )}
+              </Field>
+              {/* Its longest choice needs more room than a third of a narrow card. */}
+              <Field label="Team before" className="@md:col-span-2 @[44rem]:col-span-1">
+                {(props) => (
+                  <select
+                    {...props}
+                    className={SELECT_CLASS}
+                    value={person.from}
+                    onChange={(e) => setPerson((p) => ({ ...p, from: e.target.value }))}
+                  >
+                    <option value="">{NOT_IN_TEAMS} (joining)</option>
+                    {r.teams.map((t) => (
+                      <option key={teamKey(t)} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </div>
           </div>
           <Button type="button" size="sm" className="min-touch-coarse gap-1" onClick={addPerson}>
             <UserPlus className="h-4 w-4" aria-hidden="true" />
@@ -548,6 +577,7 @@ export function PeopleCard({
           </Button>
         </fieldset>
 
+        <ChangeFlow r={r} className="max-w-3xl" />
         {sizes.length > 0 && (
           <table className="w-full text-sm">
             <caption className="pb-1 text-left text-sm font-medium text-text">Team sizes</caption>
@@ -590,7 +620,10 @@ export function PeopleCard({
         {warnings.length > 0 && (
           <div className="rounded-lg border border-warning/30 bg-warning/10 p-3">
             <h3 className="text-sm font-medium text-text">To look at</h3>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text">
+            <ul
+              className="ink-points mt-1 space-y-1 text-sm text-text"
+              style={paintedIn("warning")}
+            >
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}

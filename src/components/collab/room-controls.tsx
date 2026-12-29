@@ -10,6 +10,7 @@
 
 import { useId } from "react";
 import { UserMinus } from "lucide-react";
+import { PersonBadge } from "@/components/ink/person-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,10 +58,11 @@ export function RoomMemberList({
             <li
               key={m.id}
               className={cn(
-                "flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-text",
-                removed && "opacity-60"
+                "flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-card py-0.5 pl-1 pr-2 text-xs text-text",
+                removed && "border-dashed opacity-60"
               )}
             >
+              <PersonBadge name={m.name} className="h-7 w-7 text-xs" />
               <span className="max-w-[12rem] truncate">{m.name}</span>
               {tags.length > 0 && <span className="text-sub">({tags.join(", ")})</span>}
               {onRemove && m.id !== selfId && !removed && (

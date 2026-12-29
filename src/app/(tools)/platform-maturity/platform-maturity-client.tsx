@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -9,30 +8,27 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { undoable } from "@/lib/utils/undoable";
 import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
-import { ChartCard } from "@/components/shared/chart-card";
 import { AmrBeside, AmrStill } from "@/components/shared/amr-still";
 import { CalloutAlert } from "@/components/shared/callout-alert";
+import { Ruler } from "@/components/ink/ruler";
 import { Button } from "@/components/ui/button";
 import { BlurInput } from "@/components/shared/blur-fields";
-import { part } from "@/components/shared/page-part";
 import { Label } from "@/components/ui/label";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Layers, ChevronRight, Save, RotateCcw } from "lucide-react";
 import { generatePlatformMaturityPrompts } from "@/lib/ai-prompts/platform-maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PLATFORM_MATURITY_ACTIONS } from "@/lib/history/event-actions";
+import { DIMENSION_ART } from "@/lib/ink/drawings/options/platform-maturity";
 import { AMR_BURNUP } from "@/lib/mascot/pictures/burnup";
 import { AMR_SURVEY } from "@/lib/mascot/pictures/survey";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
-
-// Recharts loads with the radar, not the page. ChartCard's fixed-height box
-// holds the space while it loads.
-const PlatformMaturityRadar = dynamic(
-  part(() => import("./charts").then((m) => m.PlatformMaturityRadar)),
-  { ssr: false }
-);
+import { cn } from "@/lib/utils";
+import { LevelSteps } from "../maturity/level-steps";
+import { LevelWebCard } from "../maturity/level-web";
+import { PlatformMaturityRadar } from "./charts";
 
 type DimensionId =
   | "goldenPaths"
@@ -157,6 +153,34 @@ function levelOf(dimensions: Record<string, number>, id: string): number | null 
 }
 
 const LEVEL_STEPS = [1, 2, 3, 4, 5] as const;
+
+/** The level the roadmap leads to: a dimension at it gets no step. */
+const ROADMAP_LEVEL = 3;
+
+/** The average on the scale of five, with the level the roadmap leads to marked. */
+function AverageRuler({ avg }: { avg: number }) {
+  return (
+    <div className="w-full max-w-64 shrink-0" aria-hidden="true">
+      <Ruler
+        min={1}
+        max={5}
+        ticks={4}
+        marks={[
+          { kind: "flag", at: ROADMAP_LEVEL },
+          { kind: "now", at: avg },
+        ]}
+      />
+      <div className="mx-2 grid h-4 grid-cols-4 font-data text-xs text-sub">
+        {LEVEL_STEPS.slice(0, 4).map((l) => (
+          <span key={l} className="relative -ml-1">
+            {l}
+            {l === 4 && <span className="absolute -right-1">5</span>}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 interface PlatformAssessment {
   /** Assessed dimensions only (dimension id → level); a missing id is not assessed yet. */
@@ -294,7 +318,7 @@ export function PlatformMaturityClient() {
     () =>
       DIMENSIONS.map((d) => {
         const cur = levelOf(state.dimensions, d.id);
-        if (cur === null || cur >= 3) return null;
+        if (cur === null || cur >= ROADMAP_LEVEL) return null;
         // The "next level" we'd target is cur + 1 (clamped to 5).
         const nextLevel = Math.min(5, cur + 1) as 2 | 3 | 4 | 5;
         return { dim: d, current: cur, nextLevel, criteria: d.nextLevelCriteria[nextLevel] };
@@ -379,33 +403,43 @@ export function PlatformMaturityClient() {
       </ActionRow>
 
       <CalloutAlert tone="info" icon={avg === null ? null : undefined} className="mb-4">
-        <div className="flex items-center gap-3">
-          {avg === null && <AmrStill picture={AMR_SURVEY} size="sm" decorative />}
-          <div className="min-w-0">
-            {avg === null ? (
-              <>No dimension assessed yet. Pick a level for each one below.</>
-            ) : (
-              <>
-                Average maturity: <span className="font-data text-text">{avg.toFixed(2)}</span> / 5
-                across {assessedCount} of {DIMENSIONS.length} dimensions assessed
-                {assessedCount < DIMENSIONS.length ? " (provisional until all are scored)" : ""}.
-              </>
-            )}{" "}
-            Click <strong>Save snapshot</strong> to log this assessment to history.
+        <div className="@container">
+          <div
+            className={cn(
+              "flex items-center",
+              // Without room for both the scale goes under the words; Amr stays beside them.
+              avg === null ? "gap-3" : "flex-wrap gap-x-6 gap-y-2 @xl:flex-nowrap"
+            )}
+          >
+            {avg === null && <AmrStill picture={AMR_SURVEY} size="sm" decorative />}
+            <div className="min-w-0">
+              {avg === null ? (
+                <>No dimension assessed yet. Pick a level for each one below.</>
+              ) : (
+                <>
+                  Average maturity: <span className="font-data text-text">{avg.toFixed(2)}</span> /
+                  5 across {assessedCount} of {DIMENSIONS.length} dimensions assessed
+                  {assessedCount < DIMENSIONS.length ? " (provisional until all are scored)" : ""}.
+                </>
+              )}{" "}
+              Click <strong>Save snapshot</strong> to log this assessment to history.
+            </div>
+            {avg !== null && <AverageRuler avg={avg} />}
           </div>
         </div>
       </CalloutAlert>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <SectionCard title="Dimension scores" icon={Layers} titleSize="lg" gateUntilHydrated>
           <div className="space-y-5">
             {DIMENSIONS.map((d) => {
               const score = levelOf(state.dimensions, d.id);
               return (
-                <div key={d.id} className="space-y-2">
+                <div key={d.id} className="space-y-2 print:break-inside-avoid">
                   {/* Not assessed until a level is picked; Clear takes it back. */}
                   <ScalePicker
                     label={d.label}
+                    art={DIMENSION_ART[d.id]}
                     groupLabel={`${d.label} maturity score`}
                     steps={LEVEL_STEPS.map((v) => ({ value: v, meaning: levelMeaning(d, v) }))}
                     value={score}
@@ -413,16 +447,22 @@ export function PlatformMaturityClient() {
                     onClear={() => setScore(d.id, null)}
                     size="sm"
                   />
-                  <p className="text-xs text-sub leading-relaxed" data-testid={`level-${d.id}`}>
-                    {score === null ? (
-                      "Not assessed yet."
-                    ) : (
-                      <>
-                        <span className="font-medium text-text">Level {score}:</span>{" "}
-                        {levelMeaning(d, score)}
-                      </>
-                    )}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <LevelSteps level={score} />
+                    <p
+                      className="min-w-0 text-xs text-sub leading-relaxed"
+                      data-testid={`level-${d.id}`}
+                    >
+                      {score === null ? (
+                        "Not assessed yet."
+                      ) : (
+                        <>
+                          <span className="font-medium text-text">Level {score}:</span>{" "}
+                          {levelMeaning(d, score)}
+                        </>
+                      )}
+                    </p>
+                  </div>
                   <div>
                     <Label htmlFor={`platform-note-${d.id}`} className="text-xs text-sub sr-only">
                       {d.label} description
@@ -433,7 +473,7 @@ export function PlatformMaturityClient() {
                       value={state.notes[d.id] ?? ""}
                       onCommit={(v) => setNote(d.id, v)}
                       placeholder="Brief description / evidence (optional)"
-                      className="bg-surface border-border text-xs"
+                      className="border-border bg-surface px-2 text-xs placeholder:text-xs"
                     />
                   </div>
                 </div>
@@ -442,9 +482,9 @@ export function PlatformMaturityClient() {
           </div>
         </SectionCard>
 
-        <ChartCard title="Maturity radar" height={360}>
-          <PlatformMaturityRadar data={radarData} />
-        </ChartCard>
+        <LevelWebCard title="Maturity radar">
+          <PlatformMaturityRadar data={radarData} aim={ROADMAP_LEVEL} />
+        </LevelWebCard>
       </div>
 
       <SectionCard title="Improvement roadmap" icon={ChevronRight} titleSize="lg" className="mt-6">
@@ -469,10 +509,12 @@ export function PlatformMaturityClient() {
           <div className="space-y-3">
             {roadmap.map(({ dim, current, nextLevel, criteria }) => (
               <div key={dim.id} className="rounded-lg border border-border bg-surface p-3">
-                <div className="flex items-start gap-2 flex-wrap">
-                  <ChevronRight
-                    className="w-4 h-4 text-accent shrink-0 mt-0.5"
-                    aria-hidden="true"
+                <div className="flex items-start gap-3">
+                  <LevelSteps
+                    level={current}
+                    next
+                    target={ROADMAP_LEVEL}
+                    className="h-12 w-[4.25rem]"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-text">

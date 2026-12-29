@@ -2,7 +2,7 @@
 
 /**
  * Kanban-frame object view. Extracted verbatim from object-renderer's
- * `case "kanban"` — a dashed frame with column dividers + labels.
+ * `case "kanban"` — a frame with column dividers + labels.
  *
  * A plain kanban's name and column names are its own to edit: a
  * double-click on its name tab or body renames the kanban, one on a
@@ -13,9 +13,14 @@
  * card", which makes a card in it with its title open. A Sprint board's
  * name, columns and cards are its sprint's (lib/live-boards): it counts
  * its cards, and gets none of the rest.
+ *
+ * It is drawn as a ruled sheet: a painted rail along its columns' names,
+ * each count in a pen ring, and a barrier by one over its limit.
  */
 
 import React, { useEffect, useRef, useState } from "react";
+import { InkArt } from "@/components/ink/ink-art";
+import { BARRIER } from "@/lib/ink/drawings/options/signs";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { MAX_SHORT_LEN, MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
@@ -29,9 +34,38 @@ import {
   renameColumnPatch,
 } from "../../lib/kanban-columns";
 import { columnCounts, columnLimit } from "../../lib/kanban-layout";
+import { LANES, SHEET_CORNERS, cssCorners } from "../../lib/object-ink";
 import { useCanvasStore } from "../../use-canvas-store";
+import { COUNT_FONT, FOLDER_TAB, PEN, PEN_PX, SELECTED_RING } from "./drawn-parts";
 import { InlineEditor, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+
+/** The paint of its rail and its tab. */
+const RAIL = "color-mix(in srgb, var(--pigment-info) 26%, var(--card))";
+
+/** Three lanes with a card or two in each: what stands before the kanban's name. */
+function LanesMark() {
+  return (
+    <svg
+      viewBox="0 0 17 14"
+      width={16}
+      height={13}
+      style={{ flexShrink: 0 }}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="ink-fill-paper" d={LANES.paper} />
+      <path className="ink-paint ink-fill-info" d={LANES.cards} />
+      <path
+        d={LANES.lines}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 /** A press on a control of its own is the control's: no drag, no edit from a quick second press. */
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -65,12 +99,7 @@ export function KanbanObject({
       (s.whiteboardObjects ?? []).filter((x) => x.type === "card" && x.boardId === o.boardId)
     ).join()
   ).split(",");
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
+  const selectionStyle = selected ? { boxShadow: SELECTED_RING } : undefined;
 
   // What an edit opens: the column name under the board's edit point (a
   // double-click's or a double-tap's, read once, as a table reads its
@@ -135,9 +164,9 @@ export function KanbanObject({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)`,
         width: o.w,
         height: o.h,
-        border: "1.5px dashed #60a5fa",
-        borderRadius: 8,
-        background: "rgba(96, 165, 250, 0.05)",
+        border: `${PEN_PX}px solid ${PEN}`,
+        borderRadius: cssCorners(SHEET_CORNERS),
+        background: "color-mix(in srgb, var(--pigment-info) 6%, transparent)",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
         ...selectionStyle,
@@ -147,19 +176,20 @@ export function KanbanObject({
         // Its name tab, as a frame's (lib/board-hit-test).
         data-canvas-title-tab={o.id}
         style={{
-          position: "absolute",
+          ...FOLDER_TAB,
           top: -22,
           left: 6,
+          height: 22,
           fontSize: 12,
-          color: "var(--wb-blue, #60a5fa)",
-          fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          background: "var(--wb-ground, #0b0f17)",
-          padding: "1px 6px",
-          borderRadius: 3,
+          fontWeight: 600,
+          background: RAIL,
+          padding: "0 9px 0 6px",
           display: "flex",
+          alignItems: "center",
+          gap: 5,
           // A long name ends in "…" at the board's side, off its neighbours.
           maxWidth: Math.max(60, o.w - 12),
-          ...(editingName ? { minWidth: 140, minHeight: 20 } : null),
+          ...(editingName ? { minWidth: 140 } : null),
         }}
         onPointerDown={editingName ? stop : undefined}
       >
@@ -169,14 +199,14 @@ export function KanbanObject({
             onCommit={commitName}
             label="Kanban name"
             maxLength={MAX_TITLE_LEN}
-            background="var(--wb-ground, #0b0f17)"
-            color="var(--wb-ink, #e5e7eb)"
+            background="var(--card)"
+            color="var(--text)"
             fontSize={12}
             padding={2}
           />
         ) : (
           <>
-            <span style={{ flexShrink: 0, whiteSpace: "pre" }}>▣ </span>
+            <LanesMark />
             <span
               dir="auto"
               className="truncate"
@@ -188,8 +218,23 @@ export function KanbanObject({
           </>
         )}
       </div>
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: KANBAN_HEADER_PX,
+          boxSizing: "border-box",
+          borderBottom: `${PEN_PX}px solid ${PEN}`,
+          borderRadius: "7.5px 4.5px 0 0 / 5.5px 8.5px 0 0",
+          background: RAIL,
+          pointerEvents: "none",
+        }}
+      />
       {/* A finger's grip on the column headers, 44 px on screen: their
-          labels are a 10 px line it would mostly miss (lib/touch-hit). */}
+          labels are a 12 px line it would mostly miss (lib/touch-hit). */}
       <div data-canvas-title-tab={o.id} aria-hidden="true" className={KANBAN_HEADER_HIT_CLASS} />
       {/* Column dividers — visual cue for users to drop cards into. */}
       {o.columns.map((_key, i) => {
@@ -208,7 +253,7 @@ export function KanbanObject({
                   top: 0,
                   width: colW,
                   height: o.h,
-                  background: "rgba(251, 191, 36, 0.08)",
+                  background: "color-mix(in srgb, var(--pigment-warning) 12%, transparent)",
                   pointerEvents: "none",
                 }}
               />
@@ -221,8 +266,8 @@ export function KanbanObject({
                   left: (i / n) * o.w,
                   top: 0,
                   width: 1,
-                  height: o.h,
-                  background: "rgba(96, 165, 250, 0.3)",
+                  height: "100%",
+                  background: "var(--border)",
                 }}
               />
             )}
@@ -253,15 +298,14 @@ export function KanbanObject({
                 top: 0,
                 width: colW,
                 height: KANBAN_HEADER_PX,
-                padding: "8px 6px 0",
+                padding: editingColumn === i ? "8px 6px 0" : "0 6px 1px",
                 boxSizing: "border-box",
-                fontSize: 11,
-                lineHeight: "12px",
+                fontSize: 12,
+                lineHeight: "16px",
                 fontWeight: 600,
-                color: "var(--wb-blue, #dbeafe)",
+                color: "var(--text)",
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
-                letterSpacing: 0.5,
-                ...(editingColumn === i ? null : { display: "flex", gap: 6 }),
+                ...(editingColumn === i ? null : { display: "flex", alignItems: "center", gap: 5 }),
               }}
             >
               {editingColumn === i ? (
@@ -270,8 +314,8 @@ export function KanbanObject({
                   onCommit={(text) => commitColumn(i, text)}
                   label="Column name"
                   maxLength={MAX_SHORT_LEN}
-                  background="var(--wb-ground, #0b0f17)"
-                  color="var(--wb-ink, #e5e7eb)"
+                  background="var(--card)"
+                  color="var(--text)"
                   fontSize={12}
                   padding={4}
                 />
@@ -282,7 +326,6 @@ export function KanbanObject({
                       minWidth: 0,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
-                      textTransform: "uppercase",
                       whiteSpace: "nowrap",
                     }}
                   >
@@ -297,18 +340,21 @@ export function KanbanObject({
                     }
                     style={{
                       flexShrink: 0,
-                      height: 14,
-                      marginTop: -1,
-                      padding: "0 5px",
-                      borderRadius: 7,
-                      lineHeight: "14px",
-                      fontVariantNumeric: "tabular-nums",
-                      background: over ? "#fbbf24" : "rgba(96, 165, 250, 0.22)",
-                      color: over ? "#1f1300" : "var(--wb-blue, #dbeafe)",
+                      minWidth: 20,
+                      height: 20,
+                      boxSizing: "border-box",
+                      padding: "0 4px",
+                      border: `${over ? 2 : 1.25}px solid ${over ? "var(--warning)" : PEN}`,
+                      borderRadius: "52% 48% 50% 50% / 49% 52% 48% 51%",
+                      textAlign: "center",
+                      lineHeight: over ? "16px" : "17.5px",
+                      fontFamily: COUNT_FONT,
+                      background: "var(--card)",
                     }}
                   >
                     {limit === null ? count : `${count}/${limit}`}
                   </span>
+                  {over && <InkArt drawing={BARRIER} still className="h-5 w-5 shrink-0" />}
                 </>
               )}
             </div>
@@ -331,16 +377,16 @@ export function KanbanObject({
                   bottom: 6,
                   width: Math.max(0, colW - 12),
                   height: 24,
-                  border: "1px dashed rgba(96, 165, 250, 0.5)",
-                  borderRadius: 6,
+                  border: "1.25px dashed var(--border)",
+                  borderRadius: "7px 5px 8px 6px / 6px 8px 5px 7px",
                   background: "transparent",
-                  color: "var(--wb-blue, #93c5fd)",
+                  color: "var(--text)",
                   fontSize: 12,
                   fontFamily: "ui-sans-serif, system-ui, sans-serif",
                   cursor: "pointer",
                 }}
               >
-                + Add card
+                <span className="block truncate">+ Add card</span>
               </button>
             )}
           </React.Fragment>

@@ -12,7 +12,7 @@
  */
 
 import { useState } from "react";
-import { Timer } from "lucide-react";
+import { MiniDial } from "@/components/ink/mini-dial";
 import { ChimeToggle } from "@/components/timer/chime-toggle";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { overtimeText } from "@/lib/celebrate/chime";
@@ -45,7 +45,8 @@ export function TimerWidget({
   const overSeconds = over ? Math.max(0, Math.floor((now - overSince) / 1000)) : 0;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <Timer className="w-4 h-4 text-sub" aria-hidden="true" />
+      {/* The board keeps the time left, not the time set: minutes of an hour, as on a kitchen timer. */}
+      <MiniDial left={seconds / 3600} over={over} color={over ? undefined : "var(--accent)"} />
       <span
         className={`font-mono text-base font-bold tabular-nums ${
           over

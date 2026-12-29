@@ -20,10 +20,14 @@ import {
   Mail,
   type LucideIcon,
 } from "lucide-react";
+import { DIAGRAM_ART } from "@/lib/ink/drawings/options/canvas";
+import type { InkDrawing } from "@/lib/ink/types";
 import { DIAGRAM_KINDS, type DiagramKind } from "@/lib/whiteboard/diagram-kinds";
 import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../../hooks/use-board-paper";
 import type { WhiteboardDiagramShape, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { SHEET_CORNERS, cssCorners } from "../../lib/object-ink";
+import { COUNT_FONT, TintedArt, sheetShadow } from "./drawn-parts";
 
 const ICONS: Record<DiagramKind, LucideIcon> = {
   database: Database,
@@ -47,28 +51,29 @@ const ICONS: Record<DiagramKind, LucideIcon> = {
 /**
  * Registry of named diagram shapes. Each kind has:
  *   - `label`: human-readable name (used by the picker)
- *   - `icon`: lucide icon component rendered inside the box
- *   - `tint`: subtle accent colour for border + icon
+ *   - `icon`: lucide icon component, for the lists that show icons
+ *   - `art`: what's drawn inside the box
+ *   - `tint`: the colour of its border and of what the drawing is painted with
  *
- * Extending: add a row to lib/whiteboard/diagram-kinds, and its icon
- * above. The picker iterates this object, the renderer looks up by kind.
+ * Extending: add a row to lib/whiteboard/diagram-kinds, its icon above and
+ * its drawing to lib/ink/drawings/options/canvas. The picker iterates this
+ * object, the renderer looks up by kind.
  */
 export const DIAGRAM_SHAPE_KINDS: Record<
   string,
-  { label: string; icon: LucideIcon; tint: string }
+  { label: string; icon: LucideIcon; art: InkDrawing; tint: string }
 > = Object.fromEntries(
   Object.entries(DIAGRAM_KINDS).map(([kind, def]) => [
     kind,
-    { ...def, icon: ICONS[kind as DiagramKind] },
+    { ...def, icon: ICONS[kind as DiagramKind], art: DIAGRAM_ART[kind as DiagramKind] },
   ])
 );
 
 /**
- * Renders a named diagram shape as a styled box: icon at top, label
- * below. The box uses the registry's `tint` for the border and
- * icon colour so each shape kind reads at a glance from across the
- * canvas (a 40px-wide AWS-S3 thumbnail looks like S3, not "generic
- * box #4").
+ * Renders a named diagram shape as a slip of paper: its drawing at the top,
+ * its label below. The registry's `tint` colours the outline and paints the
+ * drawing, so each kind reads at a glance from across the canvas (a 40px-wide
+ * database looks like one, not like "generic box #4").
  *
  * Falls back to a plain bordered box with the kind string if the
  * kind isn't in the registry — defensive in case a peer broadcasts
@@ -93,14 +98,13 @@ export function DiagramShape({
   onShapeNext?: (text: string, dir: "right" | "below") => boolean;
 }) {
   const def = DIAGRAM_SHAPE_KINDS[object.kind];
-  const Icon = def?.icon;
   const paper = useBoardPaper();
   const own = object.stroke ?? def?.tint ?? "#94a3b8";
   const tint = paper === "light" ? inkOnLight(own) : own;
-  const fill = object.fill ?? "var(--wb-panel, rgba(15, 23, 42, 0.85))";
-  // Icon dimension scales with shape height; clamped so a very
+  const fill = object.fill ?? "var(--card)";
+  // The drawing scales with the shape's height; clamped so a very
   // small or very large shape still reads cleanly.
-  const iconSize = Math.max(20, Math.min(48, Math.floor(object.h * 0.4)));
+  const artSize = Math.max(20, Math.min(48, Math.floor(object.h * 0.4)));
   return (
     // Pointer surface only: keyboard users select objects with Tab and
     // edit with Enter on the board (role="application"), which announces
@@ -122,12 +126,10 @@ export function DiagramShape({
         width: object.w,
         height: object.h,
         background: fill,
-        border: `${selected ? 2 : 1.5}px solid ${selected ? "var(--accent)" : tint}`,
-        borderRadius: 8,
-        boxShadow: selected
-          ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
-          : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "var(--wb-ink, #e5e7eb)",
+        border: `1.5px solid ${tint}`,
+        borderRadius: cssCorners(SHEET_CORNERS),
+        boxShadow: sheetShadow(selected),
+        color: "var(--text)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: 11,
         display: "flex",
@@ -143,17 +145,10 @@ export function DiagramShape({
         boxSizing: "border-box",
       }}
     >
-      {Icon ? (
-        <Icon
-          width={iconSize}
-          height={iconSize}
-          style={{ color: tint, flexShrink: 0 }}
-          aria-hidden="true"
-        />
+      {def?.art ? (
+        <TintedArt drawing={def.art} tint={tint} size={artSize} />
       ) : (
-        <span style={{ fontSize: 10, color: tint, fontFamily: "ui-monospace, monospace" }}>
-          {object.kind}
-        </span>
+        <span style={{ fontSize: 12, color: tint, fontFamily: COUNT_FONT }}>{object.kind}</span>
       )}
       {editing ? (
         <ShapeLabelEditor
