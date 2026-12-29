@@ -23,6 +23,7 @@ import { usePathname } from "next/navigation";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { APP_RAIL_EVENT } from "@/lib/layout/amr-sheet";
 import { did, friendsMet, recentlyDid } from "@/lib/agent/mascot/mind";
+import { friendsOnStage } from "@/lib/agent/mascot/on-stage";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
 import { IDLE_BREATH } from "./engine/album-clips";
@@ -613,6 +614,7 @@ export default function MascotOuting({
         recent: recentlyDid(),
         seen,
         met: friendsMet(),
+        here: friendsOnStage(),
         phone: view.w < 640,
       });
       const from = performance.now();

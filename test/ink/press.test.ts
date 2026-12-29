@@ -11,6 +11,10 @@ import { SECTION_ART } from "@/lib/ink/drawings/sections";
 import { PAGE_ART } from "@/lib/ink/drawings/pages";
 import { JOB_ART } from "@/lib/ink/drawings/jobs";
 import { HOME_HERO } from "@/lib/ink/drawings/scenes/home-hero";
+import { AHWA } from "@/lib/ink/drawings/scenes/places/ahwa";
+import { ROOF } from "@/lib/ink/drawings/scenes/places/roof";
+import { THEATRE } from "@/lib/ink/drawings/scenes/places/theatre";
+import { WORKSHOP } from "@/lib/ink/drawings/scenes/places/workshop";
 import { NOT_FOUND_SCENE } from "@/lib/ink/drawings/scenes/not-found";
 import { ERROR_SCENE } from "@/lib/ink/drawings/scenes/error";
 import { SPOT_PEN, type InkDrawing } from "@/lib/ink/types";
@@ -111,7 +115,7 @@ describe("pressPath", () => {
       ...Object.values(SECTION_ART),
       ...Object.values(PAGE_ART),
       ...Object.values(JOB_ART),
-      ...HOME_HERO.layers.map((l) => l.drawing),
+      ...[HOME_HERO, AHWA, ROOF, THEATRE, WORKSHOP].flatMap((p) => p.layers.map((l) => l.drawing)),
       NOT_FOUND_SCENE,
       ERROR_SCENE,
     ];

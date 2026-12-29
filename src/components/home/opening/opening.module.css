@@ -1,0 +1,181 @@
+/* Home's opening (opening-panel.tsx): a comic panel with a place drawn in it, the figures
+   on a canvas before it, and what stands nearer than they do. A figure may reach over the
+   frame's top, never past its sides or its foot: they come in from behind those. */
+.panel {
+  position: relative;
+  width: 100%;
+  /* The caption hangs over the frame's foot by this much; its place is kept from the start.
+     The smaller the frame, the lower it hangs, or it would stand on their shoes. */
+  --below: 1.55rem;
+  margin-bottom: var(--below);
+  aspect-ratio: 480 / 328;
+  isolation: isolate;
+}
+.set,
+.near {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.near {
+  z-index: 2;
+  pointer-events: none;
+}
+.scene {
+  width: 100%;
+  height: 100%;
+}
+/* The drawing is the background: its lines step back a little behind the figures. */
+.set :global(.ink-line) {
+  opacity: 0.72;
+}
+:global(.hc) .set :global(.ink-line) {
+  opacity: 1;
+}
+/* This visit's opening is set somewhere else (lib/theme/opening-boot): clean paper until
+   that place is here, instead of a room that's wiped off again. */
+:global(html[data-opening-place]) :is(.set, .near)[data-opening-set="room"] {
+  visibility: hidden;
+}
+
+/* No layer of its own: the canvas goes behind what stands near, and what can be pressed
+   and the caption go before it. */
+.show {
+  position: absolute;
+  inset: 0;
+}
+.canvas {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.hits {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hit {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  /* A finger that starts here still scrolls the page; sideways it picks the friend up. */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.hit:active {
+  cursor: grabbing;
+}
+
+/* The narrator's box on the frame's foot, under the figures' feet and clear of their
+   heads: what's on, with whom, and its tool. A long one grows upwards. */
+.caption {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(-1 * var(--below));
+  left: 0.6rem;
+  max-width: calc(100% - 1.2rem);
+  display: grid;
+  justify-items: start;
+  padding: 0.28rem 0.7rem 0.36rem;
+  text-decoration: none;
+  animation: caption-in 0.36s var(--ease-settle) both;
+}
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.45rem;
+}
+.title {
+  font-family: var(--display);
+  font-size: 1.0625rem;
+  font-style: italic;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.who {
+  color: var(--sub);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.caption:hover .tool {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.again {
+  position: absolute;
+  z-index: 3;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  cursor: pointer;
+}
+.again:hover {
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  .panel {
+    --below: 2.1rem;
+  }
+  .title {
+    font-size: 1rem;
+  }
+}
+@media (pointer: coarse) {
+  .again {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+/* Letters so large that the box would cover the scene and run into the button (the media
+   query is in the reader's own em): it goes under the frame, with room kept for it. */
+@media (max-width: 19.49em) {
+  .panel {
+    --below: 0rem;
+    margin-bottom: 8.5rem;
+  }
+  .caption {
+    top: calc(100% - 0.3rem);
+    bottom: auto;
+  }
+  /* The drawing doesn't grow with the letters, so the button on it doesn't either. */
+  .again {
+    width: 44px;
+    height: 44px;
+  }
+}
+@keyframes caption-in {
+  from {
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caption {
+    animation: none;
+  }
+}
+@media print {
+  .panel {
+    display: none;
+  }
+}

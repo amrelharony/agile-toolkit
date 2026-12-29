@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentBoot } from "@/components/layout/document-boot";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme/boot-script";
+import { OPENING_BOOT_SCRIPT } from "@/lib/theme/opening-boot";
 import {
   INTRO_ATTR,
   INTRO_BOOT_SCRIPT,
@@ -378,7 +379,9 @@ describe("where it runs", () => {
     expect(head).toMatch(/^\s*<DocumentBoot\s*\/>/);
     expect(layout.match(/<DocumentBoot\s*\/>/g)).toHaveLength(1);
     expect(renderToStaticMarkup(createElement(DocumentBoot))).toBe(
-      `<script>${THEME_BOOT_SCRIPT}</script><script>${INTRO_BOOT_SCRIPT}</script>`
+      [THEME_BOOT_SCRIPT, INTRO_BOOT_SCRIPT, OPENING_BOOT_SCRIPT]
+        .map((script) => `<script>${script}</script>`)
+        .join("")
     );
   });
 

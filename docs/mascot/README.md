@@ -321,7 +321,7 @@ The script's own header says what it puts right and which key of the spec does i
 - **What stands still must stand still.** Every slot is drawn a few pixels off the last. `--align` measures how far each one has to move so his shoes (or the collar he hangs from, or his head when he walks) stay put, and writes it as `shift`; look at the preview, and say `hold` or `nudge` where the measure is fooled.
 - **A stage sheet is one picture of everybody on it.** While it plays, Amr's own figure and the friend's step out of it, so the scene's first and last pictures have to land on where the two were standing. `x` in the spec and `in`, `out` and `size` in `engine/company/scripts.ts` are that fit, made by laying the friend's own standing picture over the scene.
 
-**How he moves now** (`engine/album-clips.ts`). Sheets of him alone are ordinary clips and scenes. A line such as `"1-2:120 [3:90 4:90]x2 8:600"` is the beats of a sheet: picture, milliseconds, repeats (`engine/album-script.ts`). Standing about he breathes and shifts his weight (`engine/fidgets.ts`), he faces the cursor when it comes near (`engine/near.ts`), and a carry has a drawing for how it goes: up, hanging, swung, held to an edge (`engine/carry.ts`). Sent to another corner with the arrow keys, he runs, climbs or comes down under an umbrella; his sheets for both ways are sent for when the keys land on him. Two things may take him off his spot: a scene in `ROAMING`, and a visit. Whatever else he does he does standing on it, and he always walks or eases back, never jumps.
+**How he moves now** (`engine/album-clips.ts`). Sheets of him alone are ordinary clips and scenes. A line such as `"1-2:120 [3:90 4:90]x2 8:600"` is the beats of a sheet: picture, milliseconds, repeats (`engine/album-script.ts`). Standing about he breathes and shifts his weight (`engine/fidgets.ts`), he faces the cursor when it comes near (`engine/near.ts`), and a carry has a drawing for how it goes: up, hanging, swung, held to an edge (`engine/carry.ts`). Sent to another corner with the arrow keys, he runs, climbs or slides down its edge; his sheets for both ways are sent for when the keys land on him. Two things may take him off his spot: a scene in `ROAMING`, and a visit. Whatever else he does he does standing on it, and he always walks or eases back, never jumps.
 
 **Who comes, and when** (`engine/company/`):
 
@@ -389,6 +389,32 @@ The script's own header says what each key of the spec does.
 - A key, a long scroll, another page, a tap on him, or the part they're on going, and it's over.
 - On a part that scrolls they scroll with it. Over the header, a message or a dialog the layer is pinned, just above what they're on.
 - The Scenes tab has them under **Amr out on the page**, **Amr and friends on the page** and **His friends on the page**, and plays one at any hour. Where the page has nothing it could play on, a card, a button or a slider is put there for as long as it lasts, where it covers least; on a full page that can be some words. Three scenes always bring a narrow card along (`use: "through"`), since no part of a page is as narrow as the wolf hiding behind it: unasked, they come only where there is nothing at all. With reduced motion that is one picture, held for five seconds.
+
+## Home's opening
+
+The panel at the top of home plays one of 79 of the album's scenes with friends in them, a different one on every visit (`src/components/home/opening/`). It uses the company's own sheets, figures and timing; what it adds is the stage.
+
+| File                | What it does                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `openings.ts`       | The list: which scene, the place it's set in, and the tool its caption leads to                                                       |
+| `pick.ts`           | Which one a visit gets: a shuffled pack kept in the browser, each once before any again, never the same place or friend twice running |
+| `play.ts`           | One opening from the first step in to the friend who stays, as a clockwork with no page in it: enter, meet, act, after, leaving, stay |
+| `art.ts`            | The pictures, at the size the screen can use, and how one is put on the canvas                                                        |
+| `this-visit.ts`     | Which one this visit has had: home opened again shows how it ended                                                                    |
+| `places.ts`         | The other places' drawings (`lib/ink/drawings/scenes/places`); the team room comes with the page                                      |
+| `opening-panel.tsx` | The panel in the page's HTML: the frame, the place's far layers, its near layer                                                       |
+| `opening-show.tsx`  | The show between them: loads after the page, runs the clock, takes the visitor's hand on a friend, and hands Amr over                 |
+
+- **There is one Amr.** `lib/agent/mascot/on-stage.ts` is the string between the stage and his corner. While the stage has him, `mascot-assistant.tsx` doesn't mount his figure and his plate stands there. Let go, his button picks him up at the place and size he has on the stage and brings him down (`stage-flight.ts`), with the umbrella `umbrella.ts` draws into his fists, since the sheet he floats on (A153) has none. "Another one" takes him up the same way, once the new pictures are in; if he's in his corner already when home opens, that's how he comes too. The stage takes him only while its scene can still use him, and lets go of him in the same call that ends his part, not in the next frame: a clock that stands still draws none.
+- **It waits for eyes.** The scene begins once its place and pictures are in, a third of the panel shows and his panel is closed. In a tab behind another one no time runs; a picture that can't be fetched is asked for once more, and then the panel stays a drawing with the button on it. `test/home/opening-show.test.tsx` plays all this through on a page whose clock, pictures and scrolling it moves by hand.
+- **Nobody is on the page twice.** While the stage has him, no friend drops in and nobody goes out onto the page, since there's no figure in the corner to start from. The friends who stay in the panel afterwards (`friendsOnStage`) are left out when somebody is chosen for either, and a crowd with one of them in it doesn't come unasked.
+- **To add an opening**, add a line to the list: a scene from `engine/company/scripts.ts`, a place, a tool's id. `test/home/opening.test.ts` plays every one through and says what doesn't fit.
+- **The stage is larger than the page's own layer**: a friend in the panel is drawn up to 1.4 times as big as beside Amr's corner, so each stage sheet has a second copy at 1.5 times its size (`amr-a…-xl.*.webp`, `sharp-sheets.ts`), fetched only by a screen that shows the difference. They are made from the same source sheets, which are kept outside this repo:
+
+```bash
+python3 -I scripts/build-home-opening.py <sheets folder>
+python3 -I scripts/build-home-opening.py --check
+```
 
 ## Screen pictures
 

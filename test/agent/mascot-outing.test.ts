@@ -487,6 +487,12 @@ describe("what plays now", () => {
     expect(idle.every((a) => weightOf(a, now()) > 0)).toBe(true);
   });
 
+  it("sends nobody out who is on home's stage already", () => {
+    const list = chosen(now({ here: ["duck", "cat"] }), dice());
+    expect(list.length).toBeGreaterThan(50);
+    expect(list.some((a) => a.who.includes("duck") || a.who.includes("cat"))).toBe(false);
+  });
+
   it("never repeats the last ones, and keeps the night's scenes for the night", () => {
     const [first] = chosen(now(), dice());
     expect(chosen(now({ recent: [outingKey(first)] }), dice())).not.toContain(first);

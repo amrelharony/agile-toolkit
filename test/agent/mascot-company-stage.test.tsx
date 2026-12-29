@@ -25,6 +25,7 @@ import { CROWDS, DUOS } from "@/components/agent/mascot/engine/company/scripts";
 import { standsOf } from "@/components/agent/mascot/engine/company/visit";
 import { FIGURE_BOTTOM, SHEET } from "@/components/agent/mascot/engine/figure-metrics";
 import { meet } from "@/lib/agent/mascot/mind";
+import { __resetStageForTests, noteFriendsOnStage } from "@/lib/agent/mascot/on-stage";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { APP_RAIL_EVENT } from "@/lib/layout/amr-sheet";
 
@@ -114,6 +115,7 @@ afterEach(() => {
   cleanup();
   unmountHost();
   __resetCompanyForTests();
+  __resetStageForTests();
   store().reset();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -301,6 +303,21 @@ describe("on the stage", () => {
     press(grip("duck"), "pointerdown", 1100, 760);
     press(grip("duck"), "pointerup", 1100, 760);
     expect(heard).toContain("click");
+  });
+});
+
+describe("while one of them is in home's opening panel", () => {
+  it("brings no crowd with the same friend in it, unless the visitor asks for that crowd", async () => {
+    const crew = standsOf(CROWDS.busy).cast.map(([id]) => id);
+    crew.forEach((id) => meet(id));
+    mount();
+    await run(0);
+    noteFriendsOnStage([crew[0]]);
+    let comes = true;
+    act(() => void (comes = callCompany({ scene: "busy" })));
+    expect(comes).toBe(false);
+    act(() => void (comes = callCompany({ scene: "busy", asked: true })));
+    expect(comes).toBe(true);
   });
 });
 

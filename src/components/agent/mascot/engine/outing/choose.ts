@@ -22,6 +22,8 @@ export interface Asking {
   seen: ReadonlySet<string>;
   /** The friends who have come to see him before. */
   met: readonly string[];
+  /** Friends who are on the page already, on home's stage (lib/agent/mascot/on-stage.ts). */
+  here?: readonly string[];
   /** A finger's page: him and one other at most. */
   phone?: boolean;
 }
@@ -73,6 +75,7 @@ const WEIGHT = { hour: 2.5, about: 2, usual: 1, seen: 0.12, stranger: 0.6, crowd
 export function weightOf(act: PageAct, now: Asking): number {
   if (now.recent.includes(outingKey(act))) return 0;
   if (now.phone && act.who.length > 2) return 0;
+  if (act.who.some((id) => now.here?.includes(id))) return 0;
   let w = 0;
   if (now.on) {
     if (act.on.includes(now.on)) w = 1;

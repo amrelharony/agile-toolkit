@@ -5,7 +5,7 @@ import Link from "@/components/motion/transition-link";
 import dynamic from "next/dynamic";
 import { ArrowDown, BookOpen, Compass, ShieldCheck, TrendingUp } from "lucide-react";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
-import { InkScene } from "@/components/ink/ink-scene";
+import { OpeningPanel } from "@/components/home/opening/opening-panel";
 import type { InkDrawing, InkScene as Scene } from "@/lib/ink/types";
 import { HomeSearch } from "@/components/home/home-search";
 import { JobLauncher } from "@/components/home/job-launcher";
@@ -57,7 +57,7 @@ export function HomePage({
   sectionArt,
 }: {
   comicBanner?: ReactNode;
-  /** HOME_HERO, the team room beside the title. */
+  /** HOME_HERO, the team room: the stage of the opening beside the title. */
   hero?: Scene;
   /** SECTION_ART, keyed by section id, for the rows of the full index. */
   sectionArt?: Record<string, InkDrawing>;
@@ -89,7 +89,11 @@ export function HomePage({
             . Plan a sprint, estimate together or run a retrospective.
           </p>
         </div>
-        {hero && <InkScene scene={hero} className="toolkit-scene w-full" />}
+        {hero && (
+          <div className="toolkit-opening">
+            <OpeningPanel room={hero} />
+          </div>
+        )}
         <div className="toolkit-discovery">
           <HomeSearch />
           <div className="toolkit-shortcuts">

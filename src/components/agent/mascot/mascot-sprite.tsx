@@ -39,6 +39,7 @@ import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { deepActiveElement } from "@/lib/utils/deep-active";
 import { themed } from "@/lib/utils/theme-color";
 import { useAgentStore } from "@/lib/agent/store";
+import { amrWasOnStage } from "@/lib/agent/mascot/on-stage";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { createBalance, paintBalance } from "./engine/balance";
@@ -257,13 +258,17 @@ export default function MascotSprite({
   const [loaded, setLoaded] = useState(false);
   // The launcher already waits for page load. On untouched pages, show the
   // first smiling frame from the small face pack before fetching animations.
+  // Not when he comes from the stage at the top of home: he's seen moving already.
   const [stageArt] = useState(
     () =>
+      !amrWasOnStage() &&
       typeof navigator !== "undefined" &&
       navigator.userActivation?.hasBeenActive === false &&
       src === MASCOT_SPRITE_URL &&
       !slowConnection()
   );
+  // He comes in from the stage in one piece, never fading up in his corner.
+  const [fadesIn] = useState(() => !stageArt && !amrWasOnStage());
   const reducedMotion = usePrefersReducedMotion();
   const auraColor = useMascotStore((s) => s.auraColor);
   // The air around him for a weather or fireworks scene; it clears after the scene.
@@ -1260,7 +1265,7 @@ export default function MascotSprite({
   return (
     <div
       ref={containerRef}
-      className={cn(loaded && !stageArt && styles.enter, className)}
+      className={cn(loaded && fadesIn && styles.enter, className)}
       style={{ width, height, position: "relative" }}
       aria-hidden="true"
       data-amr-shot={shot.key}

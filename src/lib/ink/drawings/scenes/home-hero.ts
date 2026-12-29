@@ -3,26 +3,30 @@ import { r1 } from "../../rng";
 import type { InkDrawing, InkPart, InkScene, InkStroke, InkTone } from "../../types";
 
 /**
- * Home's hero: the team room of the comic. Three layers on one 480 × 340 frame,
- * so the room has depth when the page's pointer moves (components/ink/ink-scene):
- * the window over Cairo and the lamp, the sprint board with its loop, and the
- * desk in front. The last note crosses to Done once the board is drawn.
+ * Home's hero: the team room of the comic, set as a stage. Amr and a friend open the
+ * page in it (components/home/opening), so its middle stays clear for them: the window
+ * over Cairo on the left, the sprint board behind them, the lamp and the sideboard on the
+ * right. The last note crosses to Done once the board is drawn. They stand on the floor
+ * at STAGE_FLOOR, and what is in FRONT stands nearer to us than they do.
  *
  * It goes to the page as data from the server (app/page.tsx), never in home's
- * JavaScript.
+ * JavaScript. The other places they meet in are beside it (places/).
  */
 
-const VIEWBOX = "0 0 480 340";
-const PEN = 2.6;
+export const STAGE_VIEWBOX = "0 0 480 328";
+export const STAGE_PEN = 2.4;
+/** Where the wall meets the floor, and the line they stand on. */
+export const STAGE_WALL = 258;
+export const STAGE_FLOOR = 300;
 
 /** A sticky note: four slightly uneven corners, and a line or two of writing. */
-function note(
+export function note(
   x: number,
   y: number,
   tone: InkTone,
   {
-    w = 40,
-    h = 32,
+    w = 30,
+    h = 25,
     lean = 0,
     lines = 2,
     part,
@@ -35,229 +39,179 @@ function note(
     {
       d: `M${at(0, 0.4)}L${at(w, -0.6)}L${at(w - 0.8, h)}L${at(0.8, h + 0.8)}Z`,
       fill: tone,
+      w: 2,
       part,
     },
   ];
   if (lines > 0) {
     const rows = Array.from({ length: lines }, (_, i) => {
-      const from = 7;
-      const to = i % 2 ? w * 0.62 : w - 8;
-      const row = 10.5 + i * 8.5;
-      return `M${at(from, row)}L${at(to, row - 0.4)}`;
+      const to = i % 2 ? w * 0.6 : w - 6;
+      const row = h * 0.34 + i * h * 0.28;
+      return `M${at(5, row)}L${at(to, row - 0.4)}`;
     });
-    out.push({ d: rows.join(""), w: 1.8, part });
+    out.push({ d: rows.join(""), w: 1.5, part });
   }
   return out;
 }
 
 const tick = (x: number, y: number): InkStroke => ({
-  d: `M${x} ${y}L${x + 7} ${r1(y + 7.4)}L${r1(x + 20.6)} ${r1(y - 8.8)}`,
+  d: `M${x} ${y}L${r1(x + 5.2)} ${r1(y + 5.6)}L${r1(x + 15.4)} ${r1(y - 6.6)}`,
   tone: "success",
-  w: 3.4,
+  w: 2.8,
 });
 
-/** Behind everything: the wash on the wall, the window over the city, the lamp. */
+/** Behind everything: the wash on the wall, the floor, the window over the city, the lamp. */
 const ROOM: InkDrawing = {
   name: "home-hero-room",
-  viewBox: VIEWBOX,
-  pen: PEN,
+  viewBox: STAGE_VIEWBOX,
+  pen: STAGE_PEN,
   bleed: true,
   opaque: true,
   washes: [
-    { cx: 230, cy: 150, rx: 208, ry: 124, seed: 512, tone: "accent2" },
-    { cx: 428, cy: 96, rx: 58, ry: 66, seed: 540, tone: "warning" },
+    { cx: 236, cy: 140, rx: 232, ry: 120, seed: 512, tone: "accent2" },
+    { cx: 424, cy: 104, rx: 56, ry: 66, seed: 540, tone: "warning" },
+    { cx: 240, cy: 296, rx: 250, ry: 34, seed: 566, tone: "wood" },
   ],
   strokes: [
+    // Skirting and floorboards.
+    { d: "M-4 258.6L484 257.2", w: 2.6 },
+    { d: "M-4 266.4L484 265.2", tone: "sub", w: 1.4 },
     {
-      d: "M27.4 214.6L28.2 96.4Q30.4 38 80.2 36.6Q129.6 38.4 131.8 96.8L132.4 214",
+      d: "M96 267L52 330M206 266.6L190 330M318 266.4L336 330M420 266L466 330",
+      tone: "sub",
+      w: 1.3,
+    },
+    { d: "M-4 288.4L74 288M250 283.6L332 283M392 291L484 290.4", tone: "sub", w: 1.1 },
+    // The window.
+    {
+      d: "M22.4 200.6L23.2 86.4Q25.4 30 72.2 28.6Q119.6 30.4 121.8 86.8L122.4 200",
       fill: "paper",
-      fillD: "M28 214L28.4 96Q30.4 38.4 80 37Q129.4 38.4 131.6 96L132 214Z",
+      fillD: "M23 200L23.4 86Q25.4 30.4 72 29Q119.4 30.4 121.6 86L122 200Z",
     },
     // The evening sun behind the city.
-    { d: disc(58, 112, 17), fill: "warning", tone: "warning", w: 1.8 },
+    { d: disc(50, 100, 16), fill: "warning", tone: "warning", w: 1.6 },
     // Rooftops, a dome with its minaret, and the tower.
     {
-      d: "M30.4 176.4L42 176L42.4 163.6L56 163.4L56.2 172L63.6 171.8",
+      d: "M25.4 163.4L36 163L36.4 151.6L49 151.4L49.2 159L56 158.8",
       fill: "accent",
       fillD:
-        "M29.4 176.4L42 176L42.4 163.6L56 163.4L56.2 172L64 172Q65 152 77.4 146Q90 152 91 172L99 172L99.4 158L112 158.2L112.4 170L130.6 170L131 200L29.4 200Z",
-      w: 2,
+        "M24.4 163.4L36 163L36.4 151.6L49 151.4L49.2 159L56.4 159Q57.4 140.6 68.8 135Q80.4 140.6 81.4 159L89 159L89.4 146L101 146.2L101.4 157L120.6 157L121 186L24.4 186Z",
+      w: 1.8,
     },
-    { d: "M63.6 172Q64.6 152 77.4 146Q90.2 152 91.2 172M77.4 146L77.4 139.4", w: 2 },
-    { d: "M91.2 172L99 171.8L99.4 158L112 158.2L112.4 170L130.4 170", w: 2 },
+    { d: "M56 159Q57 140.6 68.8 135Q80.6 140.6 81.6 159M68.8 135L68.8 128.8", w: 1.8 },
+    { d: "M81.6 159L89 158.8L89.4 146L101 146.2L101.4 157L120.4 157", w: 1.8 },
     {
-      d: "M102 158L102.8 122.4L101 121.6L101.2 116.4L109.8 116.4L110 121.6L108.2 122.4L109 158M103.6 116L105.6 105.6L107.6 116",
-      w: 1.9,
+      d: "M92.4 146L93 113.4L91.4 112.6L91.6 107.8L99.4 107.8L99.6 112.6L98 113.4L98.6 146M94 107.4L95.6 97.6L97.4 107.4",
+      w: 1.6,
     },
     {
-      d: "M120.4 170L121.6 100M123.6 100L125 170M118.2 100.4L127 100M122.6 99.6L122.8 86.6",
-      w: 1.7,
+      d: "M109.6 157L110.8 92M112.8 92L114.2 157M107.6 92.4L116 92M111.8 91.6L112 79.4",
+      w: 1.5,
     },
-    { d: "M29.6 200.4L131 199.8", tone: "sub", w: 1.8 },
+    { d: "M24.6 186.4L121 185.8", tone: "sub", w: 1.6 },
     // Glazing bars, sill.
-    { d: "M80.2 38L80.6 213.6M29.4 96.4L131 95.8", w: 2.2 },
+    { d: "M72.2 30L72.6 199.6M24.4 86.4L121 85.8", w: 2 },
+    { d: "M14.4 200.6L131 199.8L130.6 208.4L14.8 209Z", fill: "wood" },
+    // The lamp.
+    { d: "M424.4 -4L424.2 24.4", w: 1.8, part: "swing" },
+    { d: "M417 46Q424 54.6 432 45.8", fill: "warning", w: 2, part: "swing" },
     {
-      d: "M19.4 214.6L141 213.8L140.6 223.4L19.8 224Z",
-      fill: "wood",
-    },
-    // The lamp over the board.
-    { d: "M428.4 1L428.2 20.4", w: 2, part: "swing" },
-    { d: "M420 45Q428 55.4 437 44.8", fill: "warning", w: 2.2, part: "swing" },
-    {
-      d: "M401.6 44.6Q404 21.8 428 20.2Q452.6 21.8 455.6 44.2Q428 48.8 401.6 44.6Z",
+      d: "M401.6 45.6Q403.8 25.8 424 24.2Q445.2 25.8 447.6 45.2Q424 49.4 401.6 45.6Z",
       fill: "accent",
       part: "swing",
     },
   ],
 };
 
-/** The sprint board, with the loop that runs over it. */
+/** The sprint board, with the loop that runs over it, and the sideboard. */
 const BOARD: InkDrawing = {
   name: "home-hero-board",
-  viewBox: VIEWBOX,
-  pen: PEN,
+  viewBox: STAGE_VIEWBOX,
+  pen: STAGE_PEN,
   opaque: true,
   strokes: [
-    {
-      d: "M143.6 74.4L444.4 71.8L445.6 237.8L144.8 240.2Z",
-      fill: "paper",
-      w: 3.4,
-    },
-    { d: "M243.2 83Q244.6 158 242.4 230M343.4 82Q342.2 156 344.4 229", tone: "sub", w: 2 },
+    { d: "M146.6 70.4L388.4 68.2L389.4 200.8L147.8 202.8Z", fill: "paper", w: 3 },
+    { d: "M227.2 77Q228.4 138 226.6 195M308.4 76Q307.4 136 309.2 194", tone: "sub", w: 1.7 },
     // Drawn before the rest, so it is whole when it crosses; its tick is the last stroke.
-    ...note(392, 146.6, "success", { w: 41, h: 35, lean: -0.03, lines: 0, part: "travel" }),
-    // To do, doing, done.
-    { d: "M163 92.4L199.6 91.8", tone: "sub", w: 3 },
-    { d: "M264.6 91.6L309 91", tone: "sub", w: 3 },
-    { d: "M364.4 90.8L397 90.4", tone: "sub", w: 3 },
-    ...note(155, 105, "warning", { w: 41, h: 35, lean: -0.03 }),
-    ...note(192.4, 148.6, "accent2", { w: 41, h: 34, lean: 0.04 }),
-    ...note(156.6, 190, "plum", { w: 40, h: 34, lean: 0.03, lines: 1 }),
-    ...note(255.6, 105.4, "accent", { w: 42, h: 35, lean: 0.03 }),
-    ...note(290.4, 188, "accent3", { w: 41, h: 34, lean: -0.04, lines: 1 }),
-    ...note(355.4, 104.6, "success", { w: 41, h: 35, lean: 0.03, lines: 0 }),
-    tick(365.4, 123.4),
+    ...note(347, 132.6, "success", { w: 32, h: 27, lean: -0.03, lines: 0, part: "travel" }),
+    { d: "M162 84.4L192.6 83.8", tone: "sub", w: 2.4 },
+    { d: "M243.6 83.6L280 83", tone: "sub", w: 2.4 },
+    { d: "M325.4 82.8L352 82.4", tone: "sub", w: 2.4 },
+    ...note(156, 96, "warning", { w: 32, h: 27, lean: -0.03 }),
+    ...note(187.4, 132, "accent2", { w: 32, h: 26, lean: 0.04 }),
+    ...note(157.6, 166, "plum", { w: 31, h: 26, lean: 0.03, lines: 1 }),
+    ...note(238.6, 96.4, "accent", { w: 33, h: 27, lean: 0.03 }),
+    ...note(266.4, 160, "accent3", { w: 32, h: 26, lean: -0.04, lines: 1 }),
+    ...note(318.4, 96.6, "success", { w: 32, h: 27, lean: 0.03, lines: 0 }),
+    tick(326.4, 111.4),
     // The sprint's loop, from the backlog to done.
-    { d: "M186.4 60.4Q272 17.6 351.6 49.4", tone: "accent", w: 4 },
-    { d: "M336 34.4L353.6 50.4L331.8 58", tone: "accent", w: 4 },
-    tick(402, 163.8),
+    { d: "M182.4 58.4Q250 22.6 316.6 48.4", tone: "accent", w: 3.6 },
+    { d: "M303.6 35.4L318.6 49.4L299.8 56.4", tone: "accent", w: 3.6 },
+    tick(355, 146.8),
+    // The sideboard: two books, the cards, a mug.
+    { d: "M398.6 215.6L486 214.6L486 222.4L399 223.2Z", fill: "wood" },
+    { d: "M406 223.4L406.4 257.6M486 252L407 252.8", w: 2.2 },
+    { d: "M404.4 205.4L450.4 204.6L450.8 215L404.8 215.6Z", fill: "warning", w: 2 },
+    { d: "M409.6 195.4L446.4 194.2L446.8 204.6L410 205.4Z", fill: "accent", w: 2 },
+    { d: "M417 195.6L417.4 205M438.6 194.8L439 204.4", w: 1.5 },
+    {
+      d: "M458 190Q467 192 476.6 189.6L475 210.4Q474.6 214.6 471 214.6L463.4 214.8Q460 214.6 459.6 210.8Z",
+      fill: "danger",
+      w: 2,
+    },
+    {
+      d: "M464.4 184Q461 179.4 465 175Q468.4 170.6 465 165.6M472 184Q469 179.6 472.4 175.6",
+      tone: "sub",
+      w: 1.6,
+      part: "lift",
+    },
   ],
 };
 
-/** The desk in front: a plant, the two books, the timer, the cards and a mug. */
-const DESK: InkDrawing = {
-  name: "home-hero-desk",
-  viewBox: VIEWBOX,
-  pen: PEN,
+/** Nearer than they are: the plant in the corner, and the timer on a stool. */
+export const HERO_FRONT: InkDrawing = {
+  name: "home-hero-front",
+  viewBox: STAGE_VIEWBOX,
+  pen: STAGE_PEN,
   opaque: true,
   strokes: [
     {
-      d: "M7.6 288.6L472.8 286.8L472.2 303.4L8.2 304.8Z",
-      fill: "wood",
-      fillD: "M8 288.8L472.6 287L472 303.4L8.4 304.8Z",
-    },
-    { d: "M34.6 305L31.4 337M446.4 303.8L450.2 336", w: 3 },
-    { d: "M70 296.6L148 296M208 295.8L330 295", tone: "sub", w: 1.4 },
-    // Plant.
-    {
-      d: "M56.6 252.4Q50.4 222.6 28.6 206.8Q22.4 236 53.6 254",
+      d: "M34.6 292.4Q26.4 254.6 -1.4 236.8Q-6 274 30.6 294",
       fill: "success",
-      fillD: "M56.6 252.4Q50.4 222.6 28.6 206.8Q22.4 236 53.6 254Z",
+      fillD: "M34.6 292.4Q26.4 254.6 -1.4 236.8Q-6 274 30.6 294Z",
       part: "sway",
     },
     {
-      d: "M60 252.6Q50.8 214.8 66.4 187.4Q85.4 214 63.6 252.8",
+      d: "M37 292Q27.8 246.8 45.4 212.4Q66.4 246 42.6 292.8",
       fill: "moss",
-      fillD: "M60 252.6Q50.8 214.8 66.4 187.4Q85.4 214 63.6 252.8Z",
+      fillD: "M37 292Q27.8 246.8 45.4 212.4Q66.4 246 42.6 292.8Z",
       part: "sway",
     },
     {
-      d: "M66.4 253Q70.4 224.4 97.6 213.4Q99.8 240.4 69.6 254",
+      d: "M45.4 293Q50.4 258.4 80.6 245.4Q82.8 276.4 48.6 294",
       fill: "success",
-      fillD: "M66.4 253Q70.4 224.4 97.6 213.4Q99.8 240.4 69.6 254Z",
+      fillD: "M45.4 293Q50.4 258.4 80.6 245.4Q82.8 276.4 48.6 294Z",
       part: "sway",
     },
     {
-      d: "M61.8 250Q59.4 222 65.6 201M52 246Q45 228 35 216M70.6 248.6Q77 232 90 221.6",
+      d: "M39.8 289Q37 256 44.6 228M28 285Q20 262 8 249M50 288Q57 268 71 255",
       tone: "success",
-      w: 1.6,
+      w: 1.5,
       part: "sway",
     },
-    {
-      d: "M39.4 254.6L85.6 253.8L80 288L45.6 288.4Z",
-      fill: "danger",
-    },
-    { d: "M36.6 254.8L88.6 253.6", w: 3.6 },
-    // Two books, a spine each.
-    {
-      d: "M112.4 270.4L196.4 269.6L196.8 287.4L112.8 288Z",
-      fill: "warning",
-    },
-    { d: "M124.6 270.4L124.8 287.8M184.2 270L184.6 287.4", w: 1.8 },
-    { d: "M136.6 279.4L172.6 279", w: 2.2 },
-    {
-      d: "M119.6 253.4L190.4 251.4L191 269.2L120.2 270.6Z",
-      fill: "accent",
-    },
-    { d: "M131 253.2L131.4 270.2M179 251.8L179.6 269.4", w: 1.8 },
-    { d: "M142 262.2L168.6 261.6", w: 2.2 },
-    // Hourglass.
-    {
-      d: "M228.4 246.6Q229 262 241 267.4Q229.4 272.6 228.8 285.4L258 285Q257.2 272.6 245.6 267.2Q257.4 261.6 257.8 246Z",
-      fill: "paper",
-    },
-    {
-      d: "M232.4 257Q242 254.4 253.8 256.6Q250.6 263.6 243.4 266.4Q235.4 263.6 232.4 257Z",
-      fill: "warning",
-      w: 1.6,
-    },
-    { d: "M232 284.8Q234.4 276.6 243.4 275.4Q252.4 276.4 254.6 284.6Z", fill: "warning", w: 1.6 },
-    { d: "M224 245.6L262.4 244.8M224.4 287L262.6 286.2", w: 4 },
-    // Planning poker, fanned.
-    {
-      d: "M298.6 247.8L322.4 240.6L333.6 280.4L310 287Z",
-      fill: "accent2",
-      part: "tilt",
-    },
-    {
-      d: "M322.6 238.4L348.8 237.6L350 280.2L323.8 281Z",
-      fill: "paper",
-      part: "lift",
-    },
-    {
-      d: "M342.4 247.6L332.6 248L331.8 258Q341.6 254.4 342.4 262.4Q342 270.6 331 268.6",
-      tone: "accent",
-      w: 2.8,
-      part: "lift",
-    },
-    // Mug.
-    {
-      d: "M384 248Q405 251.8 426.6 247.4L423.6 281Q422.6 287 416.4 287.2L394.4 287.6Q388.4 287.4 387.4 281.6Z",
-      fill: "paper",
-    },
-    {
-      d: "M386 262Q405.6 266.4 425.4 261.4L424.6 271.2Q405.6 275.6 386.8 271.8Z",
-      fill: "danger",
-      w: 1.8,
-    },
-    { d: "M425.8 254.6Q443.6 252.4 441.4 266.4Q439 278 424.2 276.8", w: 3 },
-    {
-      d: "M397.4 239Q391.4 231.4 398 224.2Q404 217 398.4 208.6M412.4 239Q406.4 231.6 412.8 225Q418 219.4 414 212.4",
-      tone: "sub",
-      w: 2,
-      part: "lift",
-    },
-    { d: `${dot(18, 268)}${dot(462, 262)}${dot(456.4, 252)}`, tone: "warning", w: 4 },
-    { d: ring(286, 281.4, 4.4), fill: "danger", fillD: disc(286, 281.4, 4.4), w: 2 },
+    { d: "M13.4 294.6L68.6 293.8L63 330L19.6 330.4Z", fill: "danger" },
+    { d: "M10.6 294.8L71.6 293.6", w: 3.4 },
+    { d: `${dot(92, 316)}${dot(100, 322)}`, tone: "sub", w: 3 },
+    { d: ring(446, 318, 5, 5), fill: "danger", fillD: disc(446, 318, 5), w: 2 },
   ],
 };
 
 export const HOME_HERO: InkScene = {
   name: "home-hero",
-  viewBox: VIEWBOX,
+  viewBox: STAGE_VIEWBOX,
   layers: [
     { drawing: ROOM, depth: -1, delay: 0, pace: 800 },
-    { drawing: BOARD, depth: 0.35, delay: 250, pace: 1700 },
-    { drawing: DESK, depth: 1.4, delay: 600, pace: 1000 },
+    { drawing: BOARD, depth: 0.35, delay: 250, pace: 1500 },
+    { drawing: HERO_FRONT, depth: 1.4, delay: 600, pace: 700 },
   ],
 };
