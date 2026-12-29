@@ -127,6 +127,8 @@ type Library = Pick<typeof import("html-to-image"), "getFontEmbedCSS" | "toCanva
 export interface PictureLook {
   backgroundColor: string;
   pixelRatio: number;
+  /** Clear negative margins on the cloned export root without moving the live page. */
+  style?: Pick<CSSStyleDeclaration, "margin">;
   cacheBust?: boolean;
   imagePlaceholder?: string;
   onImageErrorHandler?: OnErrorEventHandler;

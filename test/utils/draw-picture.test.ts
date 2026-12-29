@@ -84,7 +84,14 @@ describe("drawPicture", () => {
     const { drawPicture } = await inBrowser(ua);
     const drawn = drawing(300, 200);
     const lib = library();
-    const canvas = await drawPicture(node("<p><img></p>"), lib, LOOK);
+    const canvas = await drawPicture(node("<p><img></p>"), lib, {
+      ...LOOK,
+      style: { margin: "0" },
+    });
+    expect(lib.toSvg).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ style: { margin: "0" } })
+    );
     expect(lib.toSvg).toHaveBeenCalledTimes(1);
     expect(lib.toCanvas).not.toHaveBeenCalled();
     expect([canvas.width, canvas.height]).toEqual([600, 400]);

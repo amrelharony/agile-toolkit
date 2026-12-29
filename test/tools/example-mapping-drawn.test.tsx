@@ -200,11 +200,10 @@ describe("the pictures on the page", () => {
 
   it("keeps the words of the story card and the verdicts as they were", () => {
     show(map([2, 1], ["open"], { verdict: "split" }));
-    expect(
-      screen.getByText(
-        "Not in the backlog yet · 2 rules, 3 examples, 1 open question · Split by rule"
-      )
-    ).toBeInTheDocument();
+    // Counts stay next to their ink keys in separate spans on a narrow screen.
+    expect(screen.getByText(/^Not in the backlog yet/, { selector: "p" })).toHaveTextContent(
+      /^Not in the backlog yet · 2 rules, 3 examples, 1 open question · Split by rule$/
+    );
     const verdicts = within(screen.getByRole("radiogroup", { name: "Verdict" }));
     expect(verdicts.getAllByRole("radio").map((r) => r.textContent)).toEqual([
       "Ready to build",
