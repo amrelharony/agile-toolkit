@@ -21,7 +21,7 @@
  * the time the menu opens; until then the menu says it is loading.
  */
 
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -116,6 +116,10 @@ export function SendToMenu({
   disabledReason?: string | null;
 }) {
   const reasonId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [review, setReview] = useState(false);
+  const DateReview = review ? loadedItems()?.ReviewDue : null;
+  const canReview = props.item.sourceRef.tool === "retro" && props.routes.includes("impediment");
   const title = props.item.title.trim();
   const sent = (props.sentTo ?? []).length > 0;
   const reason = disabledReason?.trim() || null;
@@ -124,6 +128,7 @@ export function SendToMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={trigger}
             type="button"
             variant="ghost"
             size="sm"
@@ -147,11 +152,23 @@ export function SendToMenu({
             Send to…
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(e) => {
+            if (review) e.preventDefault();
+          }}
+        >
           <DropdownMenuLabel className="text-xs font-medium text-sub">Send to</DropdownMenuLabel>
-          <SendToMenuItems {...props} />
+          <SendToMenuItems {...props} reviewDue={canReview ? () => setReview(true) : undefined} />
         </DropdownMenuContent>
       </DropdownMenu>
+      {DateReview && !disabled && (
+        <DateReview
+          {...props}
+          onClose={() => setReview(false)}
+          restoreFocus={() => trigger.current?.focus()}
+        />
+      )}
       {/* Beside the trigger, in the caller's row; nothing at all without a reason. */}
       {reason && (
         <span id={reasonId} className="min-w-0 text-xs text-sub">

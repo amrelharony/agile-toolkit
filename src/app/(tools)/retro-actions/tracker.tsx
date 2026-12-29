@@ -44,6 +44,7 @@ import {
   RETRO_CURRENT_ID,
   actionCard,
   collectRetroActions,
+  actionDestinations,
   quickAddBoard,
   rateRetros,
   retroLabel,
@@ -264,6 +265,29 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
   const chart = followThroughText(settled, sprintName);
   const points = followThroughPoints(settled, sprintName);
   const rated = ratedRetros(settled);
+  const destinations = useMemo(
+    () =>
+      new Map(
+        actions.map((a) => [
+          a.id,
+          actionDestinations(
+            a.sentTo,
+            preview ? {} : { impediments, kanbanBoards, stories },
+            targetDone
+          ),
+        ])
+      ),
+    [actions, preview, impediments, kanbanBoards, stories, targetDone]
+  );
+  const remaining = actions.filter(
+    (a) => a.done && destinations.get(a.id)?.some((d) => d.status === "open")
+  );
+  const goToDone = () => {
+    chooseOwner(EVERYONE);
+    chooseFilter("done");
+    const first = remaining[0] ?? actions.find((a) => a.done);
+    if (first) setFocusId(first.id);
+  };
   const inProgress = actions.filter((a) => a.current).length;
   const pendingSprint = pending ? sprintName(pending.sprintId) : undefined;
   // As many as the list shows under it, a carried one included.
@@ -598,10 +622,34 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
             />
           </div>
 
+          {filter === "open" && !allDone && remaining.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-sub">
+              <p>
+                {remaining.length === 1
+                  ? "One completed action still has open work."
+                  : `${remaining.length} completed actions still have open work.`}
+              </p>
+              <Button variant="outline" type="button" size="sm" onClick={goToDone}>
+                See linked work in Done
+              </Button>
+            </div>
+          )}
           {groups.length === 0 ? (
             <div className="flex items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card px-4 py-8">
               {!allDone && <AmrStill picture={AMR_NO_MATCH_FILTER} size="sm" decorative />}
-              <p className="min-w-0 text-sm text-sub">Nothing matches. Try another filter.</p>
+              {allDone && (filter === "open" || filter === "overdue") ? (
+                <div className="space-y-2 text-center">
+                  <p className="text-sm text-text">
+                    All actions are done.
+                    {remaining.length > 0 ? " Some linked work is still open." : ""}
+                  </p>
+                  <Button type="button" variant="outline" onClick={goToDone}>
+                    View Done actions
+                  </Button>
+                </div>
+              ) : (
+                <p className="min-w-0 text-sm text-sub">Nothing matches. Try another filter.</p>
+              )}
             </div>
           ) : (
             groups.map((group) => {
@@ -623,6 +671,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
                       <ActionRow
                         key={a.id}
                         action={a}
+                        destinations={destinations.get(a.id)}
                         preview={preview}
                         today={today}
                         takeFocus={focusId === a.id}

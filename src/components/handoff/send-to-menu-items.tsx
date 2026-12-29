@@ -18,7 +18,18 @@
  * ./send-to-menu load it when a menu first shows its items.
  */
 
-import { useId } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { isIsoDate } from "@/lib/sprints/calendar";
+import { useId, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
@@ -44,6 +55,8 @@ export interface SendToProps {
   canLink?: () => boolean;
   /** Menu item text per route; defaults to the route's name. */
   itemLabels?: Partial<Record<HandoffRouteId, string>>;
+  /** The standalone menu can keep its review dialog mounted after the menu closes. */
+  reviewDue?: () => void;
 }
 
 /** The menu items alone, for an existing DropdownMenuContent. */
@@ -55,6 +68,7 @@ export function SendToMenuItems({
   getLinks,
   canLink,
   itemLabels,
+  reviewDue,
 }: SendToProps) {
   // One per menu: a page can show several items' menus, and Kickoff puts
   // several of these in one menu, so each reason's id is its own.
@@ -110,11 +124,13 @@ export function SendToMenuItems({
             // A blank title sends nothing (the menu's trigger is off for one anyway).
             disabled={blank}
             onSelect={() =>
-              sendHandoff(id, item, {
-                getLinks: getLinks ?? (() => sentTo),
-                setLinks: onLinksChange,
-                canLink,
-              })
+              id === "impediment" && reviewDue
+                ? reviewDue()
+                : sendHandoff(id, item, {
+                    getLinks: getLinks ?? (() => sentTo),
+                    setLinks: onLinksChange,
+                    canLink,
+                  })
             }
           >
             {label}
@@ -122,5 +138,113 @@ export function SendToMenuItems({
         );
       })}
     </>
+  );
+}
+
+/** Only the receiving impediment gets a date. Re-read the source and links at
+ * confirmation, since another tab can edit an action while this is open. */
+export function ReviewDue({
+  item,
+  sentTo,
+  getLinks,
+  canLink,
+  onLinksChange,
+  onClose,
+  restoreFocus,
+}: SendToProps & { onClose: () => void; restoreFocus: () => void }) {
+  const copyable = item.due?.length === 10 && isIsoDate(item.due);
+  const [choice, setChoice] = useState<"copy" | "change" | "omit">(copyable ? "copy" : "omit");
+  const [custom, setCustom] = useState(copyable ? item.due! : "");
+  const [message, setMessage] = useState("");
+  const due = choice === "copy" ? item.due : choice === "change" ? custom : undefined;
+  const ready = choice === "omit" || (due?.length === 10 && isIsoDate(due));
+  const send = () => {
+    if (!ready) return;
+    const link = sendHandoff(
+      "impediment",
+      { ...item, due },
+      { getLinks: getLinks ?? (() => sentTo), setLinks: onLinksChange, canLink }
+    );
+    if (link) onClose();
+    else
+      setMessage(
+        "The action or its links changed. Close this preview and check the action before trying again."
+      );
+  };
+  const group = useId();
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          restoreFocus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Raise an impediment</DialogTitle>
+          <DialogDescription>
+            The retro action keeps its own date. Later changes to either copy stay separate.
+          </DialogDescription>
+        </DialogHeader>
+        <p className="break-words text-sm font-medium text-text">{item.title}</p>
+        <p className="text-sm text-sub">
+          Action due date · {copyable ? item.due : item.due ? "Invalid date" : "None set"}
+        </p>
+        <fieldset className="space-y-1">
+          <legend className="mb-2 text-sm font-semibold">Impediment due date</legend>
+          {(["copy", "change", "omit"] as const).map((id) =>
+            id === "copy" && !copyable ? null : (
+              <label key={id} className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name={group}
+                  value={id}
+                  checked={choice === id}
+                  onChange={() => setChoice(id)}
+                />
+                {id === "copy"
+                  ? "Use the action date"
+                  : id === "change"
+                    ? "Choose another date"
+                    : "Send without a date"}
+              </label>
+            )
+          )}
+          {choice === "change" && (
+            <Input
+              aria-label="New impediment date"
+              type="date"
+              value={custom}
+              required
+              aria-invalid={!ready}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+          )}
+        </fieldset>
+        {!ready && (
+          <p role="alert" className="text-sm text-danger">
+            Choose a valid calendar day.
+          </p>
+        )}
+        {message && (
+          <p role="alert" className="text-sm text-danger">
+            {message}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={!ready} onClick={send}>
+            Create impediment
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -453,6 +453,7 @@ export function RetroCardItem({
                 item={{
                   title: card.text,
                   owner: card.assignee || undefined,
+                  due: card.dueDate,
                   sourceRef: { tool: "retro", id: card.id, doc: RETRO_CURRENT_ID },
                 }}
                 sentTo={card.sentTo}

@@ -158,6 +158,7 @@ export function LastRetroActions({
                   item={{
                     title: action.text,
                     owner: action.assignee || undefined,
+                    due: action.dueDate,
                     sourceRef: { tool: "retro", id: action.id, doc: previous.id },
                   }}
                   sentTo={action.sentTo}

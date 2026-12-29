@@ -11,6 +11,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Impediment } from "@/lib/stores/workspace-types";
 import { IMPEDIMENT_SEVERITIES, isResolved } from "@/lib/impediments/model";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { isIsoDate } from "@/lib/sprints/calendar";
 import type { HandoffRoute, HandoffSource } from "../types";
 
 function sourceKind(tool: string): Impediment["source"] {
@@ -46,6 +47,9 @@ export function buildImpediment(
     ...(description ? { description } : {}),
     ...(raisedBy ? { raisedBy } : {}),
     ...(owner ? { owner } : {}),
+    ...(typeof src.due === "string" && src.due.length === 10 && isIsoDate(src.due)
+      ? { dueDate: src.due }
+      : {}),
   };
 }
 

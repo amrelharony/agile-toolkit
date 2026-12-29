@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Impediment, RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
@@ -192,5 +193,68 @@ describe("Retro Actions", () => {
       "href",
       "/retro"
     );
+  });
+});
+
+describe("accounting for linked work", () => {
+  const action = card("send", "Check a build", {
+    dueDate: "2027-01-08",
+    sentTo: [
+      { route: "impediment", targetId: "imp-1", at: "2026-10-21" },
+      { route: "backlog-story", targetId: "story-1", at: "2026-10-21" },
+    ],
+  });
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ] as const)("counts completion once for impediment %s and story %s", (resolved, complete) => {
+    useWorkspaceStore.setState({
+      retroBoards: [board(RETRO_CURRENT_ID, [action])],
+      impediments: [{ ...IMP_OPEN, resolvedAt: resolved ? "2026-10-21" : undefined }],
+      stories: [{ id: "story-1", title: "Write tests", status: complete ? "done" : "backlog" }],
+    });
+    render(<RetroActionsTracker />, { wrapper: TooltipProvider });
+    expect(screen.getByRole("button", { name: /^Done/ })).toHaveTextContent(
+      resolved || complete ? "1" : "0"
+    );
+    if (resolved || complete) {
+      expect(screen.queryByText(/Nothing matches/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "View Done actions" }));
+      expect(screen.getByRole("button", { name: /^Done/ })).toHaveAttribute("aria-pressed", "true");
+    }
+    const row = screen.getByLabelText("Done: Check a build").closest("li")!;
+    expect(
+      within(row).getByRole("link", { name: "Backlog story · Write tests" }).parentElement
+    ).toHaveTextContent(complete ? "Closed this action" : "Still open");
+    expect(
+      within(row).getByRole("link", { name: "Impediment · Staging sandbox" }).parentElement
+    ).toHaveTextContent(resolved ? "Closed this action" : "Still open");
+    if (resolved && !complete) {
+      act(() => useWorkspaceStore.setState({ impediments: [] }));
+      fireEvent.click(screen.getByRole("button", { name: /^Open/ }));
+      expect(screen.getByText(/No longer linked/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Done: Check a build")).not.toBeChecked();
+      fireEvent.click(screen.getByLabelText("Done: Check a build"));
+      expect(screen.getByText(/Marked done here/)).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText("Done: Check a build"));
+      expect(screen.getByLabelText("Done: Check a build")).not.toBeChecked();
+    }
+    useWorkspaceStore.setState({ stories: [] });
+  });
+  it("offers a dated handoff from the action tracker, preserving the original", async () => {
+    await loadSendToMenuItems();
+    render(<RetroActionsTracker />, { wrapper: TooltipProvider });
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Send to… Pair on the flaky tests/ }), {
+      key: "Enter",
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Impediment" }));
+    expect(screen.getByLabelText("Use the action date")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Create impediment" }));
+    const linked = state().impediments.find((i) => i.sourceRef?.id === "l1")!;
+    expect(linked).toMatchObject({ owner: "Sam", dueDate: "2026-10-15" });
+    act(() => state().upsertImpediment({ ...linked, dueDate: "2027-01-10" }));
+    expect(cardOf(LAST.id, "l1")?.dueDate).toBe("2026-10-15");
   });
 });

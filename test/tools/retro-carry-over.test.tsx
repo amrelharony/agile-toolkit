@@ -282,7 +282,11 @@ describe("sending an action in the Actions phase", () => {
     openSendTo(/^Send to… Flaky deploys/);
     fireEvent.click(screen.getByRole("menuitem", { name: "Impediment" }));
 
+    expect(ws().impediments).toEqual([]);
+    expect(screen.getByText("Action due date · None set")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create impediment" }));
     const [local] = ws().impediments;
+    expect(local.dueDate).toBeUndefined();
     expect(local).toMatchObject({
       title: "Flaky deploys",
       owner: "Bo",
@@ -363,4 +367,42 @@ describe("sending an action in the Actions phase", () => {
       { route: "backlog-story", targetId: story.id, at: expect.any(String) },
     ]);
   });
+});
+
+describe("reviewing the optional impediment date", () => {
+  it.each(["copy", "change", "omit"] as const)(
+    "can %s the date from an archived action and resend after undo",
+    (choice) => {
+      const history = archive();
+      history.cards[0].dueDate = "2027-01-08";
+      useWorkspaceStore.setState({
+        retroBoards: [history, board("retro:current", { previousRetroId: ARCHIVE_ID })],
+      });
+      render(<RetroClient />);
+      const start = () => {
+        openSendTo(/^Send to… Pair on flaky tests/);
+        fireEvent.click(screen.getByRole("menuitem", { name: "Impediment" }));
+      };
+      start();
+      expect(screen.getByText("Action due date · 2027-01-08")).toBeInTheDocument();
+      if (choice === "change") {
+        fireEvent.click(screen.getByLabelText("Choose another date"));
+        const field = screen.getByLabelText("New impediment date");
+        fireEvent.change(field, { target: { value: "2027-02-30" } });
+        expect(screen.getByRole("button", { name: "Create impediment" })).toBeDisabled();
+        fireEvent.change(field, { target: { value: "2027-01-10" } });
+      }
+      if (choice === "omit") fireEvent.click(screen.getByLabelText("Send without a date"));
+      fireEvent.click(screen.getByRole("button", { name: "Create impediment" }));
+      expect(ws().impediments[0].dueDate).toBe(
+        choice === "omit" ? undefined : choice === "change" ? "2027-01-10" : "2027-01-08"
+      );
+      expect(archived()!.cards[0].dueDate).toBe("2027-01-08");
+      act(() => undo.last!.revert());
+      expect(ws().impediments).toEqual([]);
+      start();
+      fireEvent.click(screen.getByRole("button", { name: "Create impediment" }));
+      expect(ws().impediments[0].dueDate).toBe("2027-01-08");
+    }
+  );
 });

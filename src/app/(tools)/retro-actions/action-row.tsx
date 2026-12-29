@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import Link from "@/components/motion/transition-link";
+import { getHandoffRoute } from "@/lib/handoffs/registry";
+import type { ActionDestination } from "@/lib/retro/actions";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -249,6 +252,7 @@ function DoneDay({
 }
 
 export interface ActionRowProps {
+  destinations?: ActionDestination[];
   action: RetroAction;
   /** The page shows the example: nothing is carried over, sent anywhere or added to the team. */
   preview: boolean;
@@ -280,6 +284,7 @@ export interface ActionRowProps {
  */
 export function ActionRow({
   action: a,
+  destinations = [],
   preview,
   today,
   takeFocus = false,
@@ -350,11 +355,15 @@ export function ActionRow({
         )}
         <div className="text-xs text-sub">
           {a.overdue && <span className="font-medium text-warning">Overdue · </span>}
-          {a.closedByTarget && <span className="text-success">Done in the linked tool · </span>}
-          {a.carry && (
+          {a.closedByTarget ? (
+            <span className="text-success">Done in the linked tool · </span>
+          ) : a.done ? (
+            <span>Marked done here · </span>
+          ) : null}
+          {a.carriedFrom && (
             <>
               <CarriedArrow />
-              {`${a.carry.text} · `}
+              {`${a.carry?.text ?? "Carried over"} · `}
             </>
           )}
           {doneDay ? (
@@ -365,6 +374,51 @@ export function ActionRow({
             "Past retro"
           )}
         </div>
+        {destinations.length > 0 && (
+          <div className="mt-1 space-y-1 text-xs text-sub">
+            {a.closedByTarget && (
+              <p>
+                Any completed link closes this action. Reopen the completed work to reopen the
+                action.
+              </p>
+            )}
+            {a.done && !a.closedByTarget && destinations.some((d) => d.status === "done") && (
+              <p>A completed link will keep this action closed if you clear the check.</p>
+            )}
+            <ul className="space-y-1">
+              {destinations.map(({ link, status, title }) => {
+                const route = getHandoffRoute(link.route);
+                const name = title ? `${route.label} · ${title}` : route.label;
+                const label =
+                  status === "removed"
+                    ? "No longer linked"
+                    : status === "open"
+                      ? "Still open"
+                      : a.closedByTarget
+                        ? "Closed this action"
+                        : "Completed";
+                return (
+                  <li key={link.route} className="break-words">
+                    <span className={cn("font-medium", status === "open" && "text-warning")}>
+                      {label} ·{" "}
+                    </span>
+                    {preview || status === "removed" ? (
+                      name
+                    ) : (
+                      <Link
+                        className="inline-block max-w-full rounded underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-accent"
+                        href={route.targetHref(link.targetId)}
+                      >
+                        {name}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {a.done && <p>Completion tracks the task. Check the effect separately.</p>}
+          </div>
+        )}
         {/* Sent from another tool (a parked point, a countermeasure): the way back to
             where it came up, and who raised it. */}
         <SourceLink sourceRef={a.sourceRef} className="mt-0.5" />
@@ -408,6 +462,7 @@ export function ActionRow({
           item={{
             title: a.text,
             owner: a.assignee || undefined,
+            due: a.dueDate,
             sourceRef: { tool: "retro", id: a.id, doc: a.boardId },
           }}
           sentTo={a.sentTo}

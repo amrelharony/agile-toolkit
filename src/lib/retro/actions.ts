@@ -106,6 +106,38 @@ function carriedIds(boards: readonly RetroBoard[]): Set<string> {
   return out;
 }
 
+/** Explain each live destination separately. One resolved target is enough
+ * for follow-through, whereas any other target can still require work. */
+export interface ActionDestination {
+  link: HandoffLink;
+  status: "done" | "open" | "removed";
+  title?: string;
+}
+export function actionDestinations(
+  links: readonly HandoffLink[],
+  data: TargetData,
+  done = targetDoneIn(data)
+): ActionDestination[] {
+  return links
+    .filter((l) => RETRO_ACTION_ROUTES.includes(l.route))
+    .map((link) => {
+      const target =
+        link.route === "impediment"
+          ? data.impediments?.find((i) => i.id === link.targetId)
+          : link.route === "kanban"
+            ? data.kanbanBoards
+                ?.find((b) => b.cards.some((c) => c.id === link.targetId))
+                ?.cards.find((c) => c.id === link.targetId)
+            : data.stories?.find((s) => s.id === link.targetId);
+      const title = target?.title;
+      return {
+        link,
+        status: done(link) ? "done" : target || isExampleId(link.targetId) ? "open" : "removed",
+        ...(title ? { title } : {}),
+      };
+    });
+}
+
 export interface RetroAction {
   /** The card id. */
   id: string;
