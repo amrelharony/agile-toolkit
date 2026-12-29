@@ -129,7 +129,7 @@ export function VipIntro({
           className={styles.front}
           style={{ "--amr-w": `${SHEET.cellW}px`, "--amr-h": `${SHEET.cellH}px` } as CSSProperties}
         >
-          {/* Sized by the CSS, then scaled inside: IntroAmr only takes pixels. */}
+          {/* Sized by the CSS, then scaled inside, by a plain number at each width. */}
           <span aria-hidden="true" className={styles.amrBox}>
             <span className={styles.amrSpring}>
               <span className={styles.amrScale}>

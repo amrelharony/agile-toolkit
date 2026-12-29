@@ -22,6 +22,7 @@
  * Pure strings and constants: safe for the server layout and for the browser.
  */
 
+import { MASCOT_WAVE_URL } from "@/components/agent/mascot/mascot-asset";
 import { COVER_INTRO_URL } from "@/lib/book/art";
 import { VIP_HINT_COOKIE, VIP_HINT_VALUE, VIP_ROUTE } from "@/lib/vip/constants";
 import {
@@ -73,11 +74,17 @@ const SAVES_DATA = `(function(){var c=navigator.connection;return !!c&&(c.saveDa
 const REDUCED_MOTION = `window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches`;
 
 /**
- * What an intro shows from its first frame and should fetch before the body is
- * read: the book's cover. Its <img> is lazy, so a visit without the intro never
- * fetches it; this starts it as early as the head, but only when it plays.
+ * What an intro shows and should fetch before the body is read, most urgent
+ * first: the book's cover, and Amr waving. The cover's <img> is lazy and Amr is
+ * a background, so a visit without the intro never fetches them; this starts
+ * them as early as the head, but only when it plays. At high priority: the page
+ * asks for some sixty scripts first, and on a slow phone the cover used to
+ * arrive two seconds after it had swung open.
  */
-export const INTRO_PRELOAD: Partial<Record<IntroKind, string>> = { book: COVER_INTRO_URL };
+export const INTRO_PRELOAD: Partial<Record<IntroKind, readonly string[]>> = {
+  poster: [MASCOT_WAVE_URL],
+  book: [COVER_INTRO_URL, MASCOT_WAVE_URL],
+};
 
 const SAFETY_MS = JSON.stringify({
   poster: introSafetyMs("poster"),
@@ -121,7 +128,7 @@ return null}`;
  * arrival has nothing to go back to, so focus is left on the page. A page that
  * loads hidden (a background tab, a prerender) plays nothing and keeps its
  * intro for a visit someone sees. An intro that plays preloads its
- * INTRO_PRELOAD image.
+ * INTRO_PRELOAD images.
  * Handle Skip and keyboard controls in capture. During hydration a tap on
  * the already visible overlay can be stopped before it bubbles to document.
  */
@@ -136,6 +143,6 @@ document.addEventListener("animationend",function(e){var t=e.target,k=on();if(k&
 try{var k=(${KIND_FOR_ADDRESS})();if(!k||document.visibilityState==="hidden"||${REDUCED_MOTION}||${SAVES_DATA})return;
 var m="${INTRO_MARK_PREFIX}"+k;if(localStorage.getItem(m))return;localStorage.setItem(m,"1");
 d.setAttribute(R,"0");d.setAttribute(A,k);
-var w=${JSON.stringify(INTRO_PRELOAD)}[k];if(w){var l=document.createElement("link");l.rel="preload";l.setAttribute("as","image");l.href=w;document.head.appendChild(l)}
+(${JSON.stringify(INTRO_PRELOAD)}[k]||[]).forEach(function(w){var l=document.createElement("link");l.rel="preload";l.setAttribute("as","image");l.setAttribute("fetchpriority","high");l.href=w;document.head.appendChild(l)});
 setTimeout(function(){if(d.getAttribute(R)==="0")stop()},${SAFETY_MS}[k]);
 document.addEventListener("DOMContentLoaded",function(){var s=skip();if(s)s.focus({preventScroll:true})})}catch(x){}})()`;

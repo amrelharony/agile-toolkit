@@ -1025,9 +1025,10 @@ def write_packs(frames, kept: dict | None = None) -> dict:
         if re.fullmatch(r"amr-b\d{3}\.[0-9a-f]+\.webp", old.name):
             continue
         # The Scenes tab's thumbnail atlases belong to build-mascot-expansion.py, the
-        # album's to build-mascot-album.py and the page's to build-mascot-page.py.
+        # album's to build-mascot-album.py and the page's to build-mascot-page.py. The
+        # two small files cut by hand, as mascot-asset.ts says, belong to nobody.
         if old.name not in keep and not old.name.startswith(
-            ("amr-thumbs.", "amr-album-thumbs.", "amr-page-thumbs.")
+            ("amr-thumbs.", "amr-album-thumbs.", "amr-page-thumbs.", "amr-wave.", "amr-waiting.")
         ):
             old.unlink()
     manifest = {}

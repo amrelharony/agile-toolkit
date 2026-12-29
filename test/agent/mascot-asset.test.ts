@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { MASCOT_SPRITE_URL, MASCOT_WAITING_URL } from "@/components/agent/mascot/mascot-asset";
+import {
+  MASCOT_SPRITE_URL,
+  MASCOT_WAITING_URL,
+  MASCOT_WAVE,
+  MASCOT_WAVE_URL,
+} from "@/components/agent/mascot/mascot-asset";
 import {
   FRAMES,
   PACKS,
@@ -61,6 +66,16 @@ describe("Amr's sprite sheet", () => {
     const dimensions = bytes.readUInt32LE(21);
     expect((dimensions & 0x3fff) + 1).toBe(SHEET.cellW);
     expect(((dimensions >>> 14) & 0x3fff) + 1).toBe(SHEET.cellH);
+  });
+
+  it("packs the intros' wave alone, twice the cell's size and a tenth of the sheet's weight", () => {
+    const bytes = readFileSync(onDisk(MASCOT_WAVE_URL));
+    expect(MASCOT_WAVE_URL).toContain(`amr-wave.${hashOf(bytes)}.webp`);
+    expect(bytes.length).toBeLessThan(48 * 1024);
+    expect(webpCanvas(bytes)).toEqual({
+      w: MASCOT_WAVE.frames * SHEET.cellW * 2,
+      h: SHEET.cellH * 2,
+    });
   });
 
   it("is committed under public/ at the URL the sprite loads", () => {
@@ -215,12 +230,13 @@ describe("the Scenes tab's thumbnails", () => {
 });
 
 describe("public/mascot", () => {
-  it("holds the sheet, the waiting frame, the packs, the thumbnails and the screen pictures, nothing else: the art sources never ship", () => {
+  it("holds the sheet, the waiting frame, the wave, the packs, the thumbnails and the screen pictures, nothing else: the art sources never ship", () => {
     const expected = [
       // The screen pictures' folder: test/design/amr-pictures.test.ts names every file in it.
       "pics",
       MASCOT_SPRITE_URL,
       MASCOT_WAITING_URL,
+      MASCOT_WAVE_URL,
       ...Object.values(PACKS).flatMap((p) => [p.src, p.src2x]),
       SCENE_THUMBS.src,
       // The album's sheets with his friends on them, and its little pictures.

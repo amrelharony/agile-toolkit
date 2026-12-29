@@ -23,6 +23,7 @@ import {
   introSafetyMs,
   type IntroKind,
 } from "@/lib/comics/intro";
+import { MASCOT_WAVE_URL } from "@/components/agent/mascot/mascot-asset";
 import { COVER_INTRO_URL } from "@/lib/book/art";
 import { VIP_HINT_COOKIE, VIP_HINT_VALUE } from "@/lib/vip/constants";
 
@@ -71,7 +72,10 @@ function mountOverlay(kind: IntroKind) {
 /** The images the head script asked the browser to fetch early. */
 function preloads(): string[] {
   return Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"]')).map(
-    (link) => `${link.getAttribute("as")} ${link.getAttribute("href")}`
+    (link) =>
+      [link.getAttribute("as"), link.getAttribute("fetchpriority"), link.getAttribute("href")].join(
+        " "
+      )
   );
 }
 
@@ -245,10 +249,13 @@ describe("who gets no intro", () => {
 });
 
 describe("what it fetches early", () => {
-  it("preloads the book's cover when the book intro plays", () => {
-    expect(INTRO_PRELOAD).toEqual({ book: COVER_INTRO_URL });
+  it("preloads the book's cover, then Amr, ahead of the page's scripts when the book intro plays", () => {
+    expect(INTRO_PRELOAD).toEqual({
+      poster: [MASCOT_WAVE_URL],
+      book: [COVER_INTRO_URL, MASCOT_WAVE_URL],
+    });
     expect(boot("/comics")).toBe("book");
-    expect(preloads()).toEqual([`image ${COVER_INTRO_URL}`]);
+    expect(preloads()).toEqual([`image high ${COVER_INTRO_URL}`, `image high ${MASCOT_WAVE_URL}`]);
   });
 
   it("preloads nothing once the book intro has been seen", () => {
@@ -263,8 +270,14 @@ describe("what it fetches early", () => {
     expect(preloads()).toEqual([]);
   });
 
-  it("preloads nothing for a poster's intro, whose panels load from the page", () => {
+  it("preloads only Amr for a poster's intro, whose panels load from the page", () => {
     expect(boot("/comics?ep=01&b=01")).toBe("poster");
+    expect(preloads()).toEqual([`image high ${MASCOT_WAVE_URL}`]);
+  });
+
+  it("preloads nothing for an intro with no pictures to wait for", () => {
+    setCookie(HINT);
+    expect(boot("/vip")).toBe("vip");
     expect(preloads()).toEqual([]);
   });
 });

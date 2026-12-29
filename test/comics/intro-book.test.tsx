@@ -35,7 +35,7 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
 import ComicsPage from "@/app/(tools)/comics/page";
 import { BookIntro } from "@/app/(tools)/comics/components/intro/book-intro";
 import styles from "@/app/(tools)/comics/components/intro/book-intro.module.css";
-import { MASCOT_SPRITE_URL } from "@/components/agent/mascot/mascot-asset";
+import { MASCOT_WAVE_URL } from "@/components/agent/mascot/mascot-asset";
 import { COVER_INTRO_URL } from "@/lib/book/art";
 import { panelImageUrl } from "@/lib/comics/images";
 import { INTRO_ATTR, INTRO_RUN_ATTR, INTRO_SECONDS, OVERLAY_ATTR } from "@/lib/comics/intro";
@@ -84,7 +84,7 @@ function srcs(el: HTMLElement): (string | null)[] {
   return Array.from(el.querySelectorAll("img")).map((img) => img.getAttribute("src"));
 }
 
-/** The file behind every inline background image in `el`: only Amr's sheet should be one. */
+/** The file behind every inline background image in `el`: only Amr's wave should be one. */
 function backgrounds(el: HTMLElement): string[] {
   return Array.from(el.querySelectorAll<HTMLElement>("*"))
     .map((node) => node.style.backgroundImage)
@@ -127,13 +127,13 @@ describe("the book intro", () => {
     expect(leftoverText(dialog, [TITLE]).trim()).toBe("");
   });
 
-  it("shows only the story's panel, the book's cover and Amr's sheet", () => {
+  it("shows only the story's panel, the book's cover and Amr's wave", () => {
     render(<BookIntro latest={{ title: TITLE, cover: COVER }} />);
     const dialog = overlay();
     const images = Array.from(dialog.querySelectorAll("img")).map((img) => img.getAttribute("src"));
     expect(images).toEqual([panelImageUrl(COVER.pathSmall), COVER_INTRO_URL]);
     expect(dialog.querySelector("svg")).toBeNull();
-    expect(backgrounds(dialog)).toEqual([MASCOT_SPRITE_URL]);
+    expect(backgrounds(dialog)).toEqual([MASCOT_WAVE_URL]);
     expect(dialog.querySelector("[data-amr-pose]")).toHaveAttribute("data-amr-pose", "waving");
   });
 
@@ -144,7 +144,7 @@ describe("the book intro", () => {
     expect(dialog.querySelector("svg")).toBeNull();
     expect(within(dialog).getByText("This week's story")).toBeTruthy();
     expect(within(dialog).getByText(TITLE)).toBeTruthy();
-    expect(backgrounds(dialog)).toEqual([MASCOT_SPRITE_URL]);
+    expect(backgrounds(dialog)).toEqual([MASCOT_WAVE_URL]);
     expect(leftoverText(dialog, [TITLE]).trim()).toBe("");
   });
 
@@ -154,7 +154,7 @@ describe("the book intro", () => {
     expect(srcs(dialog)).toEqual([COVER_INTRO_URL]);
     expect(dialog.querySelector("svg")).toBeNull();
     expect(within(dialog).queryByText("This week's story")).toBeNull();
-    expect(backgrounds(dialog)).toEqual([MASCOT_SPRITE_URL]);
+    expect(backgrounds(dialog)).toEqual([MASCOT_WAVE_URL]);
     expect(dialog.querySelector("[data-amr-pose]")).toHaveAttribute("data-amr-pose", "waving");
     expect(leftoverText(dialog).trim()).toBe("");
   });

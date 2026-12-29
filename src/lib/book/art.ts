@@ -17,9 +17,15 @@
 /** The front cover, square like the printed book. */
 export const COVER_SIZE = 1080;
 export const COVER_URL = "/media/cover-1080.5f45323b.webp";
-/** For the book intro: about the book's width on a 3x phone. */
+/**
+ * For the book intro: over twice the book's width on a phone. Packed tighter than
+ * the others, since it's on show for a second, in motion, and a phone on a slow
+ * line has about a second to fetch it before the cover opens. This one was cut
+ * from the 1080 cover above, at the script's size and quality, without the proof
+ * at hand; a run from the proof will give it another name.
+ */
 export const COVER_INTRO_SIZE = 720;
-export const COVER_INTRO_URL = "/media/cover-720.bde70d54.webp";
+export const COVER_INTRO_URL = "/media/cover-720.e76ba747.webp";
 /** Half the size, for the home page's card; /book takes it only on a 1x screen. */
 export const COVER_SMALL_SIZE = 540;
 export const COVER_SMALL_URL = "/media/cover-540.79ec4d70.webp";
