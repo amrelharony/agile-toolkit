@@ -181,6 +181,12 @@ describe("the intro rules in globals.css", () => {
     expect(section).toMatch(/html:has\(\[data-intro-overlay\]\) \{\s*scrollbar-gutter: stable;/);
   });
 
+  it("marks the overlay as pressable on touch screens, or an iPhone sends no click for a tap", () => {
+    expect(section).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.intro-overlay \{\s*cursor: pointer;/
+    );
+  });
+
   it("holds toasts back while an intro plays, since they'd cover Skip", () => {
     expect(section).toMatch(/html\[data-intro\] \[data-sonner-toaster\] \{\s*visibility: hidden;/);
   });

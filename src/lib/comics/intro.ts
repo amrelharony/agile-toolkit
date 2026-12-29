@@ -71,6 +71,15 @@ export function introSafetyMs(kind: IntroKind): number {
 
 /** The same rule as lib/holiday/save-data: Data Saver on, or a 2G connection. */
 const SAVES_DATA = `(function(){var c=navigator.connection;return !!c&&(c.saveData===true||/2g/.test(c.effectiveType||""))})()`;
+const TOUCH_SCREEN = `window.matchMedia&&window.matchMedia("(pointer: coarse)").matches`;
+/**
+ * How far a finger travels before it counts as a swipe. Small: a browser that
+ * sees a touch move further than its own slop sends no click for it, so a
+ * larger number would leave a rolling thumb with neither a tap nor a swipe.
+ */
+const SWIPE_PX = 10;
+/** A finger that comes down this soon after an intro ends was meant for it. */
+const AFTER_MS = 400;
 const REDUCED_MOTION = `window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches`;
 
 /**
@@ -131,13 +140,25 @@ return null}`;
  * INTRO_PRELOAD images.
  * Handle Skip and keyboard controls in capture. During hydration a tap on
  * the already visible overlay can be stopped before it bubbles to document.
+ * A finger's tap anywhere on the overlay, or a swipe as if to scroll, ends the
+ * intro too: Skip is at the top, far from a thumb, and a screen that ignores a
+ * finger reads as stuck. It goes by the pointer, not the device, so on a laptop
+ * with a touch screen a finger ends it and a mouse doesn't; only a click with no
+ * pointer before it goes by the screen. The page an intro uncovers never gets a
+ * click that was meant for the intro: not the second tap of two, nor one whose
+ * finger came down while it still played. Only a finger's: a key or a screen
+ * reader makes a click of no `detail`, which always goes through.
  */
 export const INTRO_BOOT_SCRIPT = `(function(){var d=document.documentElement,A="${INTRO_ATTR}",R="${INTRO_RUN_ATTR}";
 function on(){return d.getAttribute(A)}
 function skip(){var k=on();return k?document.querySelector('[${OVERLAY_ATTR}="'+k+'"] [${SKIP_ATTR}]'):null}
-function stop(){if(!on())return;var f=document.activeElement;if(f&&f.closest&&f.closest("[${OVERLAY_ATTR}]"))f.blur();d.removeAttribute(A);
+function stop(){if(!on())return;Z=performance.now();var f=document.activeElement;if(f&&f.closest&&f.closest("[${OVERLAY_ATTR}]"))f.blur();d.removeAttribute(A);
 var r=document.querySelector("[${RETURN_ATTR}]");if(r){r.removeAttribute("${RETURN_ATTR}");r.focus({preventScroll:true})}}
-document.addEventListener("click",function(e){var t=e.target;if(t&&t.closest&&t.closest("[${SKIP_ATTR}]"))stop()},true);
+function over(e){var t=e.target;return !!on()&&!!t&&!!t.closest&&!!t.closest("[${OVERLAY_ATTR}]")}
+var P=null,Z=-${AFTER_MS};document.addEventListener("pointerdown",function(e){P=/touch|pen/.test(e.pointerType)?{i:e.pointerId,x:e.clientX,y:e.clientY,o:over(e)||performance.now()-Z<${AFTER_MS}}:null},true);
+document.addEventListener("pointerup",function(e){if(P&&P.o&&on()&&P.i===e.pointerId&&Math.abs(e.clientX-P.x)+Math.abs(e.clientY-P.y)>${SWIPE_PX})stop()},true);
+document.addEventListener("click",function(e){var t=e.target,p=P;P=null;if(t&&t.closest&&t.closest("[${SKIP_ATTR}]")||over(e)&&(p||${TOUCH_SCREEN}))stop();
+else if(p&&p.o&&e.detail&&!on()){e.preventDefault();e.stopImmediatePropagation()}},true);
 document.addEventListener("keydown",function(e){if(!on())return;if(e.key==="Escape")stop();else if(e.key==="Tab"){var s=skip();if(s){e.preventDefault();s.focus()}}},true);
 document.addEventListener("animationend",function(e){var t=e.target,k=on();if(k&&t&&t.getAttribute&&t.getAttribute("${OVERLAY_ATTR}")===k)stop()});
 try{var k=(${KIND_FOR_ADDRESS})();if(!k||document.visibilityState==="hidden"||${REDUCED_MOTION}||${SAVES_DATA})return;
