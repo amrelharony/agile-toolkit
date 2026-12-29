@@ -1,3 +1,4 @@
+import { wholeChance } from "./finish-evidence";
 /**
  * Where everything stands in the Release Planner's drawings: worked out here from the
  * plan's own dates and counts, drawn in ./planner-art.
@@ -8,7 +9,7 @@ export const RUNS = 20;
 
 /** Of twenty runs, how many make it: none and all only where the page says 0% and 100%. */
 export function runsThatMakeIt(chance: number): number {
-  const said = Math.round(chance * 100);
+  const said = wholeChance(chance);
   if (said <= 0) return 0;
   if (said >= 100) return RUNS;
   return Math.min(RUNS - 1, Math.max(1, Math.round(chance * RUNS)));

@@ -35,7 +35,7 @@ import { teamCycleDays } from "@/lib/sprints/next-sprint";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
-import { formatDay } from "@/lib/sprints/release-forecast";
+import { finishCsv, itemRows, sprintRows } from "./finish-evidence";
 import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
 import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
@@ -505,23 +505,12 @@ export function ReleasePlannerClient() {
   );
   const csvData = useMemo(() => {
     if (itemsPlan) {
-      const w = itemsPlan.forecast.when;
-      return {
-        headers: ["Confidence", "Weeks", "Done by"],
-        rows: w
-          ? (["p50", "p85", "p95"] as const).map((k) => [
-              `${k.slice(1)}%`,
-              w.weeks[k] ?? "",
-              w.dates[k] ? formatDay(w.dates[k] as string) : "",
-            ])
-          : [],
-      };
+      const { when, howMany } = itemsPlan.forecast;
+      return finishCsv(when ? itemRows(when, howMany, itemsPlan.target) : [], "Weeks");
     }
-    return {
-      headers: ["Confidence", "Sprints", "Finished by"],
-      rows: plan.rows.map((r) => [`${r.pct}%`, r.sprints ?? "", r.sprints === null ? "" : r.date]),
-    };
-  }, [itemsPlan, plan.rows]);
+    return finishCsv(sprintRows(plan), "Sprints");
+  }, [itemsPlan, plan]);
+
   const promptConfig = useMemo(
     () => ({ toolName: "Release Planner", prompts: releasePrompts(plan) }),
     [plan]

@@ -330,7 +330,7 @@ describe("the sprints it replays", () => {
     ).toBeInTheDocument();
     // Four of them from 4 January, not four fortnights (26 February).
     expect(screen.getByTestId("release-verdict")).toHaveTextContent(
-      "Plan for Mar 26, 2027 (4 sprints) to be 85% sure of finishing all 80 points."
+      "Plan for Mar 26, 2027 (4 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 80 points."
     );
     expect(markdown()).toContain("| Sprint length | 21 days (as the team's sprints have run) |");
   });
@@ -407,9 +407,9 @@ describe("the team's days off ahead", () => {
   it("make a date the closure rules out unlikely, and say what they took", () => {
     plan();
     expect(screen.getByTestId("release-verdict")).toHaveTextContent(
-      "Very unlikely: almost no run finishes all 200 points by Feb 5, 2027; to be 85% sure, plan for Feb 19, 2027"
+      "Very unlikely: almost no run finishes all 200 points by Feb 5, 2027. To reach the P85 threshold, plan for Feb 19, 2027"
     );
-    expect(markdown()).toMatch(/\| 85% \| 8 \| Feb 19, 2027 \|/);
+    expect(markdown()).toMatch(/\| [^|]*P85[^|]* \| 8 \| Feb 19, 2027 \|/);
     const note = "Holidays ahead are taken out: 7 working days (Dec 24, 2026 to Jan 1, 2027).";
     expect(screen.getByText(note)).toBeInTheDocument();
     expect(markdown()).toContain(
@@ -429,7 +429,9 @@ describe("the team's days off ahead", () => {
       },
       { sprints: TEN, ...week({ holidays: off("2026-08-10", "2026-08-14") }) }
     );
-    expect(screen.getByTestId("release-verdict")).toHaveTextContent(/^Very likely/);
+    expect(screen.getByTestId("release-verdict")).toHaveTextContent(
+      /^Likely: a 99% chance of finishing all 200 points/
+    );
     expect(screen.queryByText(/^Holidays ahead/)).toBeNull();
     expect(markdown()).not.toContain("Holidays ahead");
   });
@@ -654,7 +656,7 @@ describe("a story-map slice", () => {
     expect(screen.getByText("16 points in 2 cards are done.")).toBeInTheDocument();
     // Two sprints for the 8 left; the whole slice took six.
     expect(screen.getByTestId("release-verdict")).toHaveTextContent(
-      "Plan for Jan 29, 2027 (2 sprints) to be 85% sure of finishing all 8 points."
+      "Plan for Jan 29, 2027 (2 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 8 points."
     );
     expect(markdown()).toContain(
       "| Scope | 8 points from the story-map slice “MVP” (2 cards; 16 points in 2 cards are done) |"
@@ -759,7 +761,7 @@ describe("an epic nobody has split", () => {
     expect(rows()[1].querySelector("[data-cut-line]")).not.toBeNull();
     const md = markdown();
     expect(md).toContain(
-      "The cut line at Feb 1, 2027: 1 of 3 features done by then in 85% of runs. No item count yet for New checkout, so nothing from there on has a sure date."
+      "The cut line at Feb 1, 2027: 1 of 3 features done by then in at least 85% of runs. No item count yet for New checkout, so nothing from there on has a sure date."
     );
     expect(md).toContain("| 2 | New checkout | — | Not counted yet | — | Not known |");
     expect(md).toMatch(
@@ -869,7 +871,9 @@ describe("the expected change of an item count", () => {
   it("is the one the points mode uses, and is said when there is none", () => {
     show(cfg);
     const verdict = () => screen.getByTestId("items-verdict").textContent;
-    expect(verdict()).toMatch(/^40 items are done by Mar 5, 2027 in 85% of runs; .* is 8\d%\.$/);
+    expect(verdict()).toMatch(
+      /^40 items are done by Mar 5, 2027 in [\d,]+ of 10,000 runs .*P85 threshold\. By the target of Mar 8, 2027, [\d,]+ of 10,000 runs \(8\d%\) finish\.$/
+    );
     expect(screen.getByText(/^No new or split items are counted\./)).toBeInTheDocument();
     expect(markdown()).toContain("| Expected scope change | None included |");
 
@@ -879,7 +883,7 @@ describe("the expected change of an item count", () => {
     expect(config().scopeChangePct).toBe(30);
     // 52 items: three weeks later, and next to no chance of 8 March.
     expect(verdict()).toMatch(
-      /^52 items \(40 with a \+30% change\) are done by Mar 26, 2027 in 85% of runs; .* is 0%\.$/
+      /^52 items \(40 with a \+30% change\) are done by Mar 26, 2027 in [\d,]+ of 10,000 runs .*P85 threshold\. By the target of Mar 8, 2027, [\d,]+ of 10,000 runs \(0%\) finish\.$/
     );
     expect(screen.queryByText(/^No new or split items/)).toBeNull();
     expect(markdown()).toContain("| Expected scope change | +30% |");
@@ -897,9 +901,11 @@ describe("the expected change of an item count", () => {
     });
     const md = markdown();
     expect(md).toContain(
-      "30 items (26 with a +15% change) are done by Feb 19, 2027 in 85% of runs"
+      "30 items (26 with a +15% change) are done by Feb 19, 2027 in 9,267 of 10,000 runs (92%)"
     );
-    expect(md).toContain("The cut line at Feb 12, 2027: 9 features done by then in 85% of runs.");
+    expect(md).toContain(
+      "The cut line at Feb 12, 2027: 9 features done by then in at least 85% of runs."
+    );
     // The last one is done when the whole is.
     expect(md).toMatch(/\| 10 \| Feature 10 \| 4 \| [^|]+ \| Feb 19, 2027 \| Below the line \|/);
     const counts = md.match(/\| \d+ \| Feature \d+ \| (\d+) \|/g)!.map((r) => +r.split("|")[3]);

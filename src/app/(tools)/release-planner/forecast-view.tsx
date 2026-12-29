@@ -9,7 +9,8 @@ import { AmrStill } from "@/components/shared/amr-still";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { StatCard } from "@/components/shared/stat-card";
-import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
+import { chanceText, sprintRows, shareText } from "./finish-evidence";
+import { FinishTable } from "./finish-table";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { part } from "@/components/shared/page-part";
@@ -19,10 +20,10 @@ import { fmt, lastOf, plural } from "@/lib/charts/chart-text";
 import { COIN, PROMISE, SCOPE_CRATE, SHOE } from "@/lib/ink/drawings/options/release-planner";
 import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { simulationHistogramText } from "./chart-text";
-import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
+import { finishDate, formatDay, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { p85Range, paceChange, type P85Range } from "./advanced";
 import { daysOffLine, perSprintText, sampleText } from "./describe";
-import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
+import type { ReleasePlan, TargetAnswer } from "./plan";
 import { FinishLine, OddsRuns, ScopeCrate } from "./planner-art";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
@@ -35,38 +36,6 @@ const SimulationHistogramChart = dynamic(
     loading: () => <ChartSketch className="h-[350px]" />,
   }
 );
-
-const TONE: Record<ConfidenceRow["pct"], string> = {
-  50: "text-accent",
-  75: "text-accent-green",
-  85: "text-warning",
-  95: "text-danger",
-};
-
-const CONFIDENCE_COLUMNS: DataTableColumn<ConfidenceRow>[] = [
-  {
-    key: "pct",
-    header: "Confidence",
-    primary: true,
-    cell: (r) => <span className={`font-data font-bold ${TONE[r.pct]}`}>{r.pct}% confident</span>,
-  },
-  {
-    key: "sprints",
-    header: "Sprints",
-    align: "right",
-    cell: (r) => <span className="font-data text-text">{r.sprints ?? "—"}</span>,
-  },
-  {
-    key: "date",
-    header: "Finished by",
-    cell: (r) =>
-      r.sprints === null ? (
-        <span className="text-sub">Not within {MAX_SPRINTS} sprints</span>
-      ) : (
-        <span className="font-semibold text-text">{formatDay(r.date)}</span>
-      ),
-  },
-];
 
 /** The target date's answers: the chance of finishing (with a forecast) and the scope to commit to. */
 function TargetPanel({
@@ -104,7 +73,7 @@ function TargetPanel({
             <div>
               <dt className="text-xs text-sub">Probability of finishing by then</dt>
               <dd className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 font-data text-4xl text-text">
-                {Math.round(target.chance * 100)}%
+                {chanceText(target.chance)}
                 <OddsRuns chance={target.chance} />
               </dd>
             </div>
@@ -225,6 +194,8 @@ export function ForecastView({
   const coverage = coverageText(plan.sample.points.length, ["sprint", "sprints"]);
   const p50 = plan.rows.find((r) => r.pct === 50);
   const p85 = plan.rows.find((r) => r.pct === 85);
+  const tied = p50?.date && p50.date === p85?.date;
+  const at85 = sprintRows(plan).find((r) => r.thresholds.includes(85));
   // "Close 2 more sprints": a completed sprint can't be closed again.
   const unit: readonly [string, string] =
     plan.velocitySource === "sprints" ? ["sprint", "sprints"] : ["velocity", "velocities"];
@@ -272,21 +243,33 @@ export function ForecastView({
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard
                 variant="compact"
-                label="Coin flip (P50)"
+                label={tied ? "P50 · P85" : "Coin flip (P50)"}
                 art={COIN}
                 value={p50?.sprints ? formatDay(p50.date) : "—"}
                 hint={p50?.sprints ? plural(p50.sprints, "sprint") : undefined}
               />
-              <StatCard
-                variant="compact"
-                label="Commit (P85)"
-                art={PROMISE}
-                value={p85?.sprints ? formatDay(p85.date) : "—"}
-                hint={
-                  p85?.sprints ? plural(p85.sprints, "sprint") : `Not within ${MAX_SPRINTS} sprints`
-                }
-                valueClassName="text-warning"
-              />
+              {tied && at85 ? (
+                <StatCard
+                  variant="compact"
+                  label="Finished"
+                  art={PROMISE}
+                  value={chanceText(at85.done / at85.total)}
+                  hint={shareText(at85).split(" (")[0]}
+                />
+              ) : (
+                <StatCard
+                  variant="compact"
+                  label="Commit (P85)"
+                  art={PROMISE}
+                  value={p85?.sprints ? formatDay(p85.date) : "—"}
+                  hint={
+                    p85?.sprints
+                      ? plural(p85.sprints, "sprint")
+                      : `Not within ${MAX_SPRINTS} sprints`
+                  }
+                  valueClassName="text-warning"
+                />
+              )}
               <StatCard
                 variant="compact"
                 label="Total scope"
@@ -336,14 +319,9 @@ export function ForecastView({
               rows={plan.rows}
               target={targetSprints !== null && plan.target ? plan.target.date : null}
             />
-            <DataTable
-              columns={CONFIDENCE_COLUMNS}
-              rows={plan.rows}
-              rowKey={(r) => String(r.pct)}
-            />
-
+            <FinishTable rows={sprintRows(plan)} unit="Sprints" />
             <p className="text-xs text-sub">
-              {ITERATIONS.toLocaleString("en-US")} simulated runs, each replaying random sprints
+              {f.iterations.toLocaleString("en-US")} simulated runs, each replaying random sprints
               from {sampleText(plan)}. A sprint that delivered 0 counts like any other.
             </p>
             {daysOff && <p className="text-xs text-sub">{daysOff}</p>}

@@ -271,7 +271,7 @@ describe("release planner", () => {
       target: 6,
     });
     expect(text.summary).toBe(
-      "In 10,000 simulated runs, half finish within 5 sprints, 85% within 6 and 95% within 7; 85% finish within the target of 6 sprints."
+      "5,000 of 10,000 runs (50%) finish within 5 sprints (P50). 8,500 of 10,000 runs (85%) finish within 6 sprints (P85 · Target). 10,000 of 10,000 runs (100%) finish within 7 sprints (P95)."
     );
     expect(text.table.rows[1]).toEqual([5, 4000, "40%"]);
   });
@@ -285,7 +285,7 @@ describe("release planner", () => {
     ];
     expect(
       simulationHistogramText({ ...base, histogram: spread, p50: 7, p85: 7, p95: 7 }).summary
-    ).toBe("In 10,000 simulated runs, 95% finish within 7 sprints.");
+    ).toBe("9,900 of 10,000 runs (99%) finish within 7 sprints (P50 · P85 · P95).");
     expect(
       simulationHistogramText({
         ...base,
@@ -294,7 +294,7 @@ describe("release planner", () => {
         p85: 7,
         p95: 7,
       }).summary
-    ).toBe("In 10,000 simulated runs, every run finishes in 7 sprints.");
+    ).toBe("10,000 of 10,000 runs (100%) finish within 7 sprints (P50 · P85 · P95).");
   });
 });
 

@@ -1,6 +1,7 @@
 import { coverageText } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
-import { formatDay, ITERATIONS } from "@/lib/sprints/release-forecast";
+import { chanceText, finishMarkdown, sprintRows } from "./finish-evidence";
+import { formatDay } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan } from "./plan";
 import { headlineText, lengthText, sampleText, scopeText, startText } from "./describe";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
@@ -44,14 +45,9 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
 
   if (plan.rows.length > 0) {
     lines.push(
-      `## When it finishes (${ITERATIONS.toLocaleString("en-US")} simulated runs)`,
+      `## When it finishes (${(plan.forecast?.iterations ?? 0).toLocaleString("en-US")} simulated runs)`,
       "",
-      "| Confidence | Sprints | Finished by |",
-      "|---:|---:|---|",
-      ...plan.rows.map(
-        (r) =>
-          `| ${r.pct}% | ${r.sprints ?? "—"} | ${r.sprints === null ? "Not within the cap" : formatDay(r.date)} |`
-      ),
+      ...finishMarkdown(sprintRows(plan), "Sprints"),
       ""
     );
     const coverage = coverageText(plan.sample.points.length, ["sprint", "sprints"]);
@@ -66,7 +62,7 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
     );
     if (t.sprints === 0) lines.push("- No full sprint fits between the start and this date.");
     else if (t.chance !== null) {
-      lines.push(`- Chance of finishing the scope: ${Math.round(t.chance * 100)}%`);
+      lines.push(`- Chance of finishing the scope: ${chanceText(t.chance)}`);
     }
     if (t.deliverable) {
       lines.push(

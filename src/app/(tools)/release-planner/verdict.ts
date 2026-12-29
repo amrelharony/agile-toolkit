@@ -1,6 +1,7 @@
 import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { formatDay, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
+import { wholeChance, shareText, sprintRows } from "./finish-evidence";
 import { signedPct, type ReleasePlan, type TargetAnswer } from "./plan";
 
 /**
@@ -105,6 +106,7 @@ export function releaseVerdict(plan: ReleasePlan): string {
   if (!f) return "";
   const p85 = plan.rows.find((r) => r.pct === 85);
   const p50 = plan.rows.find((r) => r.pct === 50);
+  const evidence = sprintRows(plan).find((r) => r.thresholds.includes(85));
   const what = scopePhrase(plan);
   const t = plan.target;
 
@@ -113,13 +115,12 @@ export function releaseVerdict(plan: ReleasePlan): string {
     if (t.sprints === 0) {
       const lead = `No full sprint fits between the start (${formatDay(plan.start.date)}) and ${by}`;
       return p85?.sprints
-        ? `${lead}; plan for ${formatDay(p85.date)} to be 85% sure of finishing ${what}.`
+        ? `${lead}. The P85 threshold for finishing ${what} falls on ${formatDay(p85.date)} (${shareText(evidence!)}).`
         : `${lead}.`;
     }
-    // Branch on the percentage shown, not the raw share: 84.7% reads "85%",
-    // and "85% … to be 85% sure, plan for …" contradicted itself.
-    const pct = Math.round((t.chance ?? 0) * 100);
-    if (pct >= 100) return `Very likely: almost every run finishes ${what} by ${by}.`;
+    const pct = wholeChance(t.chance ?? 0);
+    if (pct >= 100)
+      return `All ${f.iterations.toLocaleString("en-US")} simulated runs finish ${what} by ${by}.`;
     if (pct >= 85) return `Likely: ${aPct(pct)} chance of finishing ${what} by ${by}.`;
     // Short of 85%: the two ways to get there, a later date or less scope.
     const cut = cutTo(plan, t);
@@ -133,16 +134,20 @@ export function releaseVerdict(plan: ReleasePlan): string {
         : pct === 0
           ? `Very unlikely: almost no run finishes ${what} by ${by}`
           : `Unlikely: ${aPct(pct)} chance of finishing ${what} by ${by}`;
-    return options.length > 0 ? `${lead}; to be 85% sure, ${options.join(" or ")}.` : `${lead}.`;
+    return options.length > 0
+      ? `${lead}. To reach the P85 threshold, ${options.join(" or ")}.`
+      : `${lead}.`;
   }
 
-  if (p85?.sprints && p50?.sprints) {
+  if (p85?.sprints && evidence) {
     const half =
-      p50.sprints === p85.sprints ? "" : `; half the runs finish by ${formatDay(p50.date)}`;
-    return `Plan for ${formatDay(p85.date)} (${sprintsOf(p85.sprints)}) to be 85% sure of finishing ${what}${half}.`;
+      p50?.sprints && p50.date !== p85.date
+        ? ` The P50 threshold falls on ${formatDay(p50.date)}.`
+        : "";
+    return `Plan for ${formatDay(p85.date)} (${sprintsOf(p85.sprints)}). At this P85 threshold, ${shareText(evidence)} finish ${what}.${half}`;
   }
-  if (p50?.sprints) {
-    return `Half the runs finish ${what} by ${formatDay(p50.date)}, but more than 15% don't finish within ${MAX_SPRINTS} sprints.`;
+  if (p50?.sprints && evidence) {
+    return `The P50 threshold for finishing ${what} falls on ${formatDay(p50.date)}. Only ${shareText(evidence)} finish within ${MAX_SPRINTS} sprints, below P85.`;
   }
   return "";
 }

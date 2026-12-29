@@ -1,3 +1,4 @@
+import { wholeChance } from "./finish-evidence";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { plural } from "@/lib/charts/chart-text";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -50,7 +51,7 @@ export function releaseNextStep(plan: ReleasePlan): NextStep | null {
     plan.target &&
     plan.target.sprints >= 1 &&
     chance != null &&
-    Math.round(chance * 100) < 50
+    wholeChance(chance) < 50
   ) {
     return {
       id: "release-cut-scope",

@@ -55,6 +55,8 @@ import {
 import type { InkDrawing } from "@/lib/ink/types";
 import type { Epic } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { FinishTable } from "./finish-table";
+import { itemRows, amountText, thresholdText } from "./finish-evidence";
 import { daysOffLine } from "./describe";
 import { NumberField, inputCls } from "./inputs";
 import { signedPct } from "./plan";
@@ -391,8 +393,8 @@ function WeeksHistogram({
   const label = `Weeks needed across ${THROUGHPUT_ITERATIONS.toLocaleString("en-US")} runs: from ${plural(
     first,
     "week"
-  )} to ${plural(last, "week")}${p50 !== null ? `, half within ${plural(p50, "week")}` : ""}${
-    p85 !== null ? `, 85% within ${plural(p85, "week")}` : ""
+  )} to ${plural(last, "week")}${p50 !== null ? `, P50 within ${plural(p50, "week")}` : ""}${
+    p85 !== null ? `, P85 within ${plural(p85, "week")}` : ""
   }.`;
   return (
     <figure className="space-y-1">
@@ -434,6 +436,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
   const f = plan.forecast;
   const when = f.when;
   const how = f.howMany;
+  const rows = when ? itemRows(when, how, plan.target) : [];
   const typed = plan.sample.source === "typed";
   const coverage = coverageText(f.weeksUsed, ["week", "weeks"]);
   const daysOff = daysOffLine(f.daysOff);
@@ -461,37 +464,47 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
               When will {itemsText(plan)} be done?
             </h3>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatCard
-                variant="compact"
-                label="Coin flip (P50)"
-                art={COIN}
-                value={when.dates.p50 ? formatDay(when.dates.p50) : "—"}
-                hint={when.weeks.p50 !== null ? plural(when.weeks.p50, "week") : undefined}
-              />
-              <StatCard
-                variant="compact"
-                label="Commit (P85)"
-                art={PROMISE}
-                value={when.dates.p85 ? formatDay(when.dates.p85) : "—"}
-                hint={when.weeks.p85 !== null ? plural(when.weeks.p85, "week") : undefined}
-                tone="success"
-              />
-              <StatCard
-                variant="compact"
-                label="Safe (P95)"
-                art={UMBRELLA}
-                value={when.dates.p95 ? formatDay(when.dates.p95) : "—"}
-                hint={when.weeks.p95 !== null ? plural(when.weeks.p95, "week") : undefined}
-              />
+              {rows
+                .filter((r) => r.thresholds.length)
+                .map((r) => {
+                  const primary = r.thresholds.includes(85);
+                  const label =
+                    r.thresholds.length > 1
+                      ? thresholdText({ ...r, target: false })
+                      : primary
+                        ? "Commit (P85)"
+                        : r.thresholds[0] === 50
+                          ? "Coin flip (P50)"
+                          : "P95";
+                  return (
+                    <StatCard
+                      key={label}
+                      variant="compact"
+                      label={label}
+                      art={primary ? PROMISE : r.thresholds[0] === 50 ? COIN : UMBRELLA}
+                      value={r.date ? formatDay(r.date) : "—"}
+                      hint={r.periods === null ? "Beyond ten years" : plural(r.periods, "week")}
+                      tone={primary ? "success" : "default"}
+                    />
+                  );
+                })}
               <StatCard
                 variant="compact"
                 label="By the target"
                 art={TARGET_DAY}
                 value={when.chance === null ? "—" : chanceText(when.chance)}
-                hint={plan.target ? formatDay(plan.target) : "Set a target date"}
+                hint={
+                  plan.target
+                    ? rows.some((r) => r.target && r.thresholds.length)
+                      ? "Same date as " +
+                        thresholdText({ ...rows.find((r) => r.target)!, target: false })
+                      : formatDay(plan.target)
+                    : "Set a target date"
+                }
                 tone={when.chance !== null && when.chance < 0.5 ? "warning" : "default"}
               />
             </div>
+            <FinishTable rows={rows} unit="Weeks" />
             {coverage && <p className="text-xs text-sub">{coverage}</p>}
             {!plan.changePct && (
               <p className="text-xs text-sub">
@@ -532,6 +545,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
                 label="Coin flip (P50)"
                 art={COIN}
                 value={fmt(how.p50, 0)}
+                hint={amountText(how, how.p50)}
                 unit="items"
               />
               <StatCard
@@ -539,14 +553,16 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
                 label="Commit (P85)"
                 art={PROMISE}
                 value={fmt(how.p85, 0)}
+                hint={amountText(how, how.p85)}
                 unit="items"
                 tone="success"
               />
               <StatCard
                 variant="compact"
-                label="Safe (P95)"
+                label="P95 threshold"
                 art={UMBRELLA}
                 value={fmt(how.p95, 0)}
+                hint={amountText(how, how.p95)}
                 unit="items"
               />
             </div>
@@ -667,7 +683,7 @@ export function CutLineCard({
         <p className="text-sm text-sub">
           List the features in the order they&apos;ll be built. Each one&apos;s dates count the ones
           before it, and the target date draws the line: the features above it are done by then in
-          85% of runs (the commit date).
+          at least 85% of runs (the P85 threshold).
         </p>
 
         {features.length > 0 && (

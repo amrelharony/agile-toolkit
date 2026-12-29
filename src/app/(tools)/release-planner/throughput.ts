@@ -18,7 +18,6 @@ import {
   DEFAULT_WINDOW,
   FEATURE_ITEMS_MAX,
   FEATURES_MAX,
-  THROUGHPUT_ITERATIONS,
   THROUGHPUT_WINDOWS,
   cappedWeeksNote,
   featuresAfterChange,
@@ -36,6 +35,7 @@ import { cutText } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { isExampleId } from "@/lib/utils/example-id";
 import { typedNumber } from "@/lib/utils/typed-number";
+import { itemRows, amountText, shareText, finishMarkdown } from "./finish-evidence";
 import { startText } from "./describe";
 import { signedPct } from "./plan";
 import type { BacklogScope } from "./scope-source";
@@ -452,12 +452,7 @@ export function sampleLine(sample: ThroughputSample): string {
   }`;
 }
 
-/**
- * The item forecast's chance as a whole percent, rounded down as the chance
- * itself is: "85%" only when the P85 date is on or before the target.
- * Counted in thousandths first, so float error never turns 0.29 into 28%.
- */
-export const chanceText = (chance: number) => `${Math.floor(Math.round(chance * 1000) / 10)}%`;
+export { chanceText } from "./finish-evidence";
 
 /** The one sentence over the item forecast. */
 export function itemsVerdict(plan: ItemsPlan): string {
@@ -469,20 +464,20 @@ export function itemsVerdict(plan: ItemsPlan): string {
   }
   const when = f.when;
   if (when) {
-    const at85 = when.dates.p85;
-    const one = when.items === 1;
-    const lead = at85
-      ? `${itemsText(plan)} ${one ? "is" : "are"} done by ${formatDay(at85)} in 85% of runs`
-      : `${itemsText(plan)} ${one ? "isn't" : "aren't"} done within ten years in 15% of runs or more`;
-    const chance =
-      when.chance !== null && plan.target
-        ? `; the chance by ${formatDay(plan.target)} is ${chanceText(when.chance)}`
-        : "";
-    return `${lead}${chance}.`;
+    const rows = itemRows(when, f.howMany, plan.target);
+    const p85 = rows.find((r) => r.thresholds.includes(85))!;
+    const target = rows.find((r) => r.target);
+    const scope = `${itemsText(plan)} ${when.items === 1 ? "is" : "are"}`;
+    const lead = p85.date
+      ? `${scope} done by ${formatDay(p85.date)} in ${shareText(p85)}. That is the first date to reach the P85 threshold${p85.target ? " and matches the target" : ""}.`
+      : `${scope} done within ten years in ${shareText(p85)}. The P85 threshold is out of reach.`;
+    return target?.date && !p85.target
+      ? `${lead} By the target of ${formatDay(target.date)}, ${shareText(target)} finish.`
+      : lead;
   }
   if (f.howMany) {
     const { target, cappedAt } = f.howMany;
-    const atLeast = `the team finishes at least ${plural(f.howMany.p85, "item")} in 85% of runs.`;
+    const atLeast = `the team finishes at least ${plural(f.howMany.p85, "item")} in ${amountText(f.howMany, f.howMany.p85)} (P85 threshold).`;
     return cappedAt !== undefined
       ? `The forecast stops at ${cappedAt} weeks, before ${formatDay(target)}: in those weeks ${atLeast}`
       : `By ${formatDay(target)} ${atLeast}`;
@@ -537,20 +532,17 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
   const coverage = coverageText(f.weeksUsed, ["week", "weeks"]);
   if (f.when) {
     const w = f.when;
+    const rows = itemRows(w, f.howMany, plan.target);
     lines.push(
-      `## When ${plural(w.items, "item")} are done (${THROUGHPUT_ITERATIONS.toLocaleString("en-US")} simulated runs)`,
+      `## When ${plural(w.items, "item")} ${w.items === 1 ? "is" : "are"} done (${rows[0].total.toLocaleString("en-US")} simulated runs)`,
       "",
-      "| Confidence | Weeks | Done by |",
-      "|---:|---:|---|",
-      `| 50% | ${w.weeks.p50 ?? "—"} | ${dayOr(w.dates.p50)} |`,
-      `| 85% | ${w.weeks.p85 ?? "—"} | ${dayOr(w.dates.p85)} |`,
-      `| 95% | ${w.weeks.p95 ?? "—"} | ${dayOr(w.dates.p95)} |`,
+      ...finishMarkdown(rows, "Weeks"),
       "",
+      ...(w.unfinished
+        ? [`${plural(w.unfinished, "run")} did not finish within ten years.`, ""]
+        : []),
       ...(coverage ? [coverage, ""] : [])
     );
-    if (w.chance !== null && plan.target) {
-      lines.push(`Chance of finishing by ${formatDay(plan.target)}: ${chanceText(w.chance)}.`, "");
-    }
   }
   if (f.howMany) {
     const h = f.howMany;
@@ -558,9 +550,9 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
       `## How many items by ${formatDay(h.target)} (${plural(h.weeks, "week")})`,
       "",
       ...(h.cappedAt !== undefined ? [cappedWeeksNote(h.cappedAt), ""] : []),
-      `- Coin flip (P50): at least ${fmt(h.p50, 0)} items in half the runs`,
-      `- Commit (P85): at least ${fmt(h.p85, 0)} items in 85% of runs`,
-      `- Safe (P95): at least ${fmt(h.p95, 0)} items in 95% of runs`,
+      `- Coin flip (P50): at least ${fmt(h.p50, 0)} items in ${amountText(h, h.p50)}`,
+      `- Commit (P85): at least ${fmt(h.p85, 0)} items in ${amountText(h, h.p85)}`,
+      `- P95 threshold: at least ${fmt(h.p95, 0)} items in ${amountText(h, h.p95)}`,
       ""
     );
   }
@@ -580,7 +572,7 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
           ? `${fits} of ${plural(cut.rows.length - gone.size, "feature")}`
           : plural(fits, "feature");
       lines.push(
-        `The cut line at ${formatDay(cut.target)}: ${above} done by then in 85% of runs.${
+        `The cut line at ${formatDay(cut.target)}: ${above} done by then in at least 85% of runs.${
           unknown.length > 0
             ? ` No item count yet for ${listAnd(unknown)}, so nothing from there on has a sure date.`
             : ""

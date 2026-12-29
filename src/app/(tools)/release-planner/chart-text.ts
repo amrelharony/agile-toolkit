@@ -4,6 +4,7 @@
  */
 
 import { fmt, plural, type ChartText } from "@/lib/charts/chart-text";
+import { shareText } from "./finish-evidence";
 import { MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 
 export interface SimulationText {
@@ -33,43 +34,27 @@ export function simulationHistogramText({
   if (histogram.length === 0 || total <= 0) {
     summary = "No simulation yet.";
   } else {
-    const runs = total.toLocaleString("en-US");
-    let targetClause = "";
-    if (target !== null) {
-      const within = histogram.filter((h) => h.sprints <= target).reduce((s, h) => s + h.count, 0);
-      targetClause = `; ${fmt(share(within, total), 0)}% finish within the target of ${plural(
-        target,
-        "sprint"
-      )}`;
-    }
-    // A percentile equal to a higher one says nothing the higher one doesn't.
-    const sprints = (n: number) => plural(n, "sprint");
     const finished = histogram.reduce((s, h) => s + h.count, 0);
-    let spread: string;
-    if (p85 === null) {
-      spread = `half finish within ${sprints(p50)}`;
-    } else if (p95 === null) {
-      spread =
-        p50 === p85
-          ? `85% finish within ${sprints(p85)}`
-          : `half finish within ${sprints(p50)} and 85% within ${fmt(p85)}`;
-    } else {
-      spread =
-        histogram.length === 1 && finished === total
-          ? `every run finishes in ${sprints(histogram[0].sprints)}`
-          : p50 === p95
-            ? `95% finish within ${sprints(p95)}`
-            : p50 === p85
-              ? `85% finish within ${sprints(p85)} and 95% within ${fmt(p95)}`
-              : p85 === p95
-                ? `half finish within ${sprints(p50)} and 95% within ${fmt(p95)}`
-                : `half finish within ${sprints(p50)}, 85% within ${fmt(p85)} and 95% within ${fmt(p95)}`;
+    const groups = new Map<number, string[]>();
+    for (const [label, n] of [
+      ["P50", p50],
+      ["P85", p85],
+      ["P95", p95],
+      ["Target", target],
+    ] as const) {
+      if (n !== null) groups.set(n, [...(groups.get(n) ?? []), label]);
     }
-    const unfinished =
-      finished < total
-        ? `; ${fmt(share(total - finished, total))}% don't finish within ${MAX_SPRINTS} sprints`
-        : "";
-    summary = `In ${runs} simulated runs, ${spread}${unfinished}${targetClause}.`;
+    const lines = Array.from(groups.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([n, labels]) => {
+        const done = histogram.filter((h) => h.sprints <= n).reduce((s, h) => s + h.count, 0);
+        return `${shareText({ done, total })} finish within ${plural(n, "sprint")} (${labels.join(" · ")}).`;
+      });
+    if (finished < total)
+      lines.push(
+        `${plural(total - finished, "run")} did not finish within ${MAX_SPRINTS} sprints.`
+      );
+    summary = lines.join(" ");
   }
 
   return {

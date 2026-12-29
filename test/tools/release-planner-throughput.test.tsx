@@ -22,12 +22,15 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: (
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({
     markdown,
+    clipboardText,
     csvData,
   }: {
     markdown?: string;
+    clipboardText?: string;
     csvData?: { headers: string[]; rows: unknown[][] };
   }) => (
     <>
+      <pre data-testid="export-clipboard">{clipboardText}</pre>
       <pre data-testid="export-markdown">{markdown}</pre>
       <pre data-testid="export-csv">{JSON.stringify(csvData)}</pre>
     </>
@@ -152,7 +155,7 @@ describe("the example", () => {
       features: EXAMPLE_FEATURES,
     });
     expect(screen.getByTestId("items-verdict").textContent).toMatch(
-      /^55 items \(48 with a \+15% change\) are done by .+ in 85% of runs; the chance by .+ is \d+%\.$/
+      /^55 items \(48 with a \+15% change\) are done by .+ in [\d,]+ of 10,000 runs \(\d+%\)\. That is the first date to reach the P85 threshold\. By the target of .+, [\d,]+ of 10,000 runs \(\d+%\) finish\.$/
     );
     expect(
       screen.getByRole("heading", { name: "When will 55 items (48 with a +15% change) be done?" })
@@ -160,7 +163,7 @@ describe("the example", () => {
     expect(document.querySelector("[data-weeks-histogram]")).toHaveAttribute(
       "aria-label",
       expect.stringMatching(
-        /^Weeks needed across 10,000 runs: from \d+ weeks to \d+ weeks, half within/
+        /^Weeks needed across 10,000 runs: from \d+ weeks to \d+ weeks, P50 within/
       )
     );
     const list = screen.getByRole("list", { name: "Features in order" });
@@ -296,9 +299,9 @@ describe("items left", () => {
     expect(cards.className).not.toContain("grid-cols-3");
     expect(cards).toHaveTextContent("Coin flip (P50)16 items");
     expect(cards).toHaveTextContent("Commit (P85)16 items");
-    expect(cards).toHaveTextContent("Safe (P95)16 items");
+    expect(cards).toHaveTextContent("P95 threshold16 items");
     expect(screen.getByTestId("items-verdict")).toHaveTextContent(
-      "By Dec 14, 2026 the team finishes at least 16 items in 85% of runs."
+      "By Dec 14, 2026 the team finishes at least 16 items in 10,000 of 10,000 runs (100%) (P85 threshold)."
     );
   });
 
@@ -321,12 +324,12 @@ describe("items left", () => {
       )
     ).toBeInTheDocument();
     expect(screen.getByTestId("items-verdict")).toHaveTextContent(
-      "The forecast stops at 520 weeks, before Dec 13, 2038: in those weeks the team finishes at least 2080 items in 85% of runs."
+      "The forecast stops at 520 weeks, before Dec 13, 2038: in those weeks the team finishes at least 2080 items in 10,000 of 10,000 runs (100%) (P85 threshold)."
     );
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("## How many items by Dec 13, 2038 (630 weeks)");
     expect(md).toContain("The forecast stops at 520 weeks: these counts are for the first 520.");
-    expect(md).toContain("- Coin flip (P50): at least 2080 items in half the runs");
+    expect(md).toContain("- Coin flip (P50): at least 2080 items in 10,000 of 10,000 runs (100%)");
   });
 
   it("names each percentile the same way in the cards, the feature rows and the export", () => {
@@ -344,9 +347,13 @@ describe("items left", () => {
       },
     });
     renderPlanner();
-    // The When cards and the How-many cards: Coin flip, Commit, Safe, each twice.
-    for (const label of ["Coin flip (P50)", "Commit (P85)", "Safe (P95)"]) {
-      expect(screen.getAllByText(label)).toHaveLength(2);
+    // One date card for all three thresholds. Quantity cards are separate.
+    expect(screen.getByTestId("finish-evidence")).toHaveTextContent("P50 · P85 · P95");
+    expect(screen.getByRole("region", { name: "When will 20 items be done?" })).toHaveTextContent(
+      "P50 · P85 · P95Dec 18, 2026"
+    );
+    for (const label of ["Coin flip (P50)", "Commit (P85)", "P95 threshold"]) {
+      expect(screen.getAllByText(label)).toHaveLength(1);
     }
     const row = within(screen.getByRole("list", { name: "Features in order" })).getByRole(
       "listitem"
@@ -356,7 +363,7 @@ describe("items left", () => {
     expect(md).toContain(
       "| # | Feature | Items | Coin flip (P50) | Commit (P85) | By the target |"
     );
-    expect(md).toContain("- Commit (P85): at least 24 items in 85% of runs");
+    expect(md).toContain("- Commit (P85): at least 24 items in 10,000 of 10,000 runs (100%)");
     // "Likely" and "to promise" no longer stand for a percentile anywhere here.
     expect(document.body.textContent).not.toMatch(/likely|promise/i);
     expect(md).not.toMatch(/likely|promise/i);
@@ -613,15 +620,23 @@ describe("the cut line", () => {
     expect(md).toContain("| Items left | 20 (type a number) |");
     expect(md).toContain("| Weekly counts | 4, 4, 4, 4 |");
     expect(md).toContain("## When 20 items are done (10,000 simulated runs)");
-    expect(md).toContain("| 85% | 5 | Dec 18, 2026 |");
-    expect(md).toContain("The cut line at Dec 28, 2026: 1 feature done by then in 85% of runs.");
+    expect(md).toContain("| P50 · P85 · P95 | 5 | Dec 18, 2026 | 10,000 of 10,000 runs (100%) |");
+    expect(md).toContain(
+      "The cut line at Dec 28, 2026: 1 feature done by then in at least 85% of runs."
+    );
     expect(md).toContain("| 2 | Refunds | 20 | Jan 1, 2027 | Jan 1, 2027 | Below the line |");
     expect(JSON.parse(screen.getByTestId("export-csv").textContent ?? "{}")).toEqual({
-      headers: ["Confidence", "Weeks", "Done by"],
+      headers: [
+        "Threshold",
+        "Weeks",
+        "Done by",
+        "Runs finished",
+        "Total runs",
+        "Share (rounded down)",
+      ],
       rows: [
-        ["50%", 5, "Dec 18, 2026"],
-        ["85%", 5, "Dec 18, 2026"],
-        ["95%", 5, "Dec 18, 2026"],
+        ["P50 · P85 · P95", 5, "2026-12-18", 10000, 10000, "100%"],
+        ["Target", 6, "2026-12-28", 10000, 10000, "100%"],
       ],
     });
   });
@@ -710,7 +725,7 @@ describe("the pure parts", () => {
       createForecastCache()
     );
     const md = itemsMarkdown(plan, new Date(2026, 0, 5));
-    const promised = md.includes("16 items are done by May 25, 2026 in 85% of runs");
+    const promised = md.includes("16 items are done by May 25, 2026 in ");
     const committed = Number(/Commit \(P85\): at least (\d+) items/.exec(md)?.[1]) >= 16;
     const above = /\| 1 \| Release \| 16 \|.*\| Above the line \|/.test(md);
     expect(md).toMatch(/\| 1 \| Release \| 16 \|.*the line \|/);
@@ -736,13 +751,13 @@ describe("the pure parts", () => {
     });
     renderPlanner();
     expect(screen.getByTestId("items-verdict")).toHaveTextContent(
-      "16 items are done by May 29, 2026 in 85% of runs; the chance by May 25, 2026 is 84%."
+      /16 items are done by May 29, 2026 in [\d,]+ of 10,000 runs \(\d+%\)\. That is the first date to reach the P85 threshold\. By the target of May 25, 2026, 8,4\d\d of 10,000 runs \(84%\) finish\./
     );
     expect(screen.getByRole("region", { name: "When will 16 items be done?" })).toHaveTextContent(
       "By the target84%May 25, 2026"
     );
     expect(screen.getByTestId("export-markdown")).toHaveTextContent(
-      "Chance of finishing by May 25, 2026: 84%."
+      /\| Target \| \d+ \| May 25, 2026 \| 8,4\d\d of 10,000 runs \(84%\) \|/
     );
   });
 
@@ -835,4 +850,78 @@ describe("how past forecasts held up", () => {
     typeWeeks("5 4 6");
     expect(screen.queryByText("How past forecasts held up")).not.toBeInTheDocument();
   });
+});
+
+describe("thresholds and actual completion share", () => {
+  it.each([
+    {
+      sample: "1,2,2,1",
+      items: 1,
+      target: "2027-01-04",
+      p85: "Jan 4, 2027",
+      n: 10000,
+      achieved: "10,000 of 10,000 runs (100%)",
+    },
+    {
+      sample: "0,1,2,3",
+      items: 1,
+      target: "2027-01-11",
+      p85: "Jan 11, 2027",
+      n: 9367,
+      achieved: "9,367 of 10,000 runs (93%)",
+    },
+    {
+      sample: "2,3,3,8,0,0,3,4,0,1,2,0",
+      items: 10,
+      target: "2027-02-22",
+      p85: "Feb 22, 2027",
+      n: 9074,
+      achieved: "9,074 of 10,000 runs (90%)",
+    },
+  ])(
+    "counts every run on $p85 once even when a target matches a threshold",
+    ({ sample, items, target, p85, n, achieved }) => {
+      useReleasePlannerStore.setState({
+        config: {
+          ...EMPTY_CONFIG,
+          mode: "items",
+          itemsSource: "typed",
+          itemsCount: items,
+          throughputSource: "typed",
+          throughputInput: sample,
+          startDate: "2026-12-29",
+          targetDate: target,
+        },
+      });
+      renderPlanner();
+      const verdict = screen.getByTestId("items-verdict");
+      expect(verdict).toHaveTextContent(
+        `done by ${p85} in ${achieved}. That is the first date to reach the P85 threshold and matches the target.`
+      );
+      expect(verdict.textContent!.split(p85)).toHaveLength(2);
+      const table = screen.getByTestId("finish-evidence");
+      expect(table).toHaveTextContent(achieved);
+      expect(table).toHaveTextContent("P85 is the first period");
+      const csv = JSON.parse(screen.getByTestId("export-csv").textContent!) as {
+        rows: (string | number)[][];
+      };
+      expect(csv.rows.filter((r) => r[2] === target)).toEqual([
+        [
+          expect.stringMatching(/P85.*Target/),
+          expect.any(Number),
+          target,
+          n,
+          10000,
+          `${Math.floor(n / 100)}%`,
+        ],
+      ]);
+      for (const kind of ["markdown", "clipboard"]) {
+        const exported = screen.getByTestId(`export-${kind}`).textContent!;
+        expect(exported).toContain(`| ${p85} | ${achieved} |`);
+        expect(exported).toContain(`**${verdict.textContent}**`);
+        if (items === 1) expect(exported).toContain("4 weeks of history");
+        expect(exported).not.toMatch(/done by .* in 85% of runs/);
+      }
+    }
+  );
 });

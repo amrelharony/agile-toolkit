@@ -612,7 +612,7 @@ describe("simulation", () => {
       target: null,
     });
     expect(text.summary).toBe(
-      "In 10,000 simulated runs, half finish within 5 sprints; 20% don't finish within 500 sprints."
+      "8,000 of 10,000 runs (80%) finish within 5 sprints (P50). 2000 runs did not finish within 500 sprints."
     );
   });
 });
@@ -675,7 +675,7 @@ describe("the plan and its verdict", () => {
       { pct: 95, sprints: 5, date: "2027-03-12" },
     ]);
     expect(releaseVerdict(plan)).toBe(
-      "Plan for Mar 12, 2027 (5 sprints) to be 85% sure of finishing all 50 points."
+      "Plan for Mar 12, 2027 (5 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 50 points."
     );
     const spread = planRelease(
       input({
@@ -684,14 +684,14 @@ describe("the plan and its verdict", () => {
       })
     );
     expect(releaseVerdict(spread)).toMatch(
-      /^Plan for [A-Z][a-z]{2} \d+, 2027 \(\d sprints\) to be 85% sure of finishing all 40 points; half the runs finish by [A-Z][a-z]{2} \d+, 2027\.$/
+      /^Plan for [A-Z][a-z]{2} \d+, 2027 \(\d sprints\)\. At this P85 threshold, [\d,]+ of 10,000 runs \(\d+%\) finish all 40 points\. The P50 threshold falls on [A-Z][a-z]{2} \d+, 2027\.$/
     );
     // Unestimated items are called out.
     const partial = planRelease(
       input({ scope: { source: "backlog", points: 50, items: 6, unestimated: 2 } })
     );
     expect(releaseVerdict(partial)).toBe(
-      "Plan for Mar 12, 2027 (5 sprints) to be 85% sure of finishing the 50 estimated points."
+      "Plan for Mar 12, 2027 (5 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish the 50 estimated points."
     );
   });
 
@@ -699,7 +699,7 @@ describe("the plan and its verdict", () => {
     const sure = planRelease(input({ targetDate: "2027-03-15", targetFrom: "user" }));
     expect(sure.target).toMatchObject({ sprints: 5, chance: 1, deliverable: { p50: 50, p85: 50 } });
     expect(releaseVerdict(sure)).toBe(
-      "Very likely: almost every run finishes all 50 points by Mar 15, 2027."
+      "All 10,000 simulated runs finish all 50 points by Mar 15, 2027."
     );
 
     const short = planRelease(input({ targetDate: "2027-03-01", targetFrom: "user" }));
@@ -709,7 +709,7 @@ describe("the plan and its verdict", () => {
       deliverable: { p50: 40, p85: 40 },
     });
     expect(releaseVerdict(short)).toBe(
-      "Very unlikely: almost no run finishes all 50 points by Mar 1, 2027; to be 85% sure, plan for Mar 12, 2027 or cut the 50 points to about 40."
+      "Very unlikely: almost no run finishes all 50 points by Mar 1, 2027. To reach the P85 threshold, plan for Mar 12, 2027 or cut the 50 points to about 40."
     );
 
     const mixed = planRelease(
@@ -723,13 +723,13 @@ describe("the plan and its verdict", () => {
     expect(mixed.target!.chance).toBeGreaterThan(0.6);
     expect(mixed.target!.chance).toBeLessThan(0.75);
     expect(releaseVerdict(mixed)).toMatch(
-      /^A 6\d% chance of finishing all 40 points by Mar 1, 2027; to be 85% sure, plan for [A-Z][a-z]{2} \d+, 2027 or cut the 40 points to about \d+\.$/
+      /^A 6\d% chance of finishing all 40 points by Mar 1, 2027. To reach the P85 threshold, plan for [A-Z][a-z]{2} \d+, 2027 or cut the 40 points to about \d+\.$/
     );
 
     const none = planRelease(input({ targetDate: "2027-01-10", targetFrom: "user" }));
     expect(none.target).toMatchObject({ sprints: 0, chance: 0, deliverable: null });
     expect(releaseVerdict(none)).toBe(
-      "No full sprint fits between the start (Jan 4, 2027) and Jan 10, 2027; plan for Mar 12, 2027 to be 85% sure of finishing all 50 points."
+      "No full sprint fits between the start (Jan 4, 2027) and Jan 10, 2027. The P85 threshold for finishing all 50 points falls on Mar 12, 2027 (10,000 of 10,000 runs (100%))."
     );
   });
 
@@ -771,7 +771,9 @@ describe("the plan and its verdict", () => {
     expect(md).toContain("| Scope to forecast | 50 points |");
     expect(md).toContain("| Simulation sample | 4 typed velocities: 10, 10, 10, 10 |");
     expect(md).toContain("| Sprint length | 14 days (the team's cadence) |");
-    expect(md).toContain("| 85% | 5 | Mar 12, 2027 |");
+    expect(md).toContain(
+      "| P50 · P75 · P85 · P95 | 5 | Mar 12, 2027 | 10,000 of 10,000 runs (100%) |"
+    );
     expect(md).toContain("## By Mar 15, 2027 (5 sprints)");
     expect(md).toContain("- Chance of finishing the scope: 100%");
     expect(md.endsWith("\n")).toBe(true);
@@ -871,7 +873,7 @@ describe("scope on the page", () => {
     expect(
       screen.getByText("1 open story has no points, so the forecast leaves it out.")
     ).toBeInTheDocument();
-    expect(verdict()).toMatch(/finishing the 13 estimated points\.$/);
+    expect(verdict()).toMatch(/finish the 13 estimated points\.$/);
     // Its next step ("Estimate the unsized stories") shows in the card under
     // the page: release-planner-next-step.test.tsx.
   });
@@ -1107,14 +1109,14 @@ describe("velocity and dates on the page", () => {
     expect(screen.getByText(/7 days, from the team's cadence/)).toBeInTheDocument();
     // 4 sprints of 7 days from Jan 4: the fourth Friday.
     expect(verdict()).toBe(
-      "Plan for Jan 29, 2027 (4 sprints) to be 85% sure of finishing all 40 points."
+      "Plan for Jan 29, 2027 (4 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 40 points."
     );
 
     fireEvent.change(length, { target: { value: "14" } });
     fireEvent.blur(length);
     expect(config().sprintLengthDays).toBe(14);
     expect(verdict()).toBe(
-      "Plan for Feb 26, 2027 (4 sprints) to be 85% sure of finishing all 40 points."
+      "Plan for Feb 26, 2027 (4 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 40 points."
     );
   });
 
@@ -1241,18 +1243,22 @@ describe("verdict wording", () => {
   const at = (chance: number) => releaseVerdict({ ...base, target: { ...base.target!, chance } });
 
   it("follows the rounded percentage the page shows", () => {
-    // 84.7% shows as 85%: "Likely", not "85% … to be 85% sure".
-    expect(at(0.847)).toBe("Likely: an 85% chance of finishing all 40 points by Mar 1, 2027.");
-    expect(at(0.844)).toMatch(
-      /^An 84% chance of finishing all 40 points by Mar 1, 2027; to be 85%/
+    // 84.7% must stay below the threshold, just like the item model.
+    expect(at(0.847)).toMatch(
+      /^An 84% chance of finishing all 40 points by Mar 1, 2027\. To reach the P85 threshold/
     );
-    expect(at(0.496)).toMatch(/^A 50% chance of /);
+    expect(at(0.844)).toMatch(
+      /^An 84% chance of finishing all 40 points by Mar 1, 2027\. To reach the P85/
+    );
+    expect(at(0.496)).toMatch(/^Unlikely: a 49% chance of /);
     expect(at(0.494)).toMatch(/^Unlikely: a 49% chance of /);
     expect(at(0.994)).toBe("Likely: a 99% chance of finishing all 40 points by Mar 1, 2027.");
-    expect(at(0.995)).toBe("Very likely: almost every run finishes all 40 points by Mar 1, 2027.");
+    expect(at(0.995)).toBe("Likely: a 99% chance of finishing all 40 points by Mar 1, 2027.");
     expect(at(0.004)).toMatch(/^Very unlikely: almost no run finishes /);
     // "50%" isn't a long shot for the next step either.
-    expect(releaseNextStep({ ...base, target: { ...base.target!, chance: 0.496 } })).toBeNull();
+    expect(releaseNextStep({ ...base, target: { ...base.target!, chance: 0.496 } })).toMatchObject({
+      id: "release-cut-scope",
+    });
     expect(releaseNextStep({ ...base, target: { ...base.target!, chance: 0.494 } })).toMatchObject({
       id: "release-cut-scope",
     });
@@ -1270,7 +1276,7 @@ describe("verdict wording", () => {
     expect(plan.target).toMatchObject({ sprints: 1, deliverable: { p85: 0 } });
     const text = releaseVerdict(plan);
     expect(text).toMatch(
-      /^Unlikely: a 2\d% chance of finishing all 30 points by Jan 18, 2027; to be 85% sure, plan for [A-Z][a-z]{2} \d+, 2027\.$/
+      /^Unlikely: a 2\d% chance of finishing all 30 points by Jan 18, 2027. To reach the P85 threshold, plan for [A-Z][a-z]{2} \d+, 2027\.$/
     );
     expect(text).not.toContain("cut");
   });
@@ -1291,7 +1297,7 @@ describe("verdict wording", () => {
     expect(plan.target).toMatchObject({ sprints: 9, deliverable: { p85: 187 } });
     // 187 deliverable ÷ 1.15 = 162 typed points, not "cut to 187" (more than the 180 typed).
     expect(releaseVerdict(plan)).toBe(
-      "Unlikely: a 28% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027; to be 85% sure, plan for May 21, 2027 or cut the 180 points to about 162."
+      "Unlikely: a 27% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027. To reach the P85 threshold, plan for May 21, 2027 or cut the 180 points to about 162."
     );
     // And the cut gets there.
     expect(typed(162).effective).toBe(186.3);
@@ -1302,10 +1308,10 @@ describe("verdict wording", () => {
 
   it("names the scope before the change only when there is one", () => {
     expect(releaseVerdict(planRelease(input({ scopeChangePct: 0 })))).toBe(
-      "Plan for Mar 12, 2027 (5 sprints) to be 85% sure of finishing all 50 points."
+      "Plan for Mar 12, 2027 (5 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 50 points."
     );
     expect(releaseVerdict(planRelease(input({ scopeChangePct: -20 })))).toBe(
-      "Plan for Feb 26, 2027 (4 sprints) to be 85% sure of finishing all 40 points (50 with a −20% change)."
+      "Plan for Feb 26, 2027 (4 sprints). At this P85 threshold, 10,000 of 10,000 runs (100%) finish all 40 points (50 with a −20% change)."
     );
   });
 
@@ -1477,7 +1483,7 @@ describe("the running sprint and the backlog", () => {
     expect(
       screen.getByText("Includes 1 open story in running or planned sprints.")
     ).toBeInTheDocument();
-    expect(verdict()).toMatch(/^Plan for Nov 13, 2026 \(1 sprint\).*finishing all 8 points\.$/);
+    expect(verdict()).toMatch(/^Plan for Nov 13, 2026 \(1 sprint\).*finish all 8 points\.$/);
   });
 
   it("counts the running sprint's stories only when the forecast starts during it", () => {
@@ -1495,7 +1501,7 @@ describe("the running sprint and the backlog", () => {
         "Leaves out 1 open story in Sprint 9, which ends before the forecast starts."
       )
     ).toBeInTheDocument();
-    expect(verdict()).toMatch(/finishing all 5 points\.$/);
+    expect(verdict()).toMatch(/finish all 5 points\.$/);
 
     // A start inside the sprint plans its work too.
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2026-10-20" } });

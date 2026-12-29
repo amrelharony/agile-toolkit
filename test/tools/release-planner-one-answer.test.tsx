@@ -262,7 +262,7 @@ describe("the item count above the cut line", () => {
       "| Items left | 26 (open backlog stories, 19 of them still to write for the epics below) |"
     );
     // The last feature is done when the whole is.
-    const date = /^26 items are done by (\w+ \d+, \d+) in 85%/.exec(
+    const date = /^26 items are done by (\w+ \d+, \d+) in [\d,]+ of 10,000 runs/.exec(
       screen.getByTestId("items-verdict").textContent ?? ""
     )![1];
     expect(markdown()).toMatch(new RegExp(`\\| 2 \\| Wallets \\| 20 \\| [^|]+ \\| ${date} \\|`));
@@ -356,12 +356,14 @@ describe("tool.release_planner.forecast without the team's numbers", () => {
     show({ targetDate }, { ...workspace, stories });
     const answer = await ask({ targetDate });
     expect(answer.sprints.p85).toBeGreaterThan(1);
-    expect(markdown()).toContain(
-      `| 85% | ${answer.sprints.p85} | ${formatDay(answer.finishDates!.p85)} |`
-    );
+    expect(
+      markdown()
+        .split("\n")
+        .find((line) => line.includes("P85") && line.startsWith("| "))
+    ).toContain(`| ${answer.sprints.p85} | ${formatDay(answer.finishDates!.p85)} |`);
     const { chance, deliverable } = answer.target!;
     expect(markdown()).toContain(
-      `- Chance of finishing the scope: ${Math.round(chance! * 100)}%\n- Scope the team can deliver: about ${Math.floor(deliverable!.p50)} points on a coin flip (P50), ${Math.floor(deliverable!.p85)} points to commit to (P85)`
+      `- Chance of finishing the scope: ${Math.floor(chance! * 100 + 1e-12)}%\n- Scope the team can deliver: about ${Math.floor(deliverable!.p50)} points on a coin flip (P50), ${Math.floor(deliverable!.p85)} points to commit to (P85)`
     );
     expect(screen.getByLabelText("Start")).toHaveValue(answer.team!.startDate);
     expect(screen.getByLabelText("Sprint length")).toHaveAttribute(
