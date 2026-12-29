@@ -358,6 +358,10 @@ html[data-amr-theme="dark"] [data-amr-network] {
   [data-amr-network] .ae-bar:not(.ae-start) > .ae-brand .ae-sign > path {
     animation: var(--ae-glyph) 920ms cubic-bezier(.36, 0, .22, 1);
   }
+  /* A comics intro covers the page (src/lib/comics/intro.ts). Wait until it is over. */
+  html[data-intro]:has([data-intro-overlay]) [data-amr-network] .ae-bar:not(.ae-start) > .ae-brand .ae-sign > path {
+    animation: none;
+  }
   /* CSS matches animations from the end. Prepend a replay so leaving the
      link keeps the original, finished animation instead of restarting it. */
   [data-amr-network] .ae-bar:not(.ae-start) > .ae-brand:focus-visible .ae-sign > path {

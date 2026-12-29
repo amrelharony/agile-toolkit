@@ -338,3 +338,17 @@ describe("ReplayIntro", () => {
     expect(screen.queryByRole("button", { name: "Replay intro" })).toBeNull();
   });
 });
+
+describe("the AE sign in the header", () => {
+  const css = readFileSync(path.join(process.cwd(), "public/amr-network.css"), "utf8");
+
+  it("keeps its entrance for after an intro, while the overlay is on the page", () => {
+    const sign = ".ae-bar:not(.ae-start) > .ae-brand .ae-sign > path {";
+    const plays = css.indexOf(`  [data-amr-network] ${sign}\n    animation: var(--ae-glyph)`);
+    const waits = css.indexOf(
+      `  html[${INTRO_ATTR}]:has([${OVERLAY_ATTR}]) [data-amr-network] ${sign}\n    animation: none;`
+    );
+    expect(plays).toBeGreaterThan(-1);
+    expect(waits).toBeGreaterThan(plays);
+  });
+});
