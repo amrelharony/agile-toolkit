@@ -7,6 +7,8 @@ import type { StorySummary } from "@/lib/comics/types";
 const h = vi.hoisted(() => ({ stories: [] as StorySummary[], fails: false }));
 
 vi.mock("server-only", () => ({}));
+// Run the sitemap loader directly, without a Next.js request cache.
+vi.mock("next/cache", () => ({ unstable_cache: (load: () => unknown) => load }));
 vi.mock("@/lib/comics/store", () => ({
   listReleasedWeekly: async (limit?: number) => {
     if (h.fails) throw new Error("down");
@@ -15,7 +17,7 @@ vi.mock("@/lib/comics/store", () => ({
 }));
 
 import { GET as feedGET, revalidate as feedRevalidate } from "@/app/(tools)/comics/feed.xml/route";
-import comicsSitemap from "@/app/(tools)/comics/sitemap";
+import comicsSitemap, { dynamic as sitemapDynamic } from "@/app/(tools)/comics/sitemap";
 import { FEED_ITEM_LIMIT, escapeXml, renderFeed } from "@/lib/comics/feed";
 import { THEME_LABELS, themeLabel } from "@/lib/comics/themes";
 
@@ -147,6 +149,23 @@ describe("/comics/feed.xml", () => {
 });
 
 describe("/comics/sitemap.xml", () => {
+  it("skips prerendering when the build has no database", () => {
+    expect(sitemapDynamic).toBe("force-dynamic");
+  });
+
+  it("rejects an empty result before it can replace a valid sitemap", async () => {
+    h.stories = [];
+    await expect(comicsSitemap()).rejects.toThrow("no released weekly stories");
+  });
+
+  it("propagates a failed refresh and can read the next release on retry", async () => {
+    h.fails = true;
+    await expect(comicsSitemap()).rejects.toThrow("down");
+    h.fails = false;
+    h.stories.unshift(story(29));
+    expect((await comicsSitemap())[0].url).toBe("https://agile.amrelharony.com/comics?ep=29");
+  });
+
   it("uses the public release until an edit actually changes the published story", async () => {
     const releaseAt = "2026-12-20T07:00:00+00:00";
     h.stories = [
