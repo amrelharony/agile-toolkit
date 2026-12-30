@@ -1,11 +1,18 @@
-// Agile at Work, Vol. 1. The cover trim is 612 pt square, with a 27 pt spine.
-// Only the poster on the page loads before the reader requests this view.
+// Only the posters load before a reader requests a 3D view. Both covers
+// are square. The model's proportions follow Volume 1's 612 pt print trim.
 (() => {
-  const front = "/media/agile-v1-front.548b9854.webp";
-  const spine = "/media/agile-v1-spine.f604f881.webp";
-  const back = "/media/agile-v1-back.b4abd9a0.webp";
-
   function preview(opener) {
+    const volume = opener.dataset.comicPreview === "2" ? 2 : 1;
+    const front =
+      volume === 2 ? "/media/agile-v2-front.42920325.webp" : "/media/agile-v1-front.548b9854.webp";
+    const back =
+      volume === 2 ? "/media/agile-v2-back.e6daa60c.webp" : "/media/agile-v1-back.b4abd9a0.webp";
+    // The ebook has no printed spine. Typeset one that stays sharp at any zoom.
+    const spine =
+      volume === 2
+        ? `<div class="spine lettered"><b>Agile at Work</b><span>Amr Elharony</span><b>2</b></div>`
+        : `<div aria-hidden="true" class="spine stub"></div>
+         <img class="spine" src="/media/agile-v1-spine.f604f881.webp" alt="Spine of Agile at Work by Amr Elharony">`;
     const shell = document.createElement("div");
     const root = shell.attachShadow({ mode: "open" });
     root.innerHTML = `
@@ -72,6 +79,14 @@
         .back { transform:rotateY(180deg) translateZ(.02206em); border-radius:.004em 0 0 .004em }
         .spine,.pages { height:100%; width:.04412em; left:calc(50% - .02206em) }
         .spine { transform:rotateY(-90deg) translateZ(.5em); background:#12171e }
+        .spine.lettered {
+          display:flex; writing-mode:vertical-rl; align-items:center; justify-content:space-between;
+          background:linear-gradient(90deg,#091426,#192b42 44%,#0b192e); color:#fff9ed;
+          padding-block:0; padding-inline:.045em; white-space:nowrap; text-transform:uppercase;
+        }
+        .lettered b { font:900 .032em/1 "Arial Black",system-ui,sans-serif; letter-spacing:.04em }
+        .lettered span { font:600 .021em/1 system-ui,sans-serif; letter-spacing:.1em }
+        .lettered b:last-child { color:#ffd632 }
         .pages { transform:rotateY(90deg) translateZ(.5em) }
         .top,.bottom { width:100%; height:.04412em; top:calc(50% - .02206em) }
         .top { transform:rotateX(90deg) translateZ(.5em) }
@@ -140,7 +155,7 @@
       </style>
       <dialog aria-labelledby="name" aria-describedby="instructions">
         <header>
-          <div><span>Vol. 1 · 3D preview</span><h2 id="name">Agile at Work</h2></div>
+          <div><span>Vol. ${volume} · 3D preview</span><h2 id="name" aria-label="Agile at Work, Volume ${volume}">Agile at Work</h2></div>
           <button type="button" id="close" aria-label="Close 3D preview" autofocus>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg>
           </button>
@@ -151,11 +166,10 @@
             <div class="model">
               <div class="pages"></div><div class="top"></div><div class="bottom"></div>
               <div aria-hidden="true" class="cover stub"></div>
-              <img class="cover" src="${front}" fetchpriority="high" alt="Amr and the team at the office in Cairo">
-              <div aria-hidden="true" class="spine stub"></div>
-              <img class="spine" src="${spine}" alt="Spine of Agile at Work by Amr Elharony">
+              <img class="cover" src="${front}" fetchpriority="high" alt="${volume === 2 ? "Amr and the team meeting their new AI assistant" : "Amr and the team at the office in Cairo"}">
+              ${spine}
               <div aria-hidden="true" class="cover back stub"></div>
-              <img class="cover back" src="${back}" alt="Back cover with the story overview and author biography">
+              <img class="cover back" src="${back}" alt="${volume === 2 ? "A duck asleep at a desk above Cairo at sunset. 26 stories. One new colleague." : "Back cover with the story overview and author biography"}">
               <div class="finish reverse"></div><div class="finish"></div>
             </div>
           </div>

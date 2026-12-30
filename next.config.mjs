@@ -132,6 +132,15 @@ const nextConfig = {
         source: "/media/share-:file",
         headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
       },
+      // Also download when opened directly. Don't let the offline page cache
+      // save a second copy of either book file (about 50 MB each).
+      {
+        source: "/agile-at-work-volume-2.:format(pdf|epub)",
+        headers: [
+          { key: "Content-Disposition", value: "attachment" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
       // Service worker: always revalidate so a new deploy's worker is picked
       // up on the next visit instead of whenever the HTTP cache expires.
       {

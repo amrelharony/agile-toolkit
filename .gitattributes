@@ -28,5 +28,6 @@ public/pdf.worker*.mjs -text
 *.gif        binary
 *.ico        binary
 *.pdf        binary
+*.epub       binary
 *.woff       binary
 *.woff2      binary
