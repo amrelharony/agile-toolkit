@@ -485,7 +485,13 @@ export function restoreBackup(
         removed++;
       }
     }
-    for (const [key, value] of Object.entries(backup.keys)) {
+    // Shrink existing entries before growing others. Either snapshot may
+    // fit by itself while the two largest values together exceed quota.
+    // Keep each old value in place until its replacement succeeds.
+    const growth = ([key, value]: [string, string]) =>
+      value.length - (before.get(key)?.length ?? 0);
+    const writes = Object.entries(backup.keys).sort((a, b) => growth(a) - growth(b));
+    for (const [key, value] of writes) {
       touched.push(key);
       storage.setItem(key, value);
       written++;
