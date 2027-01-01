@@ -698,9 +698,26 @@ describe("saving and sending", () => {
     moveTo("Typed one", "5");
     fireEvent.click(screen.getByRole("button", { name: "Save sizes" }));
     expect(storyById(linked)?.points).toBe(5);
-    // Undo of the add unlinks the card.
+    // A new estimate at the destination must survive a stale Undo of the add.
+    act(() => undo.all[0].revert());
+    expect(storyById(linked)?.points).toBe(5);
+    expect(item("c3").storyId).toBe(linked);
+    expect(toastSpy).toHaveBeenCalledWith("Kept 1 changed item and its link.", { kind: "warning" });
+    toastSpy.mockClear();
+  });
+
+  it("undoes a typed story that has not changed since the handoff", async () => {
+    useWorkspaceStore.setState({ stories: [story("a"), story("b")] });
+    seedBoard();
+    renderPage();
+    await screen.findByRole("heading", { name: "Checkout" });
+    moveTo("Typed one", "3");
+    fireEvent.click(screen.getByRole("button", { name: "Add 1 typed story to the backlog" }));
+    const linked = item("c3").storyId!;
+    expect(storyById(linked)).toMatchObject({ title: "Typed one", points: 3 });
     act(() => undo.all[0].revert());
     expect(item("c3").storyId).toBeUndefined();
+    expect(storyById(linked)).toBeUndefined();
   });
 });
 

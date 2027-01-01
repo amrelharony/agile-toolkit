@@ -271,6 +271,26 @@ describe("People", () => {
     expect(screen.queryByRole("button", { name: "Set time zone for Samuel" })).toBeNull();
   });
 
+  it("edits a linked row by its current name and accepts a guest with the old name", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Louise" }],
+      teamTimePeople: [{ ...london, teamMemberId: "m1" }],
+      teamTimePolls: [poll({ answers: [{ name: "Lou", picks: { a: "maybe" } }] })],
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Louise" }));
+    expect(
+      within(screen.getByRole("form", { name: "Person" })).getByLabelText(/^Name/)
+    ).toHaveValue("Louise");
+    fireEvent.click(screen.getByRole("button", { name: "Add someone" }));
+    const form = screen.getByRole("form", { name: "Person" });
+    fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "Lou" } });
+    fireEvent.change(within(form).getByLabelText(/Time zone/), { target: { value: "UTC" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add" }));
+    expect(ws().teamTimePeople).toHaveLength(2);
+    expect(ws().teamTimePolls![0].answers[0].personId).toBe(london.id);
+  });
+
   it("links a row the page matched to a member by name when it is edited", async () => {
     useWorkspaceStore.setState({
       teamMembers: [{ id: "m1", name: "Lou" }],
@@ -394,10 +414,13 @@ describe("Shared hours", () => {
     expect(strips.map((s) => s.getAttribute("aria-label"))).toEqual(
       expect.arrayContaining([expect.stringMatching(/^Lou: /), expect.stringMatching(/^Noor: /)])
     );
-    expect(screen.getByRole("link", { name: "Make these your core hours" })).toHaveAttribute(
-      "href",
-      "/working-agreement?template=core-hours"
+    const link = screen.getByRole("link", { name: "Make these your core hours" });
+    expect(link.getAttribute("href")).toMatch(
+      /^\/working-agreement\?template=core-hours&coreWeek=\d{4}-\d{2}-\d{2}&coreZone=UTC$/
     );
+    const start = link.getAttribute("href");
+    fireEvent.click(screen.getByRole("button", { name: "Later week" }));
+    expect(link.getAttribute("href")).not.toBe(start);
   });
 
   it("names who is left out of the all-but-one window", async () => {
@@ -592,6 +615,41 @@ describe("Find a time", () => {
     );
   });
 
+  it("invalidates a short meeting's suggestions when the duration changes, keeping explicit choices", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage("find");
+    fireEvent.click(screen.getByRole("button", { name: "New poll" }));
+    const form = within(screen.getByRole("form", { name: "New poll" }));
+    fireEvent.click(form.getByRole("button", { name: "Suggest times" }));
+    fireEvent.click(form.getAllByRole("checkbox")[0]);
+    fireEvent.change(form.getByLabelText(/Length in minutes/), { target: { value: "480" } });
+    expect(form.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(form.getByRole("button", { name: "Create poll with 1 time" })).toBeInTheDocument();
+    fireEvent.click(form.getByRole("button", { name: "Suggest times" }));
+    expect(form.getAllByRole("checkbox").length).toBeGreaterThan(0);
+    expect(form.queryByText(/in everyone's hours/)).toBeNull();
+  });
+
+  it("requires a real local time instead of moving a spring gap to 02:00", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage("find");
+    fireEvent.change(screen.getByLabelText("Show times on"), {
+      target: { value: "Europe/London" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "New poll" }));
+    const form = within(screen.getByRole("form", { name: "New poll" }));
+    fireEvent.change(form.getByLabelText("Date"), { target: { value: "2030-03-31" } });
+    for (const time of ["01:30", "01:45"]) {
+      fireEvent.change(form.getByLabelText("Time"), { target: { value: time } });
+      fireEvent.click(form.getByRole("button", { name: "Add time" }));
+      expect(form.getByText(/does not exist in London/)).toBeInTheDocument();
+      expect(form.queryByRole("list", { name: "Times offered" })).toBeNull();
+    }
+    fireEvent.change(form.getByLabelText("Time"), { target: { value: "02:00" } });
+    fireEvent.click(form.getByRole("button", { name: "Add time" }));
+    expect(form.getByRole("list", { name: "Times offered" })).toBeInTheDocument();
+  });
+
   it("says one time, not times, for a poll with a single time", async () => {
     await renderPage("find");
     fireEvent.click(screen.getByRole("button", { name: "New poll" }));
@@ -631,7 +689,9 @@ describe("Find a time", () => {
     const select = screen.getByRole("combobox", { name: /^Lou, / });
     expect(select).toBeEnabled();
     fireEvent.change(select, { target: { value: "maybe" } });
-    expect(ws().teamTimePolls?.[0].answers).toEqual([{ name: "Lou", picks: { a: "maybe" } }]);
+    expect(ws().teamTimePolls?.[0].answers).toEqual([
+      { personId: "london", name: "Lou", picks: { a: "maybe" } },
+    ]);
     expect(screen.getByText("0 yes · 1 if needed · 0 no")).toBeInTheDocument();
     expect(logged(TEAM_TIME_ACTIONS.POLL_ANSWERED)).toEqual([
       { action: "poll_answered", payload: { pollId: "poll1", answers: 1 } },
@@ -643,8 +703,8 @@ describe("Find a time", () => {
     await renderPage("find");
     fireEvent.click(screen.getByRole("button", { name: "Fill from hours" }));
     expect(ws().teamTimePolls?.[0].answers).toEqual([
-      { name: "Lou", picks: { a: "yes", b: "yes" } },
-      { name: "Noor", picks: { a: "yes", b: "yes" } },
+      { personId: "london", name: "Lou", picks: { a: "yes", b: "yes" } },
+      { personId: "ny", name: "Noor", picks: { a: "yes", b: "yes" } },
     ]);
     undoLast();
     expect(ws().teamTimePolls?.[0].answers).toEqual([]);
@@ -697,6 +757,75 @@ describe("Find a time", () => {
     ).toHaveAttribute("role", "status");
   });
 
+  it.each([
+    ["Lou", "Lou", "Louise", "Lou"],
+    ["Lou", "Louise", "Louisa", "Louise"],
+    ["Lou", "Louise", "Louise", "Lou"],
+  ])(
+    "preserves a legacy ballot for %s shown as %s through rename to %s and reuse of %s",
+    async (saved, shown, next, guest) => {
+      useWorkspaceStore.setState({
+        teamMembers: [{ id: "m1", name: shown }],
+        teamTimePeople: [{ ...london, name: saved, teamMemberId: "m1" }],
+        teamTimePolls: [poll({ answers: [{ name: guest, picks: { a: "maybe" } }] })],
+      });
+      ws().upsertTeamMember({ id: "m1", name: next });
+      ws().upsertTeamTimePerson({ ...tokyo, id: "other", name: guest });
+      await renderPage("find");
+      fireEvent.click(screen.getAllByRole("button", { name: "Answers" })[0]);
+      expect(screen.getByRole("combobox", { name: new RegExp(`^${next}, `) })).toHaveValue("maybe");
+      expect(screen.getByRole("combobox", { name: new RegExp(`^${guest}, `) })).toHaveValue("");
+      expect(ws().teamTimePolls![0].answers).toEqual([
+        { name: guest, personId: london.id, picks: { a: "maybe" } },
+      ]);
+    }
+  );
+
+  it("does not guess the owner of an ambiguous legacy vote on rename", () => {
+    const answers = [{ name: "Lou", picks: { a: "maybe" as const } }];
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Lou" }],
+      teamTimePeople: [
+        { ...london, teamMemberId: "m1" },
+        { ...tokyo, name: "Lou" },
+      ],
+      teamTimePolls: [poll({ answers })],
+    });
+    ws().upsertTeamMember({ id: "m1", name: "Louise" });
+    expect(ws().teamTimePolls![0].answers).toEqual(answers);
+  });
+
+  it("binds a legacy name-only answer before a guest is removed and another uses that name", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [london],
+      teamTimePolls: [poll({ answers: [{ name: "Lou", picks: { a: "maybe" } }] })],
+    });
+    ws().removeTeamTimePerson(london.id);
+    ws().upsertTeamTimePerson({ ...tokyo, id: "other", name: "Lou" });
+    await renderPage("find");
+    fireEvent.click(screen.getAllByRole("button", { name: "Answers" })[0]);
+    expect(screen.getByRole("combobox", { name: /^Lou, / })).toHaveValue("");
+    expect(ws().teamTimePolls![0].answers).toEqual([
+      { name: "Lou", personId: london.id, picks: { a: "maybe" } },
+    ]);
+  });
+
+  it("keeps one answer per person through a guest rename and name reuse", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork], teamTimePolls: [poll()] });
+    await renderPage("find");
+    fireEvent.click(screen.getAllByRole("button", { name: "Answers" })[0]);
+    fireEvent.change(screen.getByRole("combobox", { name: /^Lou, / }), {
+      target: { value: "maybe" },
+    });
+    act(() => ws().upsertTeamTimePerson({ ...london, name: "Lou Jones" }));
+    expect(screen.getByRole("combobox", { name: /^Lou Jones, / })).toHaveValue("maybe");
+    fireEvent.click(screen.getByRole("button", { name: "Fill from hours" }));
+    expect(ws().teamTimePolls![0].answers).toHaveLength(2);
+    act(() => ws().upsertTeamTimePerson({ ...tokyo, id: "other", name: "Lou" }));
+    expect(screen.getByRole("combobox", { name: /^Lou, / })).toHaveValue("");
+    expect(screen.queryByText(/Also answered/)).toBeNull();
+  });
+
   it("keeps a person's answers after the roster renames them, counting them once", async () => {
     useWorkspaceStore.setState({
       teamMembers: [{ id: "m1", name: "Louise" }],
@@ -709,7 +838,7 @@ describe("Find a time", () => {
     expect(screen.queryByText(/Also answered/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Fill from hours" }));
     expect(ws().teamTimePolls?.[0].answers).toEqual([
-      { name: "Louise", picks: { a: "maybe", b: "yes" } },
+      { personId: "london", name: "Louise", picks: { a: "maybe", b: "yes" } },
     ]);
     expect(screen.getByText("0 yes · 1 if needed · 0 no")).toBeInTheDocument();
   });
@@ -784,7 +913,9 @@ describe("Find a time", () => {
     });
     act(() => removed.action.onClick());
     expect(ws().teamTimePolls![0].slots.map((s) => s.id)).toEqual(["a", "b"]);
-    expect(ws().teamTimePolls![0].answers).toEqual([{ name: "Lou", picks: { b: "yes", a: "no" } }]);
+    expect(ws().teamTimePolls![0].answers).toEqual([
+      { personId: "london", name: "Lou", picks: { b: "yes", a: "no" } },
+    ]);
   });
 
   it("saves the chosen time as a calendar file and offers the invite", async () => {
@@ -1171,6 +1302,27 @@ describe("export and clear", () => {
     undoLast();
     // Her new hours, under the id a restored rotation lists her by.
     expect(ws().teamTimePeople).toEqual([{ ...again, id: london.id }, newYork]);
+  });
+
+  it("keeps newer ballots linked when Undo reconciles a new row with its old id", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        teamTimePeople: [{ ...london, id: "since" }],
+        teamTimePolls: [
+          poll({ answers: [{ personId: "since", name: "Lou", picks: { a: "yes" } }] }),
+        ],
+      })
+    );
+    undoLast();
+    expect(ws().teamTimePeople?.map((p) => p.id)).toEqual([london.id]);
+    expect(ws().teamTimePolls![0].answers).toEqual([
+      { personId: london.id, name: "Lou", picks: { a: "yes" } },
+    ]);
   });
 
   it("keeps a person in a rotation started since when Clear Team Time is undone", async () => {

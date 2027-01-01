@@ -51,14 +51,16 @@ const SOURCE_TEXT: Record<TrainingDelivery["source"], string> = {
 /** A session in one line: its day, how many came and the ROTI. */
 export function deliveryLine(d: TrainingDelivery): string {
   const n = rotiResponses(d.roti);
-  const average = rotiAverage(d.roti);
+  const average = rotiAverage(d.roti, d.people);
   return [
     dayLabel(d.date),
     d.people !== undefined ? `${d.people} ${unitAfter(d.people, "people")}` : "",
     d.roti
-      ? average !== null
-        ? `ROTI ${average.toFixed(1)} of 4 from ${n} ${n === 1 ? "answer" : "answers"}`
-        : `ROTI: not enough answers (fewer than ${ROTI_MIN_ANSWERS})`
+      ? d.people !== undefined && n > d.people
+        ? "ROTI answers exceed attendance. Check this session."
+        : average !== null
+          ? `ROTI ${average.toFixed(1)} of 4 from ${n} ${n === 1 ? "answer" : "answers"}`
+          : `ROTI: not enough answers (fewer than ${ROTI_MIN_ANSWERS})`
       : "",
     SOURCE_TEXT[d.source],
   ]

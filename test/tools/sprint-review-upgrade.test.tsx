@@ -441,6 +441,18 @@ describe("the review's numbers", () => {
     ]);
   });
 
+  it("keeps a quarter of a point consistent in the review, chart and Markdown", () => {
+    const doc = review(SR_ID, { committed: 1.25, completed: 0.25 });
+    const numbers = reviewNumbers(doc, null);
+    expect(pointsLabel(0.25)).toBe("0.25 pts");
+    expect(numbersClause(numbers)).toBe("0.25 of 1.25 points done");
+    const text = numbersChartText(numbers, "Sprint 7");
+    expect(text.summary).toContain("0.25 of 1.25 committed points done");
+    expect(text.table.rows).toContainEqual(["Completed", 0.25]);
+    expect(toMarkdown(doc, { facts: null, numbers })).toContain("| Completed | 0.25 |");
+    const small = reviewNumbers({ ...doc, committed: 0.29 }, null);
+    expect(numbersChartText(small, "Sprint 7").table.rows).toContainEqual(["Not done", 0.04]);
+  });
   it("handle huge and fractional points", () => {
     const n = reviewNumbers(review(SR_ID, { committed: 1_000_000, completed: 999_999.5 }), null);
     expect(numbersClause(n)).toBe("999999.5 of 1000000 points done");
@@ -1019,7 +1031,14 @@ describe("the page, for a sprint", () => {
     const date = screen.getByLabelText(/Review date/);
     fireEvent.change(date, { target: { value: "" } });
     expect(reviews()).toEqual([]);
+    fireEvent.change(date, { target: { value: "2025-01-01" } });
+    expect(screen.getByText(/The review date is before this sprint started/)).toBeVisible();
+    const old = reviewById("sprint-review:sprint:s12")!;
+    expect(
+      toMarkdown(old, { sprint: s12, facts: null, numbers: reviewNumbers(old, null, s12) })
+    ).toContain("before this sprint started");
     fireEvent.change(date, { target: { value: "2026-10-22" } });
+    expect(screen.queryByText(/The review date is before this sprint started/)).toBeNull();
     expect(reviewById("sprint-review:sprint:s12")!.meetingDate).toBe("2026-10-22");
   });
 

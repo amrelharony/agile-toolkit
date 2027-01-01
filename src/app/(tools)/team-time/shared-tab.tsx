@@ -117,8 +117,8 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
   const allButOneLines = windowLines(shared.allButOne, zone);
   // Who the hours the Working Agreement fills in leave out (all but one), if anyone.
   const coreLeftOut = useMemo(
-    () => bestSharedWindow(ctx.people, zone, ctx.now)?.leftOut ?? null,
-    [ctx.people, zone, ctx.now]
+    () => bestSharedWindow(ctx.people, zone, week.from)?.leftOut ?? null,
+    [ctx.people, zone, week.from]
   );
   const changes = useMemo(
     () => clockChanges(ctx.people, ctx.now, 8, zone),
@@ -268,7 +268,7 @@ export function SharedTab({ ctx }: { ctx: TeamTimeCtx }) {
         {!ctx.preview && everyoneLines.length + allButOneLines.length > 0 && (
           <p className="text-sm">
             <Link
-              href="/working-agreement?template=core-hours"
+              href={`/working-agreement?template=core-hours&coreWeek=${week.days[0]}&coreZone=${encodeURIComponent(zone)}`}
               className="text-accent underline underline-offset-2"
             >
               Make these your core hours

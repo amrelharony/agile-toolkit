@@ -72,6 +72,7 @@ import {
   normalizeMeetings,
   overdueActions,
   priorMeeting,
+  patchFollowUp,
   type AgendaItem,
   type AgendaStatus,
   type CadenceDays,
@@ -239,8 +240,12 @@ export function OneOnOneClient() {
           report: reportMember?.name ?? values.report,
           date: values.date,
           description: values.description,
-          managerMemberId: managerMember?.id,
-          reportMemberId: reportMember?.id,
+          managerMemberId:
+            managerMember?.id ??
+            (nameKey(values.manager) === nameKey(m.manager) ? m.managerMemberId : undefined),
+          reportMemberId:
+            reportMember?.id ??
+            (nameKey(values.report) === nameKey(m.report) ? m.reportMemberId : undefined),
         };
         return next;
       })
@@ -262,9 +267,7 @@ export function OneOnOneClient() {
   };
 
   const patchItem = (meetingId: string, itemId: string, patch: Partial<AgendaItem>) =>
-    updateAgenda(meetingId, (agenda) =>
-      agenda.map((a) => (a.id === itemId ? { ...a, ...patch } : a))
-    );
+    writeMeetings((list) => patchFollowUp(list, meetingId, itemId, patch));
 
   // The done day an item had when it left Done on this page, so arrowing
   // through the status options (selection follows focus) and back to Done
@@ -444,6 +447,9 @@ export function OneOnOneClient() {
   // Past 1:1s, newest first; editing a date marks the order stale rather
   // than moving the row under the cursor.
   const past = meetings.filter((m) => m.id !== activeMeetingId);
+  const listLabel = past.some((m) => m.date > today)
+    ? "Past and upcoming meetings"
+    : "Past meetings";
   const {
     ordered: pastMeetings,
     isStale,
@@ -597,6 +603,14 @@ export function OneOnOneClient() {
             <div className="mb-4 rounded-md border border-border bg-surface p-3">
               <DetailsForm
                 meeting={activeMeeting}
+                formerManager={Boolean(
+                  activeMeeting.managerMemberId &&
+                  !roster.some((p) => p.id === activeMeeting.managerMemberId)
+                )}
+                formerReport={Boolean(
+                  activeMeeting.reportMemberId &&
+                  !roster.some((p) => p.id === activeMeeting.reportMemberId)
+                )}
                 offerAddToRoster={!preview}
                 onSave={(values) => saveDetails(activeMeeting, values)}
                 onCancel={() => details.stop({ refocus: true })}
@@ -670,9 +684,9 @@ export function OneOnOneClient() {
       ) : (
         pastMeetings.length > 0 && (
           <div className="space-y-2">
-            <div className="text-xs uppercase tracking-wider text-sub">Past meetings</div>
+            <div className="text-xs uppercase tracking-wider text-sub">{listLabel}</div>
             <ResortChip isStale={isStale} onResort={resort} what="Dates" />
-            <ul className="space-y-2" aria-label="Past meetings">
+            <ul className="space-y-2" aria-label={listLabel}>
               {pastMeetings.map((m) => {
                 const expanded = expandedPast.has(m.id);
                 return (
@@ -705,6 +719,9 @@ export function OneOnOneClient() {
                           title={`${m.date || "No date"} · ${m.manager} ↔ ${m.report}`}
                         >
                           {m.date || "No date"} · <bdi>{m.manager}</bdi> ↔ <bdi>{m.report}</bdi>
+                          {m.date > today && (
+                            <span className="ml-1 text-xs text-sub">Upcoming</span>
+                          )}
                         </span>
                         <span className="text-xs text-sub shrink-0">
                           {m.agenda.length} item{m.agenda.length === 1 ? "" : "s"}

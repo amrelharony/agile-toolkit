@@ -25,6 +25,7 @@ import {
   type StoryMapCard,
 } from "@/lib/stores/workspace-types";
 import { plural } from "@/lib/charts/chart-text";
+import { formatPoints } from "@/lib/utils/formatters";
 import { findLink } from "@/lib/handoffs/links";
 import { estimatePoints, sliceCards, sliceTotals } from "@/lib/story-map/points";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -47,7 +48,7 @@ export function readSliceParam(search: string): string | null {
   return v && v.length <= 128 ? v : null;
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+import { addPoints } from "@/lib/sprints/plan";
 
 /* ── Backlog ─────────────────────────────────────────────────────────── */
 
@@ -97,10 +98,10 @@ export function backlogScope(
     }
     count++;
     if (sprintStatus === "active" || sprintStatus === "planned") inOpenSprints++;
-    if (isEstimated(story)) points += story.points as number;
+    if (isEstimated(story)) points = addPoints(points, story.points as number);
     else unestimated++;
   }
-  return { points: round1(points), stories: count, unestimated, inOpenSprints, skipped };
+  return { points, stories: count, unestimated, inOpenSprints, skipped };
 }
 
 /* ── Story-map slices ────────────────────────────────────────────────── */
@@ -164,7 +165,7 @@ export function storyMapSlices(map: StoryMap | undefined): SliceScope[] {
 function newerOnMap(card: StoryMapCard, story: Story): number | undefined {
   const link = findLink(card.sentTo, "backlog-story");
   const points = estimatePoints(card.estimate);
-  if (!link?.sent || !points || points === link.sent.points) return undefined;
+  if (!link?.sent || points === undefined || points === link.sent.points) return undefined;
   return story.points === link.sent.points && link.seen?.points !== points ? points : undefined;
 }
 
@@ -204,21 +205,21 @@ export function sliceLeft(
       const finished = story.status === "done";
       const elsewhere = !finished && skipSprintId !== undefined && story.sprintId === skipSprintId;
       if (points !== typed) {
-        const more = (points ?? 0) - (typed ?? 0);
-        left.points = round1(left.points + more);
+        const more = addPoints(points ?? 0, -(typed ?? 0));
+        left.points = addPoints(left.points, more);
         if (typed === undefined) left.unestimated--;
         if (!elsewhere) {
           resized.cards++;
-          resized.points = round1(resized.points + more);
+          resized.points = addPoints(resized.points, more);
         }
       }
       if (!finished && !elsewhere) continue;
       left.cards--;
       if (points === undefined) left.unestimated--;
-      else left.points = round1(left.points - points);
+      else left.points = addPoints(left.points, -points);
       if (finished) {
         done.cards++;
-        done.points = round1(done.points + (points ?? 0));
+        done.points = addPoints(done.points, points ?? 0);
       } else skipped++;
     }
     if (done.cards > 0) left.done = done;
@@ -238,7 +239,7 @@ export function resizedText({ resized }: SliceScope): string | null {
   const by =
     points === 0
       ? "not at the story map's"
-      : `${plural(Math.abs(points), "point")} ${points > 0 ? "more" : "fewer"} than on the story map`;
+      : `${formatPoints(Math.abs(points))} ${points > 0 ? "more" : "fewer"} than on the story map`;
   return cards === 1
     ? `1 card counts at its backlog story's points, ${by}`
     : `${plural(cards, "card")} count at their backlog story's points, ${by}`;

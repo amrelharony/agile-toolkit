@@ -79,6 +79,7 @@ export const agreementRuleRoute: HandoffRoute = {
       .getState()
       .upsertWorkingAgreement({ ...doc, rules: doc.rules.filter((r) => r?.id !== id) });
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => {
     const rule = find(id);

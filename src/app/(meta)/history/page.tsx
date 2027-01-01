@@ -156,17 +156,18 @@ export default function HistoryPage() {
             </Badge>
           ) : status !== "loading" ? (
             // Visitors (and an owner whose check hasn't completed): nothing
-            // leaves the browser, so offer the backup right here.
+            // keep the quick export in step with the filtered events below.
             <>
               <Badge variant="outline">Saved in this browser only</Badge>
               <Button
                 variant="outline"
                 size="sm"
                 className="h-7 gap-1.5 text-xs"
-                onClick={() => exportEventsAsJSON(useHistoryStore.getState().events)}
+                disabled={filtered.length === 0}
+                onClick={() => exportEventsAsJSON(filtered)}
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                Export JSON
+                Export JSON ({filtered.length})
               </Button>
             </>
           ) : null}

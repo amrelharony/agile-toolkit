@@ -3,7 +3,7 @@ import {
   type MeetingNote,
   type MeetingNoteItem,
 } from "@/lib/stores/workspace-types";
-import { KIND_LABEL, ROUTE_PLACE, isNoteRoute } from "@/lib/notes-to-actions/model";
+import { KIND_LABEL, ROUTE_PLACE, isNoteRoute, routeOf } from "@/lib/notes-to-actions/model";
 
 /** One line, pipes escaped. */
 function md(v: unknown): string {
@@ -23,8 +23,13 @@ const STATUS_WORD: Record<MeetingNoteItem["status"], string> = {
 /** Where an item went, in words: "sent to Retro Actions". */
 function whereTo(item: MeetingNoteItem): string {
   const routes = (item.sentTo ?? []).map((l) => l.route).filter(isNoteRoute);
-  if (routes.length === 0) return STATUS_WORD[item.status];
-  return `sent to ${routes.map((r) => ROUTE_PLACE[r]).join(", ")}`;
+  const route = routeOf(item.kind);
+  const status =
+    route && item.status === "sent" && routes.includes(route)
+      ? `sent to ${ROUTE_PLACE[route]}`
+      : STATUS_WORD[item.status];
+  const previous = routes.filter((r) => r !== route).map((r) => ROUTE_PLACE[r]);
+  return previous.length ? `${status} (previously sent to ${previous.join(", ")})` : status;
 }
 
 /**

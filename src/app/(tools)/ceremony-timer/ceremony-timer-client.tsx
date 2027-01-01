@@ -233,11 +233,17 @@ export function CeremonyTimerClient() {
     [saved, sprintLength, layouts, named]
   );
   const agenda = useMemo(() => agendas.find((a) => a.id === agendaId) ?? null, [agendas, agendaId]);
+  const reportAgenda = run?.completedPlan ?? agenda;
+  // Freeze the best available plan once for a pre-snapshot finished session.
+  useEffect(() => {
+    if (run?.finished && !run.completedPlan && agenda && useTimerSession.getState().run === run)
+      setRun({ ...run, completedPlan: agenda });
+  }, [run, agenda]);
 
   const [now, setNow] = useState(() => Date.now());
   const view = useMemo(
-    () => (agenda ? runView(run, agenda, speakers, now) : null),
-    [run, agenda, speakers, now]
+    () => (reportAgenda ? runView(run, reportAgenda, speakers, now) : null),
+    [run, reportAgenda, speakers, now]
   );
 
   // Names and shares are for the facilitator, never the room's screen.
@@ -427,12 +433,13 @@ export function CeremonyTimerClient() {
     if (!agenda || !current || current.finished) return false;
     const t = Date.now();
     const speaker = view?.speakers?.current;
-    const next = advanceSegment(
+    const advanced = advanceSegment(
       current,
       agenda.segments.length,
       t,
       speaker ? { speaker, shareSeconds: speaker.shareSeconds } : undefined
     );
+    const next = advanced.finished ? { ...advanced, completedPlan: agenda } : advanced;
     const seg = agenda.segments[next.index];
     stepWithUndo(
       next.finished ? `Finished the ${agenda.label}` : `Moved on to ${seg.label}`,
@@ -782,14 +789,14 @@ export function CeremonyTimerClient() {
   // ---------------------------------------------------------------------------
 
   const report = useMemo(
-    () => (run && agenda ? runReport(run, agenda, now) : null),
-    [run, agenda, now]
+    () => (run && reportAgenda ? runReport(run, reportAgenda, now) : null),
+    [run, reportAgenda, now]
   );
   // Speaking time across runs, from the meetings kept.
   const shares = useMemo(() => speakingShares(history, shareRuns), [history, shareRuns]);
   const markdown = useMemo(
-    () => toMarkdown({ agenda, speakers, report, shares, exportNames }),
-    [agenda, speakers, report, shares, exportNames]
+    () => toMarkdown({ agenda: reportAgenda, speakers, report, shares, exportNames }),
+    [reportAgenda, speakers, report, shares, exportNames]
   );
 
   // ---------------------------------------------------------------------------
@@ -814,10 +821,10 @@ export function CeremonyTimerClient() {
       </ActionRow>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-6">
-          {agenda && view ? (
+          {agenda && reportAgenda && view ? (
             <>
               <TimerFace
-                agenda={agenda}
+                agenda={reportAgenda}
                 view={view}
                 canStart={canStart}
                 onToggle={() => toggle(false)}
@@ -835,9 +842,15 @@ export function CeremonyTimerClient() {
                 </p>
               )}
               {view.finished && report && <RunSummary report={report} verdictRef={summaryRef} />}
+              {view.finished && (
+                <p className="text-sm text-sub">
+                  Agenda edits apply to the next meeting. The summary and export keep the finished
+                  plan.
+                </p>
+              )}
               <AgendaCard
                 agenda={agenda}
-                view={view}
+                view={view.finished ? runView(null, agenda, speakers, now) : view}
                 canRestructure={!view.started}
                 canReset={canReset}
                 takenNames={takenNames}

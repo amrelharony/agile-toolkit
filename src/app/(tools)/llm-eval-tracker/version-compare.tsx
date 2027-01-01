@@ -13,6 +13,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   caseByCaseText,
+  EVAL_CASES_MAX,
   compareEntries,
   comparisonText,
   evalEntries,
@@ -34,7 +35,7 @@ export function rangeText(range: EvalRange | null): string | null {
 /** A count typed by hand: null while it is empty or not a whole number. */
 function countOf(text: string): number | null {
   const n = Number(text);
-  return text.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 100_000 ? n : null;
+  return text.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= EVAL_CASES_MAX ? n : null;
 }
 
 export function VersionCompare({ evals }: { evals: readonly LLMEval[] }) {
@@ -163,13 +164,17 @@ function Comparison({ entries }: { entries: EvalEntry[] }) {
         </summary>
         <div className="mt-3 space-y-3">
           <p className="text-xs text-sub">
-            Only the cases where the two differ say which is better, so this settles a small gap
-            with far fewer cases. Count them from one run of each. Nothing here is saved.
+            Use the latest run included for each version, with the same cases marked right or wrong.
+            Enter how many only one got right. Nothing here is saved.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field
               label={`Right only in ${to.label}`}
-              error={onlyTo && b === null ? "Enter a whole number, 0 or more." : undefined}
+              error={
+                onlyTo && b === null
+                  ? `Enter a whole number from 0 to ${EVAL_CASES_MAX}.`
+                  : undefined
+              }
             >
               {(control) => (
                 <Input
@@ -184,7 +189,11 @@ function Comparison({ entries }: { entries: EvalEntry[] }) {
             </Field>
             <Field
               label={`Right only in ${from.label}`}
-              error={onlyFrom && a === null ? "Enter a whole number, 0 or more." : undefined}
+              error={
+                onlyFrom && a === null
+                  ? `Enter a whole number from 0 to ${EVAL_CASES_MAX}.`
+                  : undefined
+              }
             >
               {(control) => (
                 <Input

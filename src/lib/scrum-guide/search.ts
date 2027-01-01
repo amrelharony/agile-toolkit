@@ -52,7 +52,7 @@ export function guideWords(text: string): string[] {
     .toLowerCase()
     .replace(/’/g, "'")
     .split(SPLIT)
-    .filter((w) => KEPT.has(w));
+    .filter((w) => KEPT.has(w) || /^\d+$/.test(w));
   return [...cardWords(text), ...kept].map(stem);
 }
 
@@ -133,8 +133,11 @@ export function findInGuide(
 ): { matches: GuideMatch[]; total: number } {
   const q = query.slice(0, GUIDE_QUERY_MAX);
   const wanted = new Set(guideWords(q));
-  if (wanted.size === 0) return { matches: [], total: 0 };
   const phrase = squash(q).toLowerCase();
+  // Stemming removes common words such as "each" and "day". Even when
+  // none survive, a literal multi-word phrase is a useful lookup.
+  const multi = /\s/.test(phrase);
+  if (wanted.size === 0 && (!multi || !/[a-z0-9]/i.test(phrase))) return { matches: [], total: 0 };
   const scored: { section: GuideSearchSection; hits: number; score: number; order: number }[] = [];
   sections.forEach((section, order) => {
     const titleWords = new Set(guideWords(section.title));
@@ -151,10 +154,12 @@ export function findInGuide(
       hits += 1;
       score += (inTitle ? 6 : 0) + Math.min(inText, 5);
     }
-    if (hits === 0) return;
+    if (hits === 0 && wanted.size > 0) return;
     const lowerTitle = section.title.toLowerCase();
     const lowerText = squash(section.text).toLowerCase();
-    if (wanted.size > 1 && (lowerTitle.includes(phrase) || lowerText.includes(phrase))) {
+    const literal = lowerTitle.includes(phrase) || lowerText.includes(phrase);
+    if (!hits && !literal) return;
+    if ((multi || wanted.size > 1) && literal) {
       score += lowerTitle.includes(phrase) ? 20 : 8;
     }
     scored.push({ section, hits, score, order });
@@ -163,7 +168,7 @@ export function findInGuide(
   const matches = scored.slice(0, GUIDE_SEARCH_MAX).map(({ section }) => ({
     sectionId: section.id,
     title: section.title,
-    snippet: snippetOf(section.text, wanted, wanted.size > 1 ? phrase : ""),
+    snippet: snippetOf(section.text, wanted, multi || wanted.size > 1 ? phrase : ""),
   }));
   return { matches, total: scored.length };
 }

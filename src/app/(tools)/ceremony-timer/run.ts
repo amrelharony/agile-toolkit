@@ -12,7 +12,13 @@
 
 import type { DockedTimer } from "@/lib/timer/dock-timer";
 import type { Agenda, AgendaKey, Segment } from "./agenda";
-import { speakerPlan, type Participant, type SpeakerPlan, type Turn } from "./speakers";
+import {
+  speakerPlan,
+  turnDurations,
+  type Participant,
+  type SpeakerPlan,
+  type Turn,
+} from "./speakers";
 
 export interface SegmentRun {
   /** Active-clock ms when the segment began. */
@@ -36,6 +42,8 @@ export interface Run {
   /** Epoch ms when the clock last started; null while paused. */
   since: number | null;
   finished: boolean;
+  /** Frozen on Finish so editing the reusable agenda cannot rewrite the meeting. */
+  completedPlan?: Agenda;
 }
 
 /** The active clock at `now`, in ms. */
@@ -201,8 +209,12 @@ export function runView(
         : i === index && run
           ? "current"
           : "next";
-    const spentMs = !rec ? 0 : (rec.endMs ?? at) - rec.startMs;
-    return { segment, index: i, state, spentSeconds: secondsOf(spentMs) };
+    const spentSeconds = !rec
+      ? 0
+      : rec.endMs === undefined
+        ? secondsOf(at - rec.startMs)
+        : Math.max(0, secondsOf(rec.endMs) - secondsOf(rec.startMs));
+    return { segment, index: i, state, spentSeconds };
   });
 
   const segment = segs[index];
@@ -222,7 +234,14 @@ export function runView(
     // finished turns: minutes before turn-taking began, or the unfinished
     // turn of a speaker who left.
     const used = rec ? Math.max(0, rec.turnStartMs - rec.startMs) / 1000 : 0;
-    speakers = speakerPlan(segment.seconds, order, rec?.turns ?? [], turnSpent, used);
+    speakers = speakerPlan(
+      segment.seconds,
+      order,
+      rec?.turns ?? [],
+      turnSpent,
+      used,
+      run?.finished ? rec?.startMs : 0
+    );
   }
 
   return {
@@ -294,6 +313,7 @@ export interface RunReport {
 
 /** Planned against actual, per segment and per turn, for the summary and the export. */
 export function runReport(run: Run, agenda: Agenda, now: number): RunReport {
+  agenda = run.completedPlan ?? agenda;
   const view = runView(run, agenda, [], now);
   return {
     label: agenda.label,
@@ -301,18 +321,22 @@ export function runReport(run: Run, agenda: Agenda, now: number): RunReport {
     finished: run.finished,
     plannedSeconds: view.totalPlanned,
     actualSeconds: view.totalSpent,
-    segments: view.lines.map((line) => ({
-      label: line.segment.label,
-      plannedSeconds: line.segment.seconds,
-      actualSeconds: run.segments[line.index] ? line.spentSeconds : null,
-      current: !run.finished && line.index === run.index,
-      turns: (run.segments[line.index]?.turns ?? []).map((t) => ({
-        name: t.name,
-        plannedSeconds: t.shareSeconds,
-        actualSeconds: Math.round(t.spentMs / 1000),
-        skipped: t.skipped,
-      })),
-    })),
+    segments: view.lines.map((line) => {
+      const rec = run.segments[line.index];
+      const durations = turnDurations(rec?.turns ?? [], rec?.endMs === undefined ? 0 : rec.startMs);
+      return {
+        label: line.segment.label,
+        plannedSeconds: line.segment.seconds,
+        actualSeconds: run.segments[line.index] ? line.spentSeconds : null,
+        current: !run.finished && line.index === run.index,
+        turns: (rec?.turns ?? []).map((t, i) => ({
+          name: t.name,
+          plannedSeconds: t.shareSeconds,
+          actualSeconds: durations[i],
+          skipped: t.skipped,
+        })),
+      };
+    }),
   };
 }
 

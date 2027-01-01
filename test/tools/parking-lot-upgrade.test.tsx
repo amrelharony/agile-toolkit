@@ -531,6 +531,32 @@ describe("the end-of-meeting review", () => {
 });
 
 describe("clearing the decided points", () => {
+  it("dismisses a pending clear when a second tab removes that meeting", async () => {
+    const review = item({
+      id: "r",
+      text: "Plan another meeting",
+      meeting: "Review",
+      status: "discussed",
+    });
+    const retro = item({
+      id: "t",
+      text: "Document handoff",
+      meeting: "Retro",
+      status: "discussed",
+    });
+    seed([review, retro]);
+    renderPage();
+    await screen.findByText("Document handoff");
+    const group = screen.getByRole("radiogroup", { name: "Meeting" });
+    fireEvent.click(within(group).getByRole("radio", { name: /^Review/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear decided points" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Review only/);
+    act(() => seed([retro]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(points()).toEqual([retro]);
+    expect(logged(PARKING_LOT_ACTIONS.PARKING_LOT_RESET)).toHaveLength(0);
+  });
+
   it("asks first, removes only the decided ones, and Undo brings them back", async () => {
     seed([item(), item({ id: "p2", text: "Done one", status: "discussed" })]);
     renderPage();

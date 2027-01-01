@@ -213,15 +213,21 @@ export function answerNames(
   return out;
 }
 
-/** The index of the answer row under the first of `names` that has one (-1 with none). */
+/** Prefer the stable Team Time id. Only legacy answers and visitors without
+ * a Team Time row can be claimed by name. */
 export function answerRowIndex(
-  answers: readonly Pick<TeamTimePollAnswer, "name">[],
-  names: readonly (string | null | undefined)[]
+  answers: readonly Pick<TeamTimePollAnswer, "name" | "personId">[],
+  names: readonly (string | null | undefined)[],
+  personId?: string
 ): number {
+  if (personId) {
+    const linked = answers.findIndex((a) => a.personId === personId);
+    if (linked >= 0) return linked;
+  }
   for (const n of names) {
     const key = nameKey(n);
     if (!key) continue;
-    const at = answers.findIndex((a) => nameKey(a.name) === key);
+    const at = answers.findIndex((a) => !a.personId && nameKey(a.name) === key);
     if (at >= 0) return at;
   }
   return -1;
@@ -229,7 +235,7 @@ export function answerRowIndex(
 
 /**
  * The poll's answers with every person's missing picks filled from their
- * hours. Picks already recorded stay; people are matched by name. `names`
+ * hours. Picks already recorded stay; people are matched by id first. `names`
  * gives each person's names (`answerNames`): the first is written, any
  * other finds a row recorded under it, which then takes the first. A poll
  * keeps up to 50 answers, so nobody new is added past that (the CRUD and
@@ -240,7 +246,7 @@ export function fillFromHours(
   people: readonly Hours[],
   names: ReadonlyMap<string, string | readonly string[]>
 ): TeamTimePollAnswer[] {
-  const answers = poll.answers.map((a) => ({ name: a.name, picks: { ...a.picks } }));
+  const answers = poll.answers.map((a) => ({ ...a, picks: { ...a.picks } }));
   const length = poll.minutes * MINUTE_MS;
   for (const p of people) {
     const given = names.get(p.id);
@@ -249,7 +255,7 @@ export function fillFromHours(
       .filter((n) => n !== "");
     const name = all[0];
     if (!name) continue;
-    const at = answerRowIndex(answers, all);
+    const at = answerRowIndex(answers, all, p.id);
     let row = at >= 0 ? answers[at] : null;
     if (row && nameKey(row.name) !== nameKey(name)) row.name = name;
     if (!row) {
@@ -257,6 +263,7 @@ export function fillFromHours(
       row = { name, picks: {} };
       answers.push(row);
     }
+    row.personId = p.id;
     for (const s of poll.slots) {
       if (row.picks[s.id]) continue;
       const at = Date.parse(s.start);

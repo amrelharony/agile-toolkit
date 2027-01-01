@@ -886,7 +886,7 @@ export interface FunnelView {
   /** The period before, read the same way. */
   previousDate: string | null;
   stages: FunnelStage[];
-  /** False when a share over 100% says the counts don't nest. */
+  /** False for impossible counts, including a positive count after zero. */
   nested: boolean;
   /**
    * The lower "of the stage before" of Activation and Retention; null when not nested, not
@@ -942,7 +942,11 @@ function sharesOn(byStage: Record<AarrrStage, ProductMetric | null>, date: strin
   return AARRR_STAGES.map((stage) => {
     const c = count(stage);
     const base = FUNNEL_BASE[stage];
+    const parent = base ? count(base) : null;
     return {
+      valid:
+        c === null ||
+        (c >= 0 && (parent === null || c <= parent) && (acquired === null || c <= acquired)),
       stage,
       count: c,
       ofBefore: base ? share(c, count(base)) : null,
@@ -964,6 +968,8 @@ export function funnelView(metrics: readonly ProductMetric[] | undefined): Funne
   const previousDate = days[1] ?? null;
   const now = sharesOn(byStage, date);
   const before = sharesOn(byStage, previousDate);
+  const nested = now.every((s) => s.valid);
+  const comparable = nested && before.every((s) => s.valid);
   const stages: FunnelStage[] = now.map((s, i) => ({
     stage: s.stage,
     metric: byStage[s.stage],
@@ -971,13 +977,10 @@ export function funnelView(metrics: readonly ProductMetric[] | undefined): Funne
     ofBefore: s.ofBefore,
     ofAcquired: s.ofAcquired,
     change:
-      s.ofBefore !== null && before[i].ofBefore !== null
+      comparable && s.ofBefore !== null && before[i].ofBefore !== null
         ? (s.ofBefore as number) - (before[i].ofBefore as number)
         : null,
   }));
-  const nested = stages.every(
-    (s) => (s.ofBefore === null || s.ofBefore <= 1) && (s.ofAcquired === null || s.ofAcquired <= 1)
-  );
   let leakiest: AarrrStage | null = null;
   if (nested && date) {
     const candidates = stages.filter(

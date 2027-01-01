@@ -132,7 +132,8 @@ registry.register({
     const current = (ws().impediments ?? []).find((i) => i.id === id);
     if (!current) return { updated: false };
     if (date && date > latestCheckInDay(todayLocal(), false)) return FUTURE;
-    const next = withImpedimentStatus(current, status, date ?? todayLocal());
+    const next = withImpedimentStatus(current, status, date ?? todayLocal(), todayLocal());
+    if (impedimentStatus(next) !== status) return { updated: false, reason: "before_prior_event" };
     if (next !== current) ws().upsertImpediment(next);
     return { updated: true, status: impedimentStatus(next) };
   },
@@ -140,7 +141,8 @@ registry.register({
     const current = await serverGetEntity<Impediment>(ctx.userId, KIND_IMP, id);
     if (!current) return { updated: false };
     if (date && date > latestCheckInDay(todayUTC(), true)) return FUTURE;
-    const next = withImpedimentStatus(current, status, date ?? todayUTC());
+    const next = withImpedimentStatus(current, status, date ?? todayUTC(), todayUTC());
+    if (impedimentStatus(next) !== status) return { updated: false, reason: "before_prior_event" };
     if (next !== current) await serverUpsertEntity<Impediment>(ctx.userId, KIND_IMP, next);
     return { updated: true, status: impedimentStatus(next) };
   },

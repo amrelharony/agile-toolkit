@@ -6,7 +6,13 @@ import { Button } from "@/components/ui/button";
 import { TEAM_TIME_ACTIONS } from "@/lib/history/event-actions";
 import type { TeamTimePerson } from "@/lib/stores/workspace-types";
 import { findRosterMember } from "@/lib/team/names";
-import { daysLabel, hoursText, localTimeText, placeLabel } from "@/lib/team-time/format";
+import {
+  daysLabel,
+  hoursText,
+  localTimeText,
+  placeLabel,
+  withRosterName,
+} from "@/lib/team-time/format";
 import { editedPerson, newPerson, personRows, type PersonRow } from "@/lib/team-time/model";
 import { burden } from "@/lib/team-time/slots";
 import type { PersonValues } from "@/lib/team-time/validate";
@@ -33,7 +39,8 @@ export function PeopleTab({ ctx }: { ctx: TeamTimeCtx }) {
   const rows = personRows(ctx.roster, ctx.people);
   const nowMs = ctx.now.getTime();
 
-  const others = (id: string | null) => ctx.people.filter((p) => p.id !== id);
+  const others = (id: string | null) =>
+    ctx.people.filter((p) => p.id !== id).map((p) => withRosterName(p, ctx.roster));
 
   const save = (prev: TeamTimePerson | null, values: PersonValues) => {
     const at = new Date().toISOString();
@@ -69,7 +76,7 @@ export function PeopleTab({ ctx }: { ctx: TeamTimeCtx }) {
     if (row?.person) {
       return (
         <PersonForm
-          initial={draftOf(row.person)}
+          initial={draftOf(withRosterName(row.person, ctx.roster))}
           others={others(row.person.id)}
           nameLocked={Boolean(row.member)}
           memberIdFor={memberIdFor(row)}

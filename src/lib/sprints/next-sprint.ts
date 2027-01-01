@@ -43,6 +43,7 @@ import {
   type CeremonyCadence,
 } from "./cadence";
 import { DEFAULT_VELOCITY_WINDOW, velocity } from "./metrics";
+import { normalizedPoints, roundedVelocity } from "./plan";
 import {
   endDateFor,
   hasSyntheticDates,
@@ -60,9 +61,9 @@ type Cadence = Pick<
 >;
 
 export interface NextSprint {
-  /** Points, to one decimal. */
+  /** Points, including sub-point estimates. */
   points: number;
-  /** The 80% range, never below 0, to one decimal; null under 4 finished sprints. */
+  /** The 80% range, never below 0, null under 4 finished sprints. */
   low80: number | null;
   high80: number | null;
   /** The finished sprints the number averages. */
@@ -106,12 +107,16 @@ export function pointsAtLength(
   weights?: number[];
   at: { days: number; shortest: number; longest: number } | null;
 } {
-  const lengths = sampled.flatMap((s) => (s.days === null ? [] : [s.days]));
+  const lengths = sampled.flatMap((s) =>
+    s.days !== null && Number.isFinite(s.days) && s.days > 0 ? [s.days] : []
+  );
   const same = { points: sampled.map((s) => s.points), at: null };
   if (lengths.length < sampled.length || lengths.length === 0) return same;
   if (spreadOf([...lengths, days]) <= SAME_LENGTH) return same;
   return {
-    points: sampled.map((s) => round1((s.points * days) / (s.days as number))),
+    // Keep the ratio for each draw. Rounding a half-length sprint from
+    // 0.05 back to 0.1 doubles the team's pace.
+    points: sampled.map((s, i) => normalizedPoints((s.points * days) / lengths[i])),
     weights: lengths,
     at: { days, shortest: Math.min(...lengths), longest: Math.max(...lengths) },
   };
@@ -147,7 +152,8 @@ export function nextSprint(
     const length = lengths[i];
     return rangeDiffers && days !== null && length !== null ? (p * days) / length : p;
   });
-  const total = sum(recent.points.slice(-count));
+  const history = recent.points.slice(-count);
+  const total = sum(history);
   const value = differ && days !== null ? (total / sum(used)) * days : total / count;
 
   let half: number | null = null;
@@ -157,9 +163,9 @@ export function nextSprint(
     half = t80(scaled.length - 1) * s * Math.sqrt(1 + 1 / count);
   }
   return {
-    points: round1(value),
-    low80: half === null ? null : round1(Math.max(0, value - half)),
-    high80: half === null ? null : round1(value + half),
+    points: roundedVelocity(value, history),
+    low80: half === null ? null : roundedVelocity(Math.max(0, value - half), history),
+    high80: half === null ? null : roundedVelocity(value + half, history),
     count,
     rangeCount: half === null ? 0 : recent.count,
     byLength:
@@ -227,7 +233,7 @@ export function comparablePoints(
   const days = comparableDays({ past: finished, sprints }, cadence).past.map((d) => d?.full ?? 0);
   const known = days.length > 0 && days.every((d) => d > 0);
   if (!known || spreadOf(days) <= SAME_LENGTH) return { values: points, perDay: false };
-  return { values: points.map((p, i) => Math.round((p / days[i]) * 100) / 100), perDay: true };
+  return { values: points.map((p, i) => normalizedPoints(p / days[i])), perDay: true };
 }
 
 const n1 = (n: number) => `${round1(n)}`;
@@ -242,7 +248,7 @@ export function byLengthText({ byLength }: NextSprint, whose = "the next one's")
   if (!byLength) return null;
   const { perDay, days, shortest, longest } = byLength;
   if (days === 0) return "no working day in it, as the team is off";
-  const pace = Math.round(perDay * 100) / 100;
+  const pace = roundedVelocity(perDay, [0.01]);
   const over =
     shortest === longest
       ? `sprints of ${workingDays(longest)}`

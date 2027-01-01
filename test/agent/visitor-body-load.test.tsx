@@ -64,10 +64,10 @@ function stubIdle() {
   return () => act(() => callbacks.splice(0).forEach((cb) => cb()));
 }
 
-function stubSaveData(saveData: boolean) {
+function stubSaveData(saveData: boolean, effectiveType?: string) {
   Object.defineProperty(navigator, "connection", {
     configurable: true,
-    value: { saveData },
+    value: { saveData, effectiveType },
   });
 }
 
@@ -150,8 +150,12 @@ describe("MascotAssistant fetches the tool finder ahead", () => {
     expect(h.prefetch).toHaveBeenCalledTimes(2);
   });
 
-  it("never with Data Saver on: the body loads when the panel opens", async () => {
-    stubSaveData(true);
+  it.each([
+    [true, "4g"],
+    [false, "2g"],
+    [false, "3g"],
+  ] as const)("loads the body on demand only (saving %s, network %s)", async (saving, network) => {
+    stubSaveData(saving, network);
     const idle = stubIdle();
     render(<MascotAssistant />);
     idle();

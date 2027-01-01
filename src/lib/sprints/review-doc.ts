@@ -21,7 +21,7 @@ import type {
 import { goalDocId } from "./goal-doc";
 import { sayDoRatio, type SayDo } from "./metrics";
 import { totalStoryPoints } from "./plan";
-import { storyProgress } from "./progress";
+import { hasBoardEstimates, storyProgress } from "./progress";
 
 export const DRAFT_REVIEW_ID = "sprint-review:current";
 export const SPRINT_REVIEW_PREFIX = "sprint-review:sprint:";
@@ -217,7 +217,7 @@ export function reviewFacts(
   // the done ones and would read as 100%. A closed sprint's numbers are the
   // ones recorded on it: the commitment and the points confirmed at close.
   const closed = sprint.status === "completed" && typeof sprint.pointsCompleted === "number";
-  const fromStories = !closed && progress.scope > 0;
+  const fromStories = !closed && hasBoardEstimates(progress);
   const recorded = Math.max(0, sprint.pointsPlanned || 0);
   const committed = fromStories && recorded <= 0 ? progress.scope : recorded;
   const completed = fromStories ? progress.done : Math.max(0, sprint.pointsCompleted ?? 0);

@@ -33,7 +33,7 @@ import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
 import { cadenceCalendar } from "@/lib/sprints/cadence";
 import { teamCycleDays } from "@/lib/sprints/next-sprint";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { plural } from "@/lib/charts/chart-text";
 import { AMR_PLAN_AHEAD } from "@/lib/mascot/pictures/plan-ahead";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
@@ -810,10 +810,8 @@ function ScopeCard({
             ) : (
               <div className="space-y-1 text-sm text-sub">
                 <p>
-                  <span className="font-data text-base text-text">
-                    {fmt(backlog.points)} points
-                  </span>{" "}
-                  in {plural(backlog.stories, "open story", "open stories")}.
+                  <span className="font-data text-base text-text">{backlog.points} points</span> in{" "}
+                  {plural(backlog.stories, "open story", "open stories")}.
                 </p>
                 {scope.unestimated > 0 && <p className="text-warning">{unestimatedText(scope)}</p>}
                 {backlog.inOpenSprints > 0 && (
@@ -856,7 +854,7 @@ function ScopeCard({
                       {slices.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.name}
-                          {isExampleId(s.id) ? " (example)" : ""} · {fmt(s.points)} pts
+                          {isExampleId(s.id) ? " (example)" : ""} · {s.points} pts
                           {s.done ? " left" : ""}
                         </option>
                       ))}
@@ -867,7 +865,7 @@ function ScopeCard({
                   <div className="space-y-1 text-sm text-sub">
                     <p>
                       <span className="font-data text-base text-text">
-                        {fmt(scope.slice.points)} points
+                        {scope.slice.points} points
                       </span>{" "}
                       {scope.slice.done ? "left " : ""}in {plural(scope.slice.cards, "card")}.
                     </p>
@@ -917,9 +915,9 @@ function ScopeCard({
               "not set yet."
             ) : (
               <>
-                <span className="font-data text-accent">{fmt(effective)} points</span>
+                <span className="font-data text-accent">{effective} points</span>
                 {config.scopeChangePct
-                  ? ` (${fmt(scope.points ?? 0)} with a ${signedPct(config.scopeChangePct)} change).`
+                  ? ` (${scope.points ?? 0} with a ${signedPct(config.scopeChangePct)} change).`
                   : "."}
               </>
             )}
@@ -996,7 +994,12 @@ function VelocityCard({
                     : plural(sample.points.length, "completed sprint")}
                   , oldest first:{" "}
                   <span className="font-data text-text">
-                    {sample.points.map((p) => fmt(p)).join(", ")}
+                    {sample.points
+                      .map((p) => {
+                        const display = Number(p.toPrecision(6));
+                        return at && display !== p ? `≈${display}` : p;
+                      })
+                      .join(", ")}
                   </span>
                 </p>
                 {at && <p>{`${at.charAt(0).toUpperCase()}${at.slice(1)}.`}</p>}

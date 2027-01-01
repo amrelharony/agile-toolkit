@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AMR_PASS_ATTR,
   HOME,
+  MIN_SHARE,
   chooseNudge,
   controlsUnder,
   otherSideLeft,
@@ -142,6 +143,41 @@ describe("controlsUnder", () => {
     // A full-width field whose last few px reach under his box: under 5% of it.
     control("input", { left: 16, top: 610, width: 271, height: 44 });
     expect(controlsUnder(HOME_BOX, input())).toEqual([]);
+  });
+
+  it("finds History between the columns of the wide Ask Amr launcher on a 320px phone", () => {
+    setup();
+    const history = control("button", { left: 210, top: 502, width: 42, height: 44 });
+    const plate = { left: 204, top: 506, width: 108, height: 44 };
+    expect(controlsUnder(plate, input()).map((c) => c.control)).toEqual([history]);
+    expect(elementsFromPoint).toHaveBeenCalledTimes(15);
+  });
+  it("keeps the 16 px remove action on Model Migration clear with a mouse", () => {
+    setup();
+    const remove = control("button", { left: 1201, top: 786, width: 16, height: 16 });
+    for (const home of [
+      { left: 1164, top: 761, width: 109, height: 46 },
+      { left: 1177, top: 684, width: 58, height: 122 },
+    ]) {
+      const desktop = input({
+        home,
+        viewport: { width: 1280, height: 810, minTop: 56 },
+        finePointer: true,
+        allowFlip: false,
+      });
+      expect(controlsUnder(home, desktop).map((c) => c.control)).toEqual([remove]);
+      const move = chooseNudge(desktop);
+      expect(move.flip).toBe(false);
+      expect(move.lift).toBeGreaterThan(0);
+      expect(controlsUnder(placeRect(home, move, "bottom", 1280), desktop)).toEqual([]);
+    }
+  });
+
+  it("bounds the mouse hit tests even with oversized launcher text", () => {
+    setup();
+    const large = { left: 0, top: 0, width: 300, height: 180 };
+    expect(controlsUnder(large, input({ finePointer: true }))).toEqual([]);
+    expect(elementsFromPoint.mock.calls.length).toBeLessThanOrEqual(100);
   });
 
   it("finds a small focused button that lies between the sampled points", () => {
@@ -400,6 +436,25 @@ describe("chooseNudge", () => {
     });
   });
 
+  it.each([437, 452, 458, 502])(
+    "leaves at least 95% of History tappable at y=%i even with actions filling both corners",
+    (top) => {
+      setup();
+      const plate = { left: 204, top: 602, width: 108, height: 44 };
+      const ui = input({ home: plate, viewport: { width: 320, height: 650, minTop: 56 } });
+      control("button", { left: 29, top, width: 173, height: 44 });
+      control("button", { left: 210, top, width: 42, height: 44 });
+      control("button", { left: 29, top: top - 52, width: 146, height: 44 });
+      control("button", { left: 12, top: top + 77, width: 296, height: 46 });
+      control("button", { left: 12, top: top + 139, width: 296, height: 44 });
+      control("button", { left: 12, top: top + 191, width: 296, height: 44 });
+      const chosen = chooseNudge(ui);
+      const at = placeRect(plate, chosen, ui.edge, ui.viewport.width);
+      expect(at.top + at.height).toBeLessThan(top + 44 * MIN_SHARE);
+      expect(controlsUnder(at, ui)).toEqual([]);
+      expect(at.top).toBeGreaterThan(ui.viewport.minTop);
+    }
+  );
   it("with nowhere clear, moves off the control he'd block most", () => {
     setup();
     // Home sits on a small Delete button's middle; the other side on a corner of a bigger one.

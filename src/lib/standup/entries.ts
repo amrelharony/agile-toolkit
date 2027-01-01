@@ -52,6 +52,7 @@ export function fromAsyncUpdate(u: AsyncUpdate): StandupEntry {
   return {
     id: u.id,
     member: u.member,
+    ...(u.teamMemberId ? { teamMemberId: u.teamMemberId } : {}),
     date: u.date,
     yesterday: u.yesterday ?? "",
     today: u.today ?? "",

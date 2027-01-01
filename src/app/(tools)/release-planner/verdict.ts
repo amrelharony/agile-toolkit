@@ -1,6 +1,6 @@
 import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
-import { fmt, plural } from "@/lib/charts/chart-text";
-import { formatDay, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
+import { plural } from "@/lib/charts/chart-text";
+import { effectiveScope, formatDay, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan, type TargetAnswer } from "./plan";
 
 /**
@@ -27,12 +27,12 @@ function scopePhrase(plan: ReleasePlan): string {
   const n = plan.effective ?? 0;
   const base =
     plan.scope.unestimated > 0
-      ? `the ${fmt(n)} estimated ${n === 1 ? "point" : "points"}`
-      : `all ${plural(n, "point")}`;
+      ? `the ${n} estimated ${n === 1 ? "point" : "points"}`
+      : `all ${n} ${n === 1 ? "point" : "points"}`;
   const before = plan.scope.points;
   const change = signedPct(plan.scopeChangePct);
   return before !== null && before !== n && change !== "0%"
-    ? `${base} (${fmt(before)} with a ${change} change)`
+    ? `${base} (${before} with a ${change} change)`
     : base;
 }
 
@@ -43,11 +43,17 @@ function scopePhrase(plan: ReleasePlan): string {
  * deliverable by then) or none is needed.
  */
 function cutTo(plan: ReleasePlan, t: TargetAnswer): number | null {
-  const promise = t.deliverable ? Math.floor(t.deliverable.p85) : 0;
+  const promise = t.deliverable?.p85 ?? 0;
   const before = plan.scope.points;
   if (!(promise > 0) || before === null) return null;
-  const n = Math.floor(promise / (1 + (plan.scopeChangePct ?? 0) / 100));
-  return n >= 1 && n < before ? n : null;
+  const pct = plan.scopeChangePct ?? 0;
+  if (pct === 0) return promise < before ? promise : null;
+  // Offer whole points for a whole-point plan. Keep fractions when the
+  // plan uses them. Reapply the change before recommending the cut.
+  const scale = Number.isInteger(promise) && Number.isInteger(before) ? 1 : 1000;
+  const n = Math.floor((promise * 100 * scale) / (100 + pct)) / scale;
+  const checked = effectiveScope(n, pct);
+  return n < before && checked !== null && checked <= promise ? n : null;
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -59,6 +65,11 @@ function blockedVerdict(plan: ReleasePlan): string {
   const { scope } = plan;
   switch (plan.blocked) {
     case "no-scope":
+      if (scope.items > scope.unestimated && scope.points === 0) {
+        return scope.unestimated > 0
+          ? "The estimated work totals 0 points. Estimate the remaining work to forecast a finish."
+          : "The remaining work is estimated at 0 points. Use item count to forecast a finish.";
+      }
       if (scope.source === "backlog" && scope.items > 0) {
         return `None of the ${plural(scope.items, "open story", "open stories")} has points yet, so there's nothing to forecast.`;
       }
@@ -125,7 +136,7 @@ export function releaseVerdict(plan: ReleasePlan): string {
     const cut = cutTo(plan, t);
     const options = [
       p85?.sprints ? `plan for ${formatDay(p85.date)}` : null,
-      cut !== null ? `cut the ${fmt(plan.scope.points ?? 0)} points to about ${fmt(cut, 0)}` : null,
+      cut !== null ? `cut the ${plan.scope.points} points to about ${cut}` : null,
     ].filter(Boolean);
     const lead =
       pct >= 50

@@ -31,6 +31,8 @@ export interface VoteResultsProps {
   revealed: readonly RevealedQuestion[];
   minN: number;
   ballots: number;
+  /** Manual counts cannot identify the same person across questions. */
+  minimumOnly?: boolean;
   /**
    * Move focus to the "Results" heading on mount: Reveal just replaced the
    * control that had it.
@@ -91,6 +93,7 @@ export function VoteResults({
   revealed,
   minN,
   ballots,
+  minimumOnly = false,
   focusHeading = false,
   amr = false,
 }: VoteResultsProps) {
@@ -116,7 +119,10 @@ export function VoteResults({
         >
           Results
         </h2>
-        <p className="text-sm text-sub">{resultsVerdict(revealed, ballots, minN)}</p>
+        <p className="text-sm text-sub">
+          {minimumOnly && "At least "}
+          {resultsVerdict(revealed, ballots, minN)}
+        </p>
       </ResultsIntro>
 
       <ol className="space-y-3">

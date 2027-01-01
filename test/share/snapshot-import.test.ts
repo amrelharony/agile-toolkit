@@ -29,6 +29,34 @@ const retroState = {
 };
 
 describe("snapshot import", () => {
+  it.each([2000, 2001, 2100, 2300, 10000])(
+    "preserves all %i characters when copying a map and a retro",
+    (length) => {
+      const text = "0123456789".repeat(1000).slice(0, length - 1) + "X";
+      const cards = [{ ...retroState.cards[0], text }];
+      expect(SNAPSHOT_IMPORTERS.retro.importState({ ...retroState, cards })).toBeTypeOf("function");
+      expect(useWorkspaceStore.getState().retroBoards![0].cards[0].text).toBe(text);
+      const map = {
+        steps: [{ id: "a", name: "Browse" }],
+        slices: [
+          {
+            id: "b",
+            name: "MVP",
+            cards: { a: [{ id: "c", title: "Catalog", description: text, color: "blue" }] },
+          },
+        ],
+      };
+      const undo = SNAPSHOT_IMPORTERS["story-mapper"].importState(map);
+      expect(undo).toBeTypeOf("function");
+      const stored = useWorkspaceStore.getState().storyMaps![0];
+      expect(stored.slices[0].cards.a[0].description).toBe(text);
+      const edited = { ...stored, steps: [{ id: "a", name: "Changed in another tab" }] };
+      useWorkspaceStore.getState().upsertStoryMap(edited);
+      undo!();
+      expect(useWorkspaceStore.getState().storyMaps![0]).toEqual(edited);
+    }
+  );
+
   it("adds a shared retro as a past retro, never touching the current board, and undoes cleanly", () => {
     useWorkspaceStore.setState({
       retroBoards: [

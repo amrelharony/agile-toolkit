@@ -856,6 +856,21 @@ describe("status changes", () => {
     expect(within(card("Slow reviews")).getByText("Open")).toBeInTheDocument();
   });
 
+  it("checks resolution against the escalation as well as the raised day", () => {
+    seed(imp("a", "Slow reviews", { raisedAt: ago(20), escalatedAt: TODAY }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Resolve Slow reviews" }));
+    const box = screen.getByLabelText(/^Resolved on/);
+    expect(box).toHaveAttribute("min", TODAY);
+    fireEvent.change(box, { target: { value: ago(8) } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+    expect(screen.getByText(/resolved before it was escalated/)).toBeVisible();
+    expect(row("a")?.resolvedAt).toBeUndefined();
+    fireEvent.change(box, { target: { value: TODAY } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }));
+    expect(row("a")?.resolvedAt).toBe(TODAY);
+  });
+
   it("keeps the escalation day when an escalated one is resolved", () => {
     seed(imp("a", "Slow reviews", { raisedAt: ago(4), escalatedAt: ago(2) }));
     renderPage();
@@ -1080,6 +1095,25 @@ describe("edit in place and delete", () => {
     expect(row("a")?.title).toBe("Slow reviews");
     expect(screen.getByRole("button", { name: "Edit Slow reviews" })).toHaveFocus();
   });
+
+  it.each([false, true])(
+    "keeps a later resend instead of creating a duplicate on Undo (all %s)",
+    (all) => {
+      const original = row("a")!;
+      renderPage();
+      if (all) {
+        fireEvent.click(screen.getByRole("button", { name: "Delete all" }));
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", { name: "Delete all" })
+        );
+      } else fireEvent.click(screen.getByRole("button", { name: "Delete Slow reviews" }));
+      const [, opts] = toastSpy.mock.calls[0];
+      const replacement = { ...original, id: "replacement", owner: "Riley" };
+      act(() => ws().upsertImpediment(replacement));
+      act(() => opts.action.onClick());
+      expect(rows()).toEqual([replacement]);
+    }
+  );
 
   it("deletes with Undo, pinning canvas objects back", () => {
     const pinned = {

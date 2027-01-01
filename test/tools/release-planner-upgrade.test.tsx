@@ -288,15 +288,16 @@ describe("scope sources", () => {
     expect(resolveScope("typed", { backlogSize: 75 }, backlog, slices).points).toBe(75);
   });
 
-  it("applies the expected change to a tenth of a point, and has no scope at 0 or below", () => {
+  it("keeps the change at forecast precision, and has no scope at 0 or below", () => {
     expect(effectiveScope(100, null)).toBe(100);
     expect(effectiveScope(100, 32)).toBe(132);
     expect(effectiveScope(100, -50)).toBe(50);
-    // Tenths, as the agent's forecast counts them (CALC-03), and never down to nothing.
+    // The page and action retain fractions, even on a cut to a very small scope.
     expect(effectiveScope(40, 1)).toBe(40.4);
     expect(effectiveScope(40.4, null)).toBe(40.4);
     expect(effectiveScope(1, -90)).toBe(0.1);
-    expect(effectiveScope(0.01, null)).toBe(0.1);
+    expect(effectiveScope(0.01, null)).toBe(0.01);
+    expect(effectiveScope(0.1, -50)).toBe(0.05);
     expect(effectiveScope(100_000, 300)).toBe(400_000);
     expect(effectiveScope(0, 10)).toBeNull();
     expect(effectiveScope(null, 10)).toBeNull();
@@ -695,6 +696,40 @@ describe("the plan and its verdict", () => {
     );
   });
 
+  it("keeps fractional inputs, promises and cuts consistent in the verdict and export", () => {
+    const history = Array(10).fill(7.96);
+    const plan = planRelease(
+      input({
+        scope: { source: "typed", points: 8, items: 0, unestimated: 0 },
+        targetDate: "2027-01-15",
+        targetFrom: "user",
+        sample: { points: history, labels: [] },
+        headline: headlineVelocity("manual", [], history),
+      })
+    );
+    expect(plan.target).toMatchObject({
+      sprints: 1,
+      chance: 0,
+      deliverable: { p50: 7.96, p85: 7.96 },
+    });
+    expect(releaseVerdict(plan)).toContain("cut the 8 points to about 7.96");
+    const md = toMarkdown(plan);
+    expect(md).toContain("7.96 points to commit to");
+    expect(md).toContain("7.96 points per sprint");
+    expect(md).toContain("7.96, 7.96");
+    expect(signedPct(0.01)).toBe("+0.01%");
+  });
+
+  it("distinguishes an estimated zero backlog from an unsized one", () => {
+    const zero = planRelease(
+      input({
+        scope: { source: "backlog", points: 0, items: 2, unestimated: 0 },
+      })
+    );
+    expect(releaseVerdict(zero)).toContain("estimated at 0 points");
+    expect(releaseVerdict(zero)).not.toContain("None of");
+  });
+
   it("answers the target date: chance and scope by then", () => {
     const sure = planRelease(input({ targetDate: "2027-03-15", targetFrom: "user" }));
     expect(sure.target).toMatchObject({ sprints: 5, chance: 1, deliverable: { p50: 50, p85: 50 } });
@@ -749,7 +784,7 @@ describe("the plan and its verdict", () => {
       date: "",
       from: null,
     });
-    expect([signedPct(null), signedPct(10), signedPct(-5.26)]).toEqual(["0%", "+10%", "−5.3%"]);
+    expect([signedPct(null), signedPct(10), signedPct(-5.26)]).toEqual(["0%", "+10%", "−5.26%"]);
   });
 
   it("exports the forecast as Markdown", () => {
@@ -768,12 +803,12 @@ describe("the plan and its verdict", () => {
       "| Scope | 48 points from the backlog (9 open stories, 1 without points) |"
     );
     expect(md).toContain("| Expected scope change | +4.2% |");
-    expect(md).toContain("| Scope to forecast | 50 points |");
+    expect(md).toContain("| Scope to forecast | 50.016 points |");
     expect(md).toContain("| Simulation sample | 4 typed velocities: 10, 10, 10, 10 |");
     expect(md).toContain("| Sprint length | 14 days (the team's cadence) |");
-    expect(md).toContain("| 85% | 5 | Mar 12, 2027 |");
+    expect(md).toContain("| 85% | 6 | Mar 26, 2027 |");
     expect(md).toContain("## By Mar 15, 2027 (5 sprints)");
-    expect(md).toContain("- Chance of finishing the scope: 100%");
+    expect(md).toContain("- Chance of finishing the scope: 0%");
     expect(md.endsWith("\n")).toBe(true);
     // Nothing to forecast: the verdict and the inputs, no tables.
     const empty = toMarkdown(planRelease(input({ sample: { points: [], labels: [] } })));
@@ -1291,9 +1326,11 @@ describe("verdict wording", () => {
     expect(plan.target).toMatchObject({ sprints: 9, deliverable: { p85: 187 } });
     // 187 deliverable ÷ 1.15 = 162 typed points, not "cut to 187" (more than the 180 typed).
     expect(releaseVerdict(plan)).toBe(
-      "Unlikely: a 28% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027; to be 85% sure, plan for May 21, 2027 or cut the 180 points to about 162."
+      "Unlikely: a 27% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027; to be 85% sure, plan for May 21, 2027 or cut the 180 points to about 162."
     );
-    // And the cut gets there.
+    // Feeding the same run histories back into the forecast supports the
+    // commitment even though the estimate of the original chance changed.
+    expect(plan.target!.chance).toBeCloseTo(0.2714, 5);
     expect(typed(162).effective).toBe(186.3);
     expect(typed(162).target!.chance).toBeGreaterThanOrEqual(0.85);
     // The Markdown export reuses the verdict.

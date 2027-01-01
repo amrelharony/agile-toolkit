@@ -274,13 +274,13 @@ describe("failureShareTrend and failureShareVerdict", () => {
     expect(six.trend?.z).toBeGreaterThan(0);
   });
 
-  it("says level when the rounded share didn't move", () => {
+  it("reports movement smaller than a whole point", () => {
     const t = failureShareTrend([
       period("2026-Q1", { prevention: 80, internalFailure: 20 }),
       period("2026-Q2", { prevention: 80.2, internalFailure: 19.8 }),
     ]);
     expect(failureShareVerdict(t)).toBe(
-      "Failure costs were 20% of quality spend in 2026-Q2, level with 2026-Q1."
+      "Failure costs were 19.8% of quality spend in 2026-Q2, down 0.2 points on 2026-Q1."
     );
     expect(FAILURE_SHARE_HIGH).toBe(0.3);
   });
@@ -295,12 +295,14 @@ describe("the 30% mark (165)", () => {
     );
 
   it("never says that 30% is above the 30% mark", () => {
-    for (const failures of [300, 301, 304]) {
-      expect(verdictAt(failures)).toBe("Failure costs were 30% of quality spend in 2026-Q3.");
-      expect(isHighShare(failures / 1000)).toBe(false);
+    expect(verdictAt(300)).toBe("Failure costs were 30% of quality spend in 2026-Q3.");
+    expect(isHighShare(0.3)).toBe(false);
+    for (const failures of [301, 304]) {
+      expect(verdictAt(failures)).toContain(`Failure costs were ${failures / 10}%`);
+      expect(isHighShare(failures / 1000)).toBe(true);
     }
     expect(verdictAt(305)).toBe(
-      "Failure costs were 31% of quality spend in 2026-Q3. That is above the 30% mark."
+      "Failure costs were 30.5% of quality spend in 2026-Q3. That is above the 30% mark."
     );
     expect(isHighShare(0.305)).toBe(true);
     expect(isHighShare(null)).toBe(false);

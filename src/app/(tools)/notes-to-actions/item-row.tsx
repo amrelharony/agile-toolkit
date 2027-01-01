@@ -24,7 +24,7 @@ import {
   TOOL_TEXT_MAX,
   type MeetingNoteItem,
 } from "@/lib/stores/workspace-types";
-import { KIND_ONE, ROUTE_PLACE, routeOf } from "@/lib/notes-to-actions/model";
+import { KIND_ONE, ROUTE_PLACE, routeOf, isNoteRoute } from "@/lib/notes-to-actions/model";
 import {
   itemDraftFrom,
   validateItem,
@@ -84,6 +84,10 @@ function ItemView({
 }: ItemRowProps) {
   const route = routeOf(item.kind);
   const open = item.status === "open";
+  const previous = (item.sentTo ?? [])
+    .map((l) => l.route)
+    .filter(isNoteRoute)
+    .filter((r) => r !== route);
   return (
     <li className="space-y-2 rounded-lg border border-border bg-card p-3" data-note-item={item.id}>
       <div className="flex items-start gap-2">
@@ -110,6 +114,11 @@ function ItemView({
           onClick={() => onEdit(true)}
         />
       </div>
+      {previous.length > 0 && (
+        <p className="text-xs text-sub">
+          Previously sent to {previous.map((r) => ROUTE_PLACE[r]).join(", ")}.
+        </p>
+      )}
       {item.detail && (
         <p className="whitespace-pre-wrap break-words text-xs text-text">{item.detail}</p>
       )}

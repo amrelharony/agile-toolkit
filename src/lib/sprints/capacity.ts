@@ -315,6 +315,7 @@ function planLength(
   { days, full }: SprintDays,
   { untouched, general, week }: { untouched: boolean; general: boolean; week: number }
 ): PlanLength {
+  if (typed === 0) return { days: 0, lastDay: false };
   if (untouched || typed >= full) return { days: full, lastDay: false };
   const lastDay =
     !general && full > days && (typed === days || (typed < days && typed % week !== 0));

@@ -100,13 +100,11 @@ import {
   buildShareState,
   formatTimer,
   removeCardWithGroup,
-  restoreRemovedCards,
   retroFileStem,
   shortText,
   voterKey,
   voterNames,
   votesCastBy,
-  votesFreedBy,
   withVotesSpent,
   withoutCards,
   withoutVotesBy,
@@ -122,6 +120,19 @@ import { TimerWidget } from "./timer-widget";
 import { RetroColumnPanel } from "./retro-column-panel";
 import { LastRetroActions } from "./last-retro-actions";
 import { SINGLE_VOTER, VoterPicker } from "./voter-picker";
+import { sameJson } from "@/lib/sync/merge-changes";
+import { undoNote } from "@/lib/utils/undo-note";
+import {
+  removalVotes,
+  restoreVotes,
+  restartVoting,
+  forgetVotes,
+  stepVoteRecord,
+  allSpent,
+  owns,
+  votesIn,
+  type VoteRecord,
+} from "../vote-undo";
 import { VotesEach } from "./votes-each";
 import { RetroSprintPicker } from "./retro-sprint-picker";
 import { RetroFactsPanel } from "./retro-facts";
@@ -215,37 +226,6 @@ function newCard(columnKey: string, text: string): RetroCard {
   };
 }
 
-/** Which cards each voter voted on this visit: voter ("" for Me) → card id → votes. */
-type VoteRecord = Record<string, Record<string, number>>;
-
-/** The record's key for a voter: "" for Me, else the name as it matches (any case). */
-function recordKey(voter: string): string {
-  return voter.trim().toLowerCase();
-}
-
-const owns = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
-
-/** `voter`'s votes per card in `record`. */
-function votesIn(record: VoteRecord, voter: string): Record<string, number> {
-  const key = recordKey(voter);
-  return owns(record, key) ? record[key] : {};
-}
-
-/** `record` with `voter`'s votes on `cardId` moved by `step`. */
-function stepVoteRecord(
-  record: VoteRecord,
-  voter: string,
-  cardId: string,
-  step: 1 | -1
-): VoteRecord {
-  const before = votesIn(record, voter);
-  const n = (owns(before, cardId) ? before[cardId] : 0) + step;
-  // Built from entries, so any card id is an own key.
-  const entries = Object.entries(before).filter(([id]) => id !== cardId);
-  if (n > 0) entries.push([cardId, n]);
-  return { ...record, [recordKey(voter)]: Object.fromEntries(entries) };
-}
-
 /** Time's up is news for this long after the timebox ended: past it, nobody is waiting for it. */
 const TIMES_UP_NEWS_MS = 60 * 60 * 1000;
 
@@ -255,13 +235,6 @@ function retroDay(iso: string | undefined): string {
   return d && Number.isFinite(d.getTime())
     ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
     : "undated";
-}
-
-/** Votes per person, added up: a cleared board's and the ones cast since. */
-function votesAdded(a: BoardState["votesBy"] = {}, b: BoardState["votesBy"] = {}) {
-  const out: Record<string, number> = { ...a };
-  for (const [who, n] of Object.entries(b)) out[who] = (out[who] ?? 0) + n;
-  return out;
 }
 
 export function Board({
@@ -392,6 +365,13 @@ export function Board({
   // Which cards each voter voted on this visit, so a vote can be taken back.
   const [voteRecord, setVoteRecord] = useState<VoteRecord>({});
   const myVotes = votesIn(voteRecord, activeVoter);
+  const [restartFor, setRestartFor] = useState<string | null>(null);
+  // An Undo outlives the render that created it. Read the latest board when
+  // reconstructing the private, in-memory "Take my vote back" controls.
+  const latest = useRef(state);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
 
   // ── The sprint, and what the toolkit knows about it ────────────────
   const { sprints, sprint, sprintGone, facts, example, previousRetroId, impedimentsRecorded } =
@@ -593,10 +573,11 @@ export function Board({
       const used = who ? votesCastBy(state.votesBy, who) : state.userVotes;
       if (used >= budget) return;
       const card = state.cards.find((c) => c.id === id);
-      const nextVoteCount = voteCount(card?.votes) + 1;
+      if (!card) return;
+      const nextVoteCount = voteCount(card.votes) + 1;
       sonify("retro", "vote");
       onUpdate((prev) => {
-        if (prev.phase !== "vote") return prev;
+        if (prev.phase !== "vote" || !prev.cards.some((c) => c.id === id)) return prev;
         const limit = retroVotes(prev);
         // A count, so a card written without votes never stores NaN (lib/retro/cards).
         const cards = prev.cards.map((c) =>
@@ -712,8 +693,28 @@ export function Board({
     [onUpdate, announce, budget, hasVotes]
   );
 
+  const undoDeletion = useCallback(
+    (removed: Set<string>, reset = false, clear = false) => {
+      const freed =
+        reset || clear ? allSpent(state) : removalVotes(state, removed, voteRecord).freed;
+      const plan = (current: BoardState) =>
+        restoreVotes(current, state, removed, voteRecord, freed, reset);
+      const snapshot = plan(latest.current);
+      onUpdate((prev) => {
+        const { restored } = plan(prev);
+        return clear && prev.phase === "write" ? { ...restored, phase: state.phase } : restored;
+      });
+      setVoteRecord(snapshot.updateRecord);
+      if (snapshot.skipped)
+        undoNote(
+          "Kept the current vote balances. Only votes that still fit the round were restored."
+        );
+    },
+    [onUpdate, state, voteRecord]
+  );
+
   const handleDelete = useCallback(
-    (id: string) => {
+    (id: string, reset = false) => {
       const card = state.cards.find((c) => c.id === id);
       if (!card) return;
       // The card goes with every card grouped under it. Keep the board as it
@@ -723,10 +724,12 @@ export function Board({
       const cascadedCount = removed.size - 1;
       // The votes on them are free to use again: with the cards gone there is
       // no "Take my vote back" to press.
-      const freed = votesFreedBy(state, removed, (who, cardId) => {
-        const given = votesIn(voteRecord, who);
-        return owns(given, cardId) ? given[cardId] : 0;
-      });
+      const { freed, ambiguous } = removalVotes(state, removed, voteRecord);
+      if (ambiguous && !roomLive && !reset) {
+        setRestartFor(id);
+        return;
+      }
+      const restart = ambiguous && !roomLive;
       undoable({
         label: `Deleted “${shortText(card.text)}”`,
         description:
@@ -734,20 +737,17 @@ export function Board({
             ? `And ${cascadedCount} card${cascadedCount === 1 ? "" : "s"} grouped under it.`
             : undefined,
         apply: () => {
-          onUpdate((prev) => ({
-            ...withVotesSpent(prev, freed, -1),
-            cards: removeCardWithGroup(prev.cards, id).cards,
-          }));
+          onUpdate((prev) => {
+            const after = { ...prev, cards: removeCardWithGroup(prev.cards, id).cards };
+            return restart ? restartVoting(after) : withVotesSpent(after, freed, -1);
+          });
+          setVoteRecord((r) => (restart ? {} : forgetVotes(r, removed)));
           log(RETRO_ACTIONS.CARD_REMOVED, { cardId: id, cascadedCount });
         },
-        revert: () =>
-          onUpdate((prev) => ({
-            ...withVotesSpent(prev, freed, 1),
-            cards: restoreRemovedCards(prev.cards, snapshot, removed),
-          })),
+        revert: () => undoDeletion(removed, restart),
       });
     },
-    [onUpdate, log, state, voteRecord]
+    [onUpdate, log, state, voteRecord, roomLive, undoDeletion]
   );
 
   const handleGroup = useCallback(
@@ -912,7 +912,13 @@ export function Board({
           });
         },
         revert: () =>
-          onUpdate((prev) => ({ ...prev, cards: withoutCards(prev.cards, new Set([card.id])) })),
+          onUpdate((prev) => ({
+            ...prev,
+            cards: withoutCards(
+              prev.cards,
+              new Set(prev.cards.filter((c) => sameJson(c, card)).map((c) => c.id))
+            ),
+          })),
       });
     },
     [onUpdate, log, state.format.columns]
@@ -952,7 +958,25 @@ export function Board({
           }
         },
         // A card grouped under a kudos card since then stays, on its own.
-        revert: () => onUpdate((prev) => ({ ...prev, cards: withoutCards(prev.cards, ids) })),
+        revert: () =>
+          onUpdate((prev) => ({
+            ...prev,
+            cards: withoutCards(
+              prev.cards,
+              new Set(
+                prev.cards
+                  .filter(
+                    (c) =>
+                      ids.has(c.id) &&
+                      sameJson(
+                        c,
+                        added.find((a) => a.id === c.id)
+                      )
+                  )
+                  .map((c) => c.id)
+              )
+            ),
+          })),
       });
       announce(`Added ${added.length} kudos to ${kudosColumn.label}.`);
     },
@@ -1030,6 +1054,7 @@ export function Board({
 
   // Everyone's votes go too, "Me" and each person's.
   const clearBoard = useCallback(() => {
+    setVoteRecord({});
     onUpdate((prev) => ({
       ...withoutVotesBy(withTimerStopped(prev, 300)),
       cards: [],
@@ -1071,20 +1096,7 @@ export function Board({
     undoable({
       label: `Cleared ${cardsLabel}`,
       apply: clearBoard,
-      revert: () =>
-        onUpdate((prev) => {
-          const ids = new Set(before.cards.map((c) => c.id));
-          const restored: BoardState = {
-            ...prev,
-            cards: [...before.cards, ...prev.cards.filter((c) => !ids.has(c.id))],
-            // Votes given since the clear stay given, and so does a later phase.
-            userVotes: before.userVotes + prev.userVotes,
-            phase: prev.phase === "write" ? before.phase : prev.phase,
-          };
-          return before.votesBy || prev.votesBy
-            ? { ...restored, votesBy: votesAdded(before.votesBy, prev.votesBy) }
-            : restored;
-        }),
+      revert: () => undoDeletion(new Set(before.cards.map((c) => c.id)), false, true),
     });
   };
 
@@ -1358,7 +1370,7 @@ export function Board({
                 myVotes={myVotes}
                 onUnvote={handleUnvote}
                 unvoteLabel={activeVoter ? `Take ${activeVoter}'s vote back` : "Take my vote back"}
-                onDelete={handleDelete}
+                onDelete={(id) => handleDelete(id)}
                 onGroup={handleGroup}
                 onToggleAction={handleToggleAction}
                 onAssigneeChange={handleAssigneeChange}
@@ -1400,6 +1412,19 @@ export function Board({
         </div>
       </div>
 
+      <ConfirmDialog
+        open={restartFor !== null}
+        onOpenChange={(open) => {
+          if (!open) setRestartFor(null);
+        }}
+        title="Delete and restart voting?"
+        description="The saved board keeps totals only. It can’t tell whose votes to return for this card or its group. Deleting it will reset all votes and give everyone their full allowance. Cancel to keep the round."
+        confirmLabel="Delete and reset votes"
+        onConfirm={() => {
+          if (restartFor !== null) handleDelete(restartFor, true);
+          setRestartFor(null);
+        }}
+      />
       <ConfirmDialog
         open={confirmNewOpen}
         onOpenChange={setConfirmNewOpen}

@@ -15,6 +15,8 @@
  */
 
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
+import { sameJson } from "@/lib/sync/merge-changes";
 import { toast } from "@/lib/utils/toast";
 import { findLink, getHandoffRoute, liveLink, withLink, withoutLink } from "./registry";
 import type { HandoffLink, HandoffRoute, HandoffRouteId, HandoffSource } from "./types";
@@ -82,6 +84,7 @@ export function sendHandoff(
   // A dead link (its target is gone) is replaced, and comes back on Undo.
   const previous = findLink(links.getLinks(), routeId);
   let sent: HandoffLink | null = null;
+  let original: unknown;
   try {
     undoable({
       label: route.doneLabel,
@@ -101,11 +104,18 @@ export function sendHandoff(
           route.remove(link.targetId);
           throw new LinkRefused();
         }
+        original = route.snapshot(link.targetId);
         sent = link;
       },
       revert: () => {
         const link = sent;
         if (!link) return;
+        if (route.exists(link.targetId) && !sameJson(original, route.snapshot(link.targetId))) {
+          undoNote(
+            `Kept “${shortName(src.title)}” and its link because it changed after being sent.`
+          );
+          return;
+        }
         route.remove(link.targetId);
         links.setLinks((cur) => {
           const rest = withoutLink(cur, link);
@@ -130,8 +140,8 @@ export interface HandoffBatchItem {
  * Send several items on one route with one toast and one Undo ("Sent 3
  * to the Risk Register"). Items with a blank title, a source the route
  * can't take yet, a live link on the route or no room for the link are
- * skipped, as `sendHandoff` would skip them. Undo removes every target and link this send made, and
- * puts back any dead link a send replaced. Should a send still throw, the
+ * skipped, as `sendHandoff` would skip them. Undo removes unchanged targets
+ * and their links, keeping work edited since. Should a send still throw, the
  * ones made before it are taken back first, so none is left with no Undo;
  * so are they when an item's store refuses its link, and nothing is sent.
  * Returns the new links, in the items' order.
@@ -151,13 +161,25 @@ export function sendHandoffBatch(
   if (todo.length === 0) return [];
   const previous = todo.map((item) => findLink(item.links.getLinks(), routeId));
   const sent: (HandoffLink | null)[] = todo.map(() => null);
+  const originals: unknown[] = [];
   // Newest first, the way they were made in reverse: a target whose send
   // made a place for the rest (a retro action that started the current
   // retro) goes last, when that place is empty again and can go with it.
-  const takeBack = () => {
+  const takeBack = (userUndo: boolean) => {
+    let kept = 0;
     for (let i = todo.length - 1; i >= 0; i--) {
       const link = sent[i];
       if (!link) continue;
+      // A failed send rolls back atomically. A later user Undo must keep any
+      // work already begun at the destination, together with its source link.
+      if (
+        userUndo &&
+        route.exists(link.targetId) &&
+        !sameJson(originals[i], route.snapshot(link.targetId))
+      ) {
+        kept++;
+        continue;
+      }
       route.remove(link.targetId);
       const prior = previous[i];
       todo[i].links.setLinks((cur) => {
@@ -166,6 +188,10 @@ export function sendHandoffBatch(
       });
       sent[i] = null;
     }
+    if (kept)
+      undoNote(
+        `Kept ${kept} changed ${kept === 1 ? "item and its link" : "items and their links"}.`
+      );
   };
   try {
     undoable({
@@ -185,15 +211,16 @@ export function sendHandoffBatch(
             if (item.links.setLinks((cur) => withLink(cur, link)) === false) {
               throw new LinkRefused();
             }
+            originals[i] = route.snapshot(link.targetId);
           });
         } catch (err) {
           // undoable() makes its toast only after apply: without this, the
           // targets sent so far would stay with no toast and no Undo.
-          takeBack();
+          takeBack(false);
           throw err;
         }
       },
-      revert: takeBack,
+      revert: () => takeBack(true),
     });
   } catch (err) {
     if (!(err instanceof LinkRefused)) throw err;

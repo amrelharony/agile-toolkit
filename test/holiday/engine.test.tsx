@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,7 +26,9 @@ function watched<T extends object>(runtime: T): T {
 }
 vi.mock("react/jsx-runtime", async (original) => watched(await original<object>()));
 vi.mock("react/jsx-dev-runtime", async (original) => watched(await original<object>()));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 // The real one starts over in an effect on its props object, so whenever it
 // renders again. jsdom has no canvas to draw the dots on.
 vi.mock("@tsparticles/react", () => ({
@@ -40,15 +42,17 @@ vi.mock("@tsparticles/react", () => ({
 }));
 
 import { HolidayEngine } from "@/lib/holiday/engine";
-import { loadTheme } from "@/lib/holiday/themes";
+import { loadTheme, themeLoaders } from "@/lib/holiday/themes";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 
 /** The page on a holiday, its theme up. */
 async function onHoliday(when: string) {
   vi.setSystemTime(new Date(when));
-  const page = render(<HolidayEngine />);
-  await screen.findByRole("button", { name: /^Dismiss .* theme$/ });
+  // Let the persisted settings resolve and React commit the active theme
+  // before checking the button. Plugin imports can overlap this effect.
+  const page = await act(async () => render(<HolidayEngine />));
+  await screen.findByRole("button", { name: /^Dismiss .* theme$/ }, { timeout: 5000 });
   return page;
 }
 
@@ -69,6 +73,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
 });
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   cleanup();
   vi.useRealTimers();
 });
@@ -94,7 +99,33 @@ describe("the holiday artwork", () => {
   });
 });
 
-describe("the artwork over the top of the page", () => {
+it("drops stale artwork after a failed load and retries when back online", async () => {
+  await onHoliday("2027-01-01T10:00:00+02:00");
+  const loader = vi.spyOn(themeLoaders, "ramadan").mockRejectedValueOnce(new Error("offline"));
+  try {
+    act(() => useHolidayStore.getState().setPreview("ramadan"));
+    await waitFor(() => expect(document.querySelector("[data-holiday-greeting]")).toBeNull());
+    expect(document.documentElement.hasAttribute("data-holiday-theme")).toBe(false);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await screen.findByRole("button", { name: "Dismiss Ramadan theme" });
+    expect(loader).toHaveBeenCalledTimes(2);
+  } finally {
+    loader.mockRestore();
+  }
+});
+
+it("keeps the Halloween scene inside the same short greeting as other themes", async () => {
+  await onHoliday("2027-10-31T18:00:00+02:00");
+  const art = document.querySelector('[data-holiday-overlay="halloween"]');
+  expect(art).toBeInTheDocument();
+  expect(art!.className).not.toMatch(/(?:h|w)-screen/);
+  expect(art!.className).toContain("h-10");
+  expect(art!.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 320 120");
+});
+
+describe("the artwork in the greeting row", () => {
   const artwork = () => document.querySelector("[data-holiday-overlay]");
   beforeEach(() => {
     vi.useRealTimers();
@@ -128,7 +159,7 @@ describe("the drifting dots", () => {
   it("drift on while Amr's panel opens and closes and the page renders", async () => {
     const page = await onHoliday("2027-02-20T21:00:00+02:00");
     await screen.findByTestId("dots");
-    expect(h.dotsStarted).toEqual(["holiday-particles-ramadan"]);
+    await waitFor(() => expect(h.dotsStarted).toEqual(["holiday-particles-ramadan"]));
     act(() => useMascotStore.getState().setPanel("sheet"));
     act(() => useMascotStore.getState().setPanel(null));
     act(() => useMascotStore.getState().setCorner("topLeft"));
@@ -137,15 +168,15 @@ describe("the drifting dots", () => {
 
     act(() => useHolidayStore.getState().setPreview("halloween"));
     await screen.findByRole("button", { name: "Dismiss Halloween theme" });
-    expect(h.dotsStarted).toEqual(["holiday-particles-ramadan", "holiday-particles-halloween"]);
+    await waitFor(() =>
+      expect(h.dotsStarted).toEqual(["holiday-particles-ramadan", "holiday-particles-halloween"])
+    );
   });
 });
 
 describe("the chip that dismisses the theme", () => {
   const RAMADAN = "2027-02-20T21:00:00+02:00";
   const chip = () => screen.queryByRole("button", { name: "Dismiss Ramadan theme" });
-  /** The z-50 of `z-50`, the z-[45] of `z-[45]`. */
-  const layer = (el: HTMLElement) => Number(el.className.match(/\bz-\[?(\d+)/)?.[1]);
 
   it("is gone while Amr's panel is open, so it never takes a tap meant for it", async () => {
     await onHoliday(RAMADAN);
@@ -157,24 +188,35 @@ describe("the chip that dismisses the theme", () => {
     }
   });
 
-  it("stands beside Amr in his corner, never over him", async () => {
+  it("keeps the artwork and dismiss control out of the tool's reading and tapping area", async () => {
     await onHoliday(RAMADAN);
-    // His box is 96 px wide on phones, 132 from sm, 8 px in from the edge.
-    expect(chip()!.className).toContain("right-[calc(112px+env(safe-area-inset-right,0px))]");
-    expect(chip()!.className).toContain("sm:right-[calc(148px+env(safe-area-inset-right,0px))]");
-    // He and his chat are z-50.
-    expect(layer(chip()!)).toBeLessThan(50);
-    // Stepped aside for a control: his own corner stays free for him.
-    act(() => useMascotStore.getState().setPlacement({ side: "left", edge: "bottom" }, 0));
-    expect(chip()!.className).toContain("right-[calc(112px+");
+    for (const corner of ["bottomRight", "bottomLeft", "topLeft", "topRight"] as const) {
+      act(() => useMascotStore.getState().setCorner(corner));
+      const row = document.querySelector('[data-holiday-greeting="ramadan"]');
+      expect(row).not.toBeNull();
+      const artwork = row!.querySelector("[data-holiday-overlay]")!;
+      expect(row!.contains(chip())).toBe(true);
+      expect(artwork.className).toContain("overflow-hidden");
+      for (const item of [row!, artwork, chip()!])
+        expect(item.className).not.toMatch(/\b(?:fixed|absolute)\b/);
+    }
   });
 
-  it("has the right corner to itself once Amr is moved out of it", async () => {
+  it("removes a linked preview without losing other query parameters or the bookmark", async () => {
+    history.replaceState(null, "", "/book?tab=two&previewHoliday=new-year#volume-2");
+    const page = await onHoliday("2026-12-10T10:00:00+02:00");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss New Year theme" }));
+    expect(location.pathname + location.search + location.hash).toBe("/book?tab=two#volume-2");
+    page.rerender(<HolidayEngine />);
+    expect(document.querySelector("[data-holiday-overlay]")).toBeNull();
+    expect(useHolidayStore.getState().dismissedWindows).toEqual({});
+  });
+
+  it("does not let an unknown preview key disable dismissal on an actual holiday", async () => {
+    history.replaceState(null, "", "/book?previewHoliday=unknown");
     await onHoliday(RAMADAN);
-    for (const corner of ["bottomLeft", "topLeft", "topRight"] as const) {
-      act(() => useMascotStore.getState().setCorner(corner));
-      expect(chip()!.className).toContain("md:right-4");
-      expect(chip()!.className).not.toContain("112px");
-    }
+    fireEvent.click(chip()!);
+    expect(chip()).toBeNull();
+    expect(Object.keys(useHolidayStore.getState().dismissedWindows)).toHaveLength(1);
   });
 });

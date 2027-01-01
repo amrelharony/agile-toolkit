@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { chanceWithin, simulateRelease } from "@/lib/sprints/release-forecast";
+import { chanceWithin, deliverableIn, simulateRelease } from "@/lib/sprints/release-forecast";
 import { planRelease, type ReleasePlanInput } from "@/app/(tools)/release-planner/plan";
 import { releaseForecast } from "@/lib/actions/tools/release-planner";
 import { velocity } from "@/lib/sprints/metrics";
@@ -32,6 +32,56 @@ function plan(points: number, velocities: number[], targetDate: string) {
 }
 
 describe("simulateRelease with decimal velocities (CALC-01)", () => {
+  it("keeps each run's history the same for the date and scope forecasts", () => {
+    for (const sample of [
+      [0, 1, 2, 4],
+      [0, 0.2, 0.6, 0.9, 0.05, 0.02, 0.36, 0.07],
+      [7.96],
+      [0.04],
+    ]) {
+      for (const length of [1, 2, 3, 6, 10]) {
+        for (const options of [
+          OPTS,
+          { ...OPTS, shares: [0.8, 0, 1], weights: sample.map((_, i) => i + 1) },
+        ]) {
+          const scope = deliverableIn(sample, length, options)!;
+          for (const q of [50, 85] as const) {
+            const points = scope[`p${q}` as const];
+            if (points === 0) continue;
+            const result = simulateRelease(points, sample, options)!;
+            expect(chanceWithin(result, length)).toBeGreaterThanOrEqual(q / 100);
+          }
+        }
+      }
+    }
+    expect(deliverableIn([0.1], 500, { iterations: 10 })).toEqual({ p50: 50, p85: 50 });
+  });
+
+  it.each([
+    [154, 50],
+    [11, 85],
+  ] as const)("includes an exact confidence boundary (seed %i, %i percent)", (seed, confidence) => {
+    const options = { iterations: 20, seed };
+    const history = [0, 1, 1, 1, 1];
+    const byDate = simulateRelease(1, history, options)!;
+    const atLeast = deliverableIn(history, 1, options)!;
+    expect(chanceWithin(byDate, 1)).toBe(confidence / 100);
+    expect(byDate[`p${confidence}` as const]).toBe(1);
+    expect(atLeast[`p${confidence}` as const]).toBe(1);
+  });
+
+  it("can finish less than a tenth of a point on the page and through the action", () => {
+    const velocities = [0.04, 0.04, 0.04, 0.04];
+    const a = releaseForecast({ backlogPoints: 0.04, velocities });
+    expect(a).toMatchObject({ effectiveBacklog: 0.04, avgVelocity: 0.04, sprints: { p85: 1 } });
+    const p = plan(0.04, velocities, "2026-01-16");
+    expect(p.target).toMatchObject({
+      sprints: 1,
+      chance: 1,
+      deliverable: { p50: 0.04, p85: 0.04 },
+    });
+  });
+
   it("finishes in the sprints whose points add up to the scope exactly", () => {
     const f = simulateRelease(101, [10.1, 10.1, 10.1, 10.1], OPTS)!;
     expect([f.p50, f.p75, f.p85, f.p95]).toEqual([10, 10, 10, 10]);

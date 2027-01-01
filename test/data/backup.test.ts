@@ -715,6 +715,31 @@ describe("a restore whose write fails part way", () => {
     expect(all()).toEqual(before);
   });
 
+  it.each([true, false])(
+    "restores a fitting backup in either key order near quota (growing first %s)",
+    (growingFirst) => {
+      localStorage.clear();
+      const inbox = "agile-toolkit:activity";
+      const retained = JSON.stringify({ rows: "i".repeat(2_000_000) });
+      const small = JSON.stringify({ note: "short" });
+      const large = JSON.stringify({ note: "x".repeat(2_000_000) });
+      localStorage.setItem(inbox, retained);
+      localStorage.setItem(WS, large);
+      localStorage.setItem(RETRO, small);
+      // Both snapshots fit. Writing the larger retro first would temporarily
+      // require six million characters, before the old workspace shrinks.
+      const entries = growingFirst
+        ? { [RETRO]: large, [WS]: small }
+        : { [WS]: small, [RETRO]: large };
+      const parsed = parseBackup(file(entries));
+      if (!parsed.ok) throw new Error(parsed.error);
+      expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 2, removed: 0 });
+      expect(localStorage.getItem(inbox)).toBe(retained);
+      expect(localStorage.getItem(WS)).toBe(small);
+      expect(localStorage.getItem(RETRO)).toBe(large);
+    }
+  );
+
   it("a restore that fits still writes everything (control)", () => {
     const parsed = parseBackup(file(NEXT));
     if (!parsed.ok) throw new Error(parsed.error);

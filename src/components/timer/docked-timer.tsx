@@ -121,6 +121,32 @@ export function DockedTimer() {
     }
   }, [timer, remaining, announce, pathname]);
 
+  // The page handles its own next-step cue. Elsewhere advance even if
+  // this tab reloaded on another tool or slept through several deadlines.
+  useEffect(() => {
+    if (
+      timer?.href !== "/facilitator-timers" ||
+      pathname === timer.href ||
+      timer.endedAt === undefined ||
+      timer.endsAt !== null
+    )
+      return;
+    let active = true;
+    void import("@/lib/facilitator-timers/store").then(
+      ({ hydrateFtSession, catchUpTimerRun }) => {
+        if (!active || useDockTimer.getState().timer !== timer) return;
+        hydrateFtSession();
+        catchUpTimerRun();
+      },
+      () => {
+        /* The timer page also reconciles deadlines when reopened. */
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [timer, pathname]);
+
   if (!timer || !shown) return null;
   const over = counting ? dockOvertime(timer, now) : 0;
 

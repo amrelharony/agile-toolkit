@@ -15,6 +15,7 @@
 import { nanoid } from "nanoid";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
+import { hasStoryPoints } from "@/lib/sprints/plan";
 import { storyNotes } from "@/lib/stories/fields";
 import { cutText } from "@/lib/utils/cut-text";
 import type { HandoffRoute, HandoffSource } from "../types";
@@ -48,7 +49,8 @@ export function buildBacklogStory(src: HandoffSource, id = `story_${nanoid(8)}`)
     id,
     title,
     status: "backlog",
-    ...(typeof points === "number" && Number.isFinite(points) && points > 0 ? { points } : {}),
+    ...(hasStoryPoints({ points }) ? { points } : {}),
+    ...(src.readiness ? { readiness: src.readiness } : {}),
     ...(owner ? { owner } : {}),
     ...(notes ? { notes } : {}),
     ...(tags.length > 0 ? { tags } : {}),
@@ -72,6 +74,7 @@ export const backlogStoryRoute: HandoffRoute = {
   remove: (id) => {
     if (story(id)) useWorkspaceStore.getState().removeStory(id);
   },
+  snapshot: story,
   exists: (id) => Boolean(story(id)),
   isDone: (id) => story(id)?.status === "done",
 };

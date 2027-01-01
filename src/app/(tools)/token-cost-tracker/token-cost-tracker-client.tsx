@@ -259,6 +259,10 @@ export function TokenCostTrackerClient() {
     // budget signal), where a single typo turns the alert green forever.
     if (Number.isFinite(c) && c < 0) return { error: "Cost can't be negative." };
     if (it < 0 || ot < 0) return { error: "Tokens can't be negative." };
+    if (inputTokens.trim() && !Number.isSafeInteger(it))
+      return { error: "Input tokens must be a whole number, 0 or more." };
+    if (outputTokens.trim() && !Number.isSafeInteger(ot))
+      return { error: "Output tokens must be a whole number, 0 or more." };
     // BUG-T9-token-cost-tracker-1: if the user left `costUsd` blank but
     // typed token counts AND a known model, derive cost from the price
     // table instead of forcing them to type it. Keeps the user-typed
@@ -319,7 +323,7 @@ export function TokenCostTrackerClient() {
   const previewCost: number | null = useMemo(() => {
     const it = parseFloat(inputTokens);
     const ot = parseFloat(outputTokens);
-    if (!Number.isFinite(it) || !Number.isFinite(ot) || it < 0 || ot < 0) return null;
+    if (!Number.isSafeInteger(it) || !Number.isSafeInteger(ot) || it < 0 || ot < 0) return null;
     return tableCost(model, it, ot, date);
   }, [model, date, inputTokens, outputTokens]);
   const pricedBy = previewCost !== null ? findModelEverywhere(model, date) : null;
@@ -544,6 +548,8 @@ export function TokenCostTrackerClient() {
             />
             <Input
               type="number"
+              step="1"
+              min="0"
               placeholder="Input tokens"
               aria-label="Input tokens"
               value={inputTokens}
@@ -551,6 +557,8 @@ export function TokenCostTrackerClient() {
             />
             <Input
               type="number"
+              step="1"
+              min="0"
               placeholder="Output tokens"
               aria-label="Output tokens"
               value={outputTokens}

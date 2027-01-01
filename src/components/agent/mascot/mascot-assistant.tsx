@@ -15,8 +15,8 @@
  * (engine/interactions/clicks.ts, touch.ts). On phones the panel header has a
  * switch that lets him feel the phone's motion (engine/interactions/sensors.ts);
  * he offers once in the panel, on every eligible phone (motion-invite.tsx).
- * On touch screens he steps aside (up, or to the other side) when his figure
- * would sit on one of the page's controls (mascot-nudge.ts). He is never
+ * He steps aside when his figure or launcher would sit on a page control
+ * (mascot-nudge.ts). Touch screens also let him change sides. He is never
  * taken off the page: while a page field has a phone's keyboard, what he says
  * beside himself waits instead (usePageFieldFocus, MascotBubble `waiting`).
  *
@@ -67,7 +67,7 @@
  * one, which every page loads: lazy-visitor-body imports them ahead of time,
  * once the page has loaded and the browser is idle and when a pointer, a
  * finger or focus first reaches Amr, so a tap almost never waits. Never ahead
- * of time with Data Saver on (they load when the panel opens). A panel opened
+ * of time on a slow or metered connection (they load when the panel opens). A panel opened
  * before they arrive keeps its size and shows a plain placeholder until they
  * do.
  *
@@ -125,11 +125,11 @@ import { sayGoodbye } from "@/lib/agent/mascot/drawn-moments";
 import { createClickInteraction } from "./engine/interactions/clicks";
 import { createTouchInteraction, zoneAt, type TouchPoint } from "./engine/interactions/touch";
 import { part } from "@/components/shared/page-part";
-import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { useMediaQuery, usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
-import { companyNeeded, onCompanyNeeded } from "./engine/company/gate";
+import { companyNeeded, lineIsOpen, onCompanyNeeded } from "./engine/company/gate";
 import { onOutingNeeded, outingNeeded } from "./engine/outing/gate";
 import { putAtHome } from "./engine/at-home";
 import { comeDown, goUp } from "./stage-flight";
@@ -199,7 +199,7 @@ import { AMR_PANEL_ID, AMR_PURPOSE } from "./panel-ids";
 import { PANEL_SUBTITLE, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
-import { SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
+import { BELOW_HEADER, SHELL_NOTICE_EVENT, SHELL_NOTICE_VAR } from "@/lib/layout/shell-notices";
 import { deepActiveElement } from "@/lib/utils/deep-active";
 import {
   AMR_SHEET_ATTR,
@@ -457,13 +457,13 @@ function phoneBandHeight(c: Corner, figure: boolean, boxH: number): number {
 
 /**
  * Offset from his edge, on every screen: a top corner hangs from the header's
- * bottom (the header publishes its height, top safe area included, as
- * --header-h), a bottom one stands clear of the home indicator. Never from the
- * screen's top: the sticky header stacks above him, so there it hid his head
- * and its buttons took the taps meant for him.
+ * bottom (--header-h, top safe area included, or where the app's notices have
+ * pushed it: BELOW_HEADER), a bottom one stands clear of the home indicator.
+ * Never from the screen's top: the sticky header stacks above him, so there it
+ * hid his head and its buttons took the taps meant for him.
  */
 function edgeOffset(c: Corner, px: number): string {
-  const edge = c.startsWith("top") ? "var(--header-h, 56px)" : "env(safe-area-inset-bottom, 0px)";
+  const edge = c.startsWith("top") ? BELOW_HEADER : "env(safe-area-inset-bottom, 0px)";
   return `calc(${px}px + ${edge})`;
 }
 
@@ -633,20 +633,8 @@ function sideTailAt(c: Corner, boxH: number, lift: number): string {
   return `calc(${button} + ${fromEdge.toFixed(2)}px - ${panel} - 0.4rem - var(--panel-w))`;
 }
 
-/** Whether a media query matches, kept up to date (false on the server). */
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const update = () => setMatches(mq.matches);
-    update();
-    mq.addEventListener?.("change", update);
-    return () => mq.removeEventListener?.("change", update);
-  }, [query]);
-  return matches;
-}
-
+// The app shell mounts the launcher after hydration. Read its media queries
+// on that first render so the first layout already knows about touch targets.
 /** True at phone width (`PHONE_MAX_PX`, below Tailwind's `sm`). */
 function useIsPhone(): boolean {
   return useMediaQuery(PHONE_MEDIA_QUERY);
@@ -714,7 +702,7 @@ export function phoneBandVars(side: "top" | "bottom", height: number): Record<st
   return side === "top"
     ? {
         "--amr-band-top": `${height}px`,
-        "--amr-band-top-edge": `calc(var(--header-h, 56px) + ${height}px)`,
+        "--amr-band-top-edge": `calc(${BELOW_HEADER} + ${height}px)`,
       }
     : { "--amr-band-bottom": `calc(${height}px + env(safe-area-inset-bottom, 0px))` };
 }
@@ -742,12 +730,6 @@ function usePhoneBand(band: { side: "top" | "bottom"; height: number } | null) {
 /** Start the figure this long after load if nobody has interacted yet. */
 const MASCOT_DELAY_MS = 2000;
 
-/** True when the visitor asked the browser to save data (Data Saver, Lite mode). */
-function savesData(): boolean {
-  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-  return Boolean(nav.connection?.saveData);
-}
-
 /** The idle callback, where the browser has one (Safari has none). */
 type IdleWindow = Window & {
   requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -761,12 +743,12 @@ const BODY_PREFETCH_DELAY_MS = 1500;
 
 /**
  * Fetch the tool finder ahead, once the page has loaded and the browser is
- * idle, so opening the panel almost never waits for it. Not when the visitor
- * asked to save data: it then loads when the panel opens.
+ * idle, so opening the panel almost never waits for it. On slow or metered
+ * connections it loads when the panel opens.
  */
 function usePrefetchBodyWhenIdle() {
   useEffect(() => {
-    if (savesData()) return;
+    if (!lineIsOpen()) return;
     const w = window as IdleWindow;
     let idleId: number | undefined;
     let timer: number | undefined;
@@ -787,21 +769,21 @@ function usePrefetchBodyWhenIdle() {
 
 /**
  * Defer the figure (its chunk and the sprite sheet) until the visitor first
- * interacts (pointer, key, scroll) or a moment after the page has loaded,
+ * interacts (pointer, key, wheel) or a moment after the page has loaded,
  * whichever comes first, then wait for an idle moment, so it never competes with
- * the page's own content. The launcher plate shows until then. When the visitor asked
- * to save data, only an interaction starts him: the sheet is fetched for someone
- * using the page, and he still shows for everyone.
+ * the page's own content. On slow or metered connections the launcher
+ * stays available and the first interaction starts the figure.
  */
 function useDeferredFigure(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const interactionOnly = savesData();
+    const interactionOnly = !lineIsOpen();
     const w = window as IdleWindow;
     let idleId: number | undefined;
     let timer: number | undefined;
     let started = false;
-    const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    // A URL fragment or history restoration can scroll without user input.
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
     const start = () => {
       if (started) return;
       started = true;
@@ -813,7 +795,7 @@ function useDeferredFigure(): boolean {
     };
     events.forEach((e) => window.addEventListener(e, start, { passive: true, once: true }));
     const arm = () => {
-      timer = window.setTimeout(start, MASCOT_DELAY_MS);
+      if (!started) timer = window.setTimeout(start, MASCOT_DELAY_MS);
     };
     // Saving data: no timer, only the first interaction starts him.
     if (!interactionOnly) {
@@ -1366,19 +1348,16 @@ function keyboardFocus(): Element | null {
 }
 
 /**
- * On touch screens he steps aside when his figure sits on one of the page's
- * controls (mascot-nudge.ts): up from his edge, or to the other side. He looks
- * once he's placed and whenever the page settles after a scroll, resize, tap or
- * change, never mid-scroll, so he doesn't jitter, and he slides to the new spot.
- * Frozen while his panel is open or he's carried. A new corner (or box size) is a
- * new home; `reset` sends him home at once (a drop). With a mouse (`focusOnly`) he
- * keeps his place, except from the control the keyboard is on: standing on that
- * one would hide where the keyboard user is. `figure` says whether the
- * figure or the launcher is showing: he looks again when one gives way to the other.
+ * Wait for scrolling to settle before checking for covered controls.
+ * On a desktop the launcher and figure can cover the same link. Move
+ * vertically for controls inside the main content so the launcher stays
+ * on its familiar side. Keyboard focus takes priority, including outside
+ * the main content. Touch screens can use both sides unless one was chosen.
+ * Keep the position while dragging or using the panel. Check again when
+ * the figure takes the launcher's place, since the two hit boxes differ.
  */
 function useStepAside({
-  active,
-  focusOnly,
+  desktop,
   frozen,
   edge,
   placeKey,
@@ -1388,8 +1367,7 @@ function useStepAside({
   hitRef,
   insetProbeRef,
 }: {
-  active: boolean;
-  focusOnly: boolean;
+  desktop: boolean;
   frozen: boolean;
   edge: "top" | "bottom";
   placeKey: string;
@@ -1406,8 +1384,8 @@ function useStepAside({
   latest.current = { nudge, edge, placeKey, allowFlip };
   const fromRef = useRef<DOMRect | null>(null);
 
-  useEffect(() => {
-    if (!active || frozen) return;
+  useIsomorphicLayoutEffect(() => {
+    if (frozen) return;
     let timer: number | undefined;
     let pressed = false;
     const own = (node: Node) =>
@@ -1419,27 +1397,31 @@ function useStepAside({
       const button = buttonRef.current;
       if (!button || typeof document.elementsFromPoint !== "function") return;
       const { nudge: current, edge: side, placeKey: key, allowFlip: flip } = latest.current;
-      const focused = focusOnly ? keyboardFocus() : null;
-      if (focusOnly && (!focused || own(focused)) && sameNudge(current, HOME)) return;
+      const focused = desktop ? keyboardFocus() : null;
+      const shown = focused && !own(focused) ? shownControl(focused) : null;
+      const main = desktop && !shown ? document.querySelector("main") : null;
+      if (desktop && !main && !shown && sameNudge(current, HOME)) return;
       const vw = document.documentElement.clientWidth || window.innerWidth;
       const vh = window.innerHeight;
       const insets = readSideInsets(insetProbeRef.current);
       const home = homeHitRect(button, hitRef.current, current, side, vw, vh, insets);
       if (!home) return;
       const header = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
-      const shown = focused && shownControl(focused);
       const next = chooseNudge({
         home,
         current,
         edge: side,
-        allowFlip: flip,
+        allowFlip: flip && (!desktop || !!shown),
+        finePointer: desktop && !shown,
         viewport: { width: vw, height: vh, minTop: Math.max(0, header?.bottom ?? 0) },
         insets,
         elementsFromPoint: (x, y) => document.elementsFromPoint(x, y),
         ignore: own,
         // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
-        counts: focusOnly ? (control) => control === shown : undefined,
+        counts: desktop
+          ? (control) => (shown ? control === shown : !!main?.contains(control))
+          : undefined,
         look: shown,
       });
       if (sameNudge(next, current)) return;
@@ -1469,18 +1451,27 @@ function useStepAside({
           })
         : null;
     observer?.observe(document.body, { childList: true, subtree: true });
+    // Font swaps and late content can move a control without adding a node.
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    resize?.observe(document.querySelector("main") ?? document.body);
+    document.fonts?.addEventListener?.("loadingdone", soon);
     window.addEventListener("scroll", settle, { passive: true, capture: true });
     window.addEventListener("resize", settle);
-    if (focusOnly) {
+    if (desktop) {
       document.addEventListener("focusin", settle);
       document.addEventListener("focusout", settle);
     }
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
+    // Clear the first click or tap before paint, including while the figure loads.
+    check();
+    fromRef.current = null;
     timer = window.setTimeout(check, NUDGE_PLACED_MS);
     return () => {
       observer?.disconnect();
+      resize?.disconnect();
+      document.fonts?.removeEventListener?.("loadingdone", soon);
       window.removeEventListener("scroll", settle, { capture: true });
       window.removeEventListener("resize", settle);
       document.removeEventListener("focusin", settle);
@@ -1490,7 +1481,7 @@ function useStepAside({
       document.removeEventListener("pointercancel", up, true);
       window.clearTimeout(timer);
     };
-  }, [active, focusOnly, frozen, placeKey, figure, buttonRef, hitRef, insetProbeRef]);
+  }, [desktop, frozen, placeKey, figure, buttonRef, hitRef, insetProbeRef]);
 
   // He slides to where he stepped, rather than jumping there.
   useIsomorphicLayoutEffect(() => {
@@ -1578,11 +1569,10 @@ export function MascotAssistant({
   const focusRequest = useAgentStore((s) => s.focusRequest);
   const [showScenes, setShowScenes] = useState(false);
   usePrefetchBodyWhenIdle();
-  // Reaching for Amr (a pointer over him, a finger on him, focus on him): fetch
-  // the tool finder now if it isn't here yet (Data Saver waits for the panel to
-  // open). Once fetched, this does nothing.
+  // Hovering or focusing primes the tool finder on fast connections.
+  // Slow connections and Data Saver wait until the panel opens.
   const reachForAmr = () => {
-    if (!savesData()) prefetchVisitorBody();
+    if (lineIsOpen()) prefetchVisitorBody();
   };
   const isPhone = useIsPhone();
   // Touch screens of any width (a landscape phone, a tablet): his figure there is
@@ -1760,9 +1750,9 @@ export function MascotAssistant({
   }, [corner]);
   // Always the figure's height unless it can't load (no try of its own is to
   // come), so the strip doesn't jump when the plate gives way to him a moment
-  // after the page settles, or while his figure is tried again. That includes
-  // Data Saver: he arrives there too, on the first interaction. It stays while
-  // a page field has the keyboard (he does too), so nothing shifts as one types.
+  // after the page settles, or while his figure is tried again. Keep that
+  // space while waiting for input on a slow connection or in Data Saver,
+  // and while a page field has the keyboard so nothing shifts as one types.
   const bandSide = corner.startsWith("top") ? ("top" as const) : ("bottom" as const);
   const band = isPhone
     ? {
@@ -1773,18 +1763,12 @@ export function MascotAssistant({
   usePhoneBand(band);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
 
-  // Stepping aside for a control under him. Only once he's settled: the figure,
-  // or a launcher that stays (the figure failed, or Data Saver is waiting for the
-  // first interaction), not the launcher of the first seconds after load.
-  const [dataSaver, setDataSaver] = useState(false);
-  useEffect(() => setDataSaver(savesData()), []);
   // Once the visitor has put him on a side, he only steps up or down from it.
   const [sideChosen, setSideChosen] = useState(false);
   // On his way to the stage or back: he makes room for the page's controls once he's there.
   const [aloft, setAloft] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
-    active: showFigure || figureFailed || dataSaver,
-    focusOnly: !isPhone && !coarsePointer,
+    desktop: !isPhone && !coarsePointer,
     frozen: open || dragPos !== null || aloft,
     edge: bandSide,
     placeKey: `${corner}:${box.h}`,

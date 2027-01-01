@@ -24,6 +24,35 @@ const BACKLOG = [
 ];
 
 describe("selectStoriesForCapacity", () => {
+  it("leaves an exact decimal remainder, even with many small tasks", () => {
+    const stories = Array.from({ length: 1000 }, (_, i) => story(String(i), 0.1));
+    expect(totalStoryPoints(stories)).toBe(100);
+    expect(selectStoriesForCapacity([story("paid", 1.1)], 1.2).remaining).toBe(0.1);
+    expect(selectStoriesForCapacity(stories, 100).selected).toHaveLength(1000);
+  });
+  it("does not subtract an invalid legacy estimate from the workload", () => {
+    expect(totalStoryPoints([story("bad", -3), story("ok", 5)])).toBe(5);
+  });
+  it.each([
+    [2.2, 1.8, 4],
+    [1.1, 2.2, 3.3],
+    [0.1, 0.2, 0.3],
+    [0.15, 0.1, 0.25],
+  ])("fits %s and %s against %s before taking lower priorities", (a, b, limit) => {
+    const result = selectStoriesForCapacity(
+      [story("a", a, 10), story("b", b, 9), story("fallback", 0.01, 1)],
+      limit
+    );
+    expect(result.selected.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(result.totalPoints).toBe(limit);
+    expect(result.remaining).toBe(0);
+  });
+  it("keeps entered point precision and distinguishes zero from missing", () => {
+    expect(totalStoryPoints([story("a", 0.25)])).toBe(0.25);
+    expect(
+      selectStoriesForCapacity([story("zero", 0), story("unknown")], 1).selected.map((s) => s.id)
+    ).toEqual(["zero"]);
+  });
   it("takes backlog stories by priority while they fit, skipping unsized ones", () => {
     const { selected, totalPoints, remaining } = selectStoriesForCapacity(BACKLOG, 10);
     expect(selected.map((s) => s.id)).toEqual(["a", "b", "unscored"]);

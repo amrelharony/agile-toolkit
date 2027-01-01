@@ -28,6 +28,32 @@ import { deleteStoryKeepingUndo } from "@/lib/stories/delete";
 import { storageInUse } from "@/lib/stores/storage-room";
 import { putBack } from "@/lib/utils/put-back";
 import { undoNote } from "@/lib/utils/undo-note";
+import { sameJson } from "@/lib/sync/merge-changes";
+
+/** Capture the saved versions, including the store's timestamps. A later
+ * estimate, assignment or sprint close puts a story beyond this Undo. */
+export function undoOfCreated(writer: PlanningWriter, created: readonly Story[]): () => boolean {
+  const ids = new Set(created.map((s) => s.id));
+  const saved = writer.stories().filter((s) => ids.has(s.id));
+  return () => {
+    const now = new Map(writer.stories().map((s) => [s.id, s]));
+    const remove: string[] = [];
+    let kept = 0;
+    for (const story of saved) {
+      const current = now.get(story.id);
+      if (!current) continue;
+      const status = current.sprintId ? writer.sprint(current.sprintId)?.status : undefined;
+      if (status === "completed" || status === "cancelled" || !sameJson(current, story)) kept++;
+      else remove.push(story.id);
+    }
+    if (remove.length) writer.removeStories(remove);
+    if (kept)
+      undoNote(
+        `Kept ${kept} ${kept === 1 ? "story" : "stories"} edited since or in a closed sprint.`
+      );
+    return kept === 0;
+  };
+}
 
 export interface PlanningWriter {
   /** The stories as stored right now. */

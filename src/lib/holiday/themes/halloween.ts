@@ -12,9 +12,7 @@ const PRIMARY = "#f97316";
 const SECONDARY = "#a855f7";
 const GLOW = "rgba(249, 115, 22, 0.3)";
 
-/** Three bats cross the screen on slightly different curved paths, with
- *  staggered start times and wing-flapping. The whole overlay spans the full
- *  viewport — the bats fly across it. */
+/** Three bats cross the greeting with staggered starts and flapping wings. */
 function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => void {
   const bats = svg.querySelectorAll<SVGGElement>("[data-hw-bat]");
   const moon = svg.querySelector<SVGGElement>("[data-hw-moon]");
@@ -22,11 +20,9 @@ function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => 
   // Use Animation as the common type instead of casting Timelines to Tween.
   const tweens: gsap.core.Animation[] = [];
 
-  // Each bat traces its own keyframed flight path, looping forever. The y
-  // values curve up-then-down so each bat dips through the screen rather than
-  // floating in a straight line.
+  // Keep the full path inside the sky, including the shallowest dip.
   bats.forEach((bat, i) => {
-    const yStart = 18 + i * 14;
+    const yStart = 34 + i * 27;
     const yMid = yStart - 10 + (i % 2 === 0 ? -6 : 6);
     const wingsTl = ctx.gsap.timeline({ repeat: -1, defaults: { ease: "sine.inOut" } });
     const wings = bat.querySelectorAll<SVGPathElement>("[data-hw-wing]");
@@ -37,18 +33,18 @@ function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => 
 
     const flight = ctx.gsap.fromTo(
       bat,
-      { x: -60, y: yStart },
+      { x: -24, y: yStart },
       {
         keyframes: [
-          { x: 200, y: yMid },
-          { x: 500, y: yStart + 4 },
-          { x: 800, y: yMid - 4 },
-          { x: 1280, y: yStart },
+          { x: 66, y: yMid },
+          { x: 134, y: yStart + 4 },
+          { x: 228, y: yMid - 4 },
+          { x: 344, y: yStart },
         ],
-        duration: 14 + i * 1.5,
+        duration: 6 + i,
         repeat: -1,
         ease: "none",
-        delay: i * 4.5,
+        delay: i * 1.2,
       }
     );
     tweens.push(flight);
@@ -74,7 +70,7 @@ function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => 
       ctx.gsap.from(moon, {
         opacity: 0,
         scale: 0.6,
-        svgOrigin: "1170 60",
+        svgOrigin: "264 52",
         duration: 1.2,
         ease: "back.out(1.4)",
       })
@@ -96,8 +92,8 @@ function batSwarmAnimate(svg: SVGSVGElement, ctx: HolidayOverlayContext): () => 
 
 /** A single bat as an SVG group with two wing paths so they can flap. */
 function bat(id: number): string {
-  return `<g data-hw-bat data-hw-bat-${id} transform="translate(-60 30)">
-    <g fill="#2b0f3a">
+  return `<g data-hw-bat data-hw-bat-${id} transform="translate(${id * 62} ${id === 2 ? 36 : 76})">
+    <g fill="#d8b4fe">
       <path data-hw-wing d="M 0 0 Q -8 -8 -16 -4 Q -14 2 -8 4 Q -4 4 0 2 Z"/>
       <path data-hw-wing d="M 0 0 Q 8 -8 16 -4 Q 14 2 8 4 Q 4 4 0 2 Z"/>
       <circle cx="0" cy="2" r="3"/>
@@ -106,13 +102,10 @@ function bat(id: number): string {
   </g>`;
 }
 
-/** Full-viewport overlay so the bats can fly the full width.
- *  Includes a small moon in the top-right corner of the viewport. */
-const halloweenSky = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" data-holiday-svg="halloween-sky">
-  <!-- Bats fly across the upper third of the viewport -->
+/** Start with a visible scene even when animations are disabled. */
+const halloweenSky = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="100%" height="100%" data-holiday-svg="halloween-sky">
   ${bat(1)}${bat(2)}${bat(3)}
-  <!-- Moon, fixed at top-right of the viewport region -->
-  <g data-hw-moon transform="translate(1170 60)">
+  <g data-hw-moon transform="translate(264 52)">
     <defs>
       <radialGradient id="hw-moon-glow" cx="50%" cy="50%" r="60%">
         <stop offset="0%" stop-color="rgba(168, 85, 247, 0.35)"/>
@@ -155,14 +148,7 @@ const theme: HolidayTheme = {
       hoverRepel({ distance: 160, duration: 0.5 })
     ),
   }),
-  // Full-viewport overlay so bats can fly edge-to-edge. We render at
-  // `position: "center"` but the SVG itself is 100% width via preserveAspectRatio.
-  overlay: makeOverlay(
-    halloweenSky,
-    batSwarmAnimate,
-    "center",
-    "!inset-0 !translate-x-0 !translate-y-0 !top-0 !left-0 w-screen h-screen"
-  ),
+  overlay: makeOverlay(halloweenSky, batSwarmAnimate, "center"),
   accessibility: { reducedMotionFallback: "accent-only" },
 };
 export default theme;

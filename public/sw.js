@@ -193,6 +193,14 @@ async function trimPages() {
   }
 }
 
+// A server can answer a missing file with a successful HTML fallback.
+// It cannot replace a script or a style, including one saved by an older worker.
+function isHTML(response) {
+  return /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(
+    response.headers.get("Content-Type") || ""
+  );
+}
+
 function cacheable(response) {
   if (!response || !response.ok || response.type !== "basic") return false;
   const cc = response.headers.get("Cache-Control") || "";
@@ -260,11 +268,14 @@ const pageSaves = new Map();
  * another page's save; one that never finishes holds them until the browser
  * stops the worker, which drops them.
  */
-async function storePage(request, copy, savedAt) {
+async function storePage(request, copy, savedAt, prepare) {
   const page = pageOf(request);
-  const save = (pageSaves.get(page) || Promise.resolve()).then(() =>
-    storeCopy(request, copy, savedAt)
-  );
+  const save = (pageSaves.get(page) || Promise.resolve()).then(async () => {
+    // Queue this save before waiting on its files so a more recent page load
+    // always wins, even if the older build takes longer to download.
+    if (prepare) await prepare();
+    return storeCopy(request, copy, savedAt);
+  });
   const done = save.catch(() => {});
   pageSaves.set(page, done);
   done.then(() => {
@@ -357,7 +368,11 @@ async function handleNavigation(event) {
     // by week".
     const savedAt = Date.now();
     const copy = response.clone();
-    inBackground(event, () => storePage(request, copy, savedAt));
+    // Reloads reach the worker before the app starts. A broken deploy
+    // must leave the last working page available offline, just as it does
+    // when the first visit or a link asks us to save a page by name.
+    const prepare = isHTML(response) ? () => savePageFiles(event, copy, []) : undefined;
+    inBackground(event, () => storePage(request, copy, savedAt, prepare));
   }
   return response;
 }
@@ -370,9 +385,9 @@ async function handleNavigation(event) {
  * listener). Once this worker is active, the app names each such page in a
  * message (components/pwa/service-worker.tsx), with the site's static files
  * the page has loaded. A page with no saved copy, or whose copy was saved
- * REFETCH_MS ago or more, is then fetched and saved as a page load saves
- * it: its HTML and time first, then its files, into this week's cache or
- * later, where the weekly trim keeps them for it. Its files are the ones
+ * REFETCH_MS ago or more, is then fetched. Keep its original save time, but
+ * only replace the offline HTML once its scripts and styles are stored. The
+ * earlier working copy survives a partial update. Its files are the ones
  * its HTML refers to (a tab open since an earlier deploy loaded that
  * deploy's files, and the HTML fetched now is this deploy's), then the ones
  * the page loaded (fonts its styles asked for, say). They usually come from
@@ -424,13 +439,34 @@ async function keepPage(event, url, files) {
     }
     return;
   }
-  const html = response.clone();
-  await storePage(request, response, Date.now());
-  const named = [...filesIn(await html.text()), ...(Array.isArray(files) ? files : [])];
-  for (const file of namedFiles(named)) {
-    // As if the page asked for it now. One that can't be had isn't saved.
-    await handleStatic(event, new Request(file)).catch(() => {});
-  }
+  await storePage(request, response, Date.now(), () => savePageFiles(event, response, files));
+}
+
+/** Check the files named by this exact HTML before publishing it offline. */
+async function savePageFiles(event, response, files) {
+  const htmlFiles = namedFiles(filesIn(await response.clone().text()));
+  const named = [...htmlFiles, ...(Array.isArray(files) ? files : [])];
+  const urls = [...namedFiles(named)];
+  let next = 0;
+  let incomplete = false;
+  // A first visit can load over a hundred chunks. Limit the number in
+  // flight, while letting the rest proceed past one slow response.
+  const saveFiles = async () => {
+    while (next < urls.length) {
+      const file = urls[next++];
+      try {
+        await handleStatic(event, new Request(file), true);
+      } catch {
+        // The open tab may name obsolete files from an earlier build.
+        // Only a script or style referenced by this HTML blocks the save.
+        if (htmlFiles.has(file) && /\.(?:m?js|css)$/i.test(new URL(file).pathname)) {
+          incomplete = true;
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, urls.length) }, saveFiles));
+  if (incomplete) throw new Error("Missing offline script or stylesheet");
 }
 
 /** The key of the copy savedCopy gives for this page, if there is one. */
@@ -486,7 +522,7 @@ function namedFiles(files) {
   return found;
 }
 
-async function handleStatic(event, request = event.request) {
+async function handleStatic(event, request = event.request, savingPage = false) {
   const week = Math.floor(Date.now() / WEEK_MS);
   await startWeek(event, week);
   let cache = null;
@@ -494,21 +530,29 @@ async function handleStatic(event, request = event.request) {
   try {
     cache = await caches.open(staticCacheFor(week));
     const cached = await cache.match(request);
-    if (cached) return cached;
+    if (cached && !isHTML(cached)) return cached;
     earlier = await caches.match(request);
   } catch {
     // A cache that can't be read leaves the file to the network.
   }
-  if (earlier) {
+  if (earlier && !isHTML(earlier)) {
     // Still in use, so this week keeps it too.
-    const copy = earlier.clone();
-    inBackground(event, () => cache.put(request, copy));
+    if (savingPage) await cache.put(request, earlier);
+    else {
+      const copy = earlier.clone();
+      inBackground(event, () => cache.put(request, copy));
+    }
     return earlier;
   }
   const response = await fetch(request);
-  if (cache && cacheable(response)) {
-    const copy = response.clone();
-    inBackground(event, () => cache.put(request, copy));
+  if (cache && cacheable(response) && !isHTML(response)) {
+    if (savingPage) await cache.put(request, response);
+    else {
+      const copy = response.clone();
+      inBackground(event, () => cache.put(request, copy));
+    }
+  } else if (savingPage) {
+    throw new Error("Offline asset was not cacheable");
   }
   return response;
 }
@@ -516,7 +560,7 @@ async function handleStatic(event, request = event.request) {
 /** One of SITE_FILES from the server, its copy saved beside. */
 async function fetchSiteFile(event, request) {
   const response = await fetch(request);
-  if (cacheable(response)) {
+  if (cacheable(response) && !isHTML(response)) {
     const copy = response.clone();
     inBackground(event, async () => (await caches.open(SITE_CACHE)).put(request, copy));
   }
@@ -532,7 +576,7 @@ async function handleSiteFile(event) {
       .open(SITE_CACHE)
       .then((cache) => cache.match(event.request))
       .catch(() => undefined);
-    if (saved) return saved;
+    if (saved && !isHTML(saved)) return saved;
     throw error;
   }
 }

@@ -22,6 +22,7 @@
  * carries forward), so a missed day doesn't read as a sudden drop.
  */
 
+import { addPoints, roundedVelocity } from "./plan";
 import { needMore } from "@/lib/analytics/min-sample";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { isoDayNumber, type WorkingCalendar } from "./calendar";
@@ -187,7 +188,7 @@ export function noProjectionWords(n: NoProjection): {
 
 /** The projection's tile once a sprint is over with work left: there is nothing to project. */
 export function endedWords(left: number): { value: string; hint: string } {
-  const n = round1(left);
+  const n = left;
   return { value: "Not finished", hint: `${n} ${n === 1 ? "point" : "points"} left at the end` };
 }
 
@@ -291,7 +292,7 @@ export function startsFromPlan(first: DayReading, typed: boolean, planned: numbe
  */
 export function doneForPace({ remaining, done, scope, doneTyped }: DayReading): number | null {
   if (doneTyped || done !== 0 || remaining === null || scope === null) return done;
-  return Math.min(0, round1(scope - remaining));
+  return Math.min(0, addPoints(scope, -remaining));
 }
 
 /* ── Single numbers ──────────────────────────────────────────────────── */
@@ -388,7 +389,7 @@ export interface VelocityOptions {
 }
 
 export interface Velocity {
-  /** Mean completed points, to one decimal; null when no sprint qualifies. */
+  /** Mean completed points, retaining the sample precision. Null without a sprint. */
   average: number | null;
   /** How many sprints went into it. */
   count: number;
@@ -510,7 +511,10 @@ export function velocity(sprints: readonly Sprint[], options: VelocityOptions = 
   const points = used.map((s) => s.pointsCompleted as number);
   const unpointed = finished.length === 0 ? sprints.filter(isClosedSprint).length : 0;
   return {
-    average: points.length === 0 ? null : round1(points.reduce((a, b) => a + b, 0) / points.length),
+    average:
+      points.length === 0
+        ? null
+        : roundedVelocity(points.reduce((a, b) => a + b, 0) / points.length, points),
     count: points.length,
     points,
     sprintIds: used.map((s) => s.id),
@@ -532,8 +536,9 @@ export function rollingVelocity(
   const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   return finished.map((s, i) => {
     const used = finished.slice(w === Number.POSITIVE_INFINITY ? 0 : Math.max(0, i - w + 1), i + 1);
-    const sum = used.reduce((a, x) => a + (x.pointsCompleted as number), 0);
-    return { sprintId: s.id, average: round1(sum / used.length) };
+    const points = used.map((x) => x.pointsCompleted as number);
+    const sum = points.reduce((a, x) => a + x, 0);
+    return { sprintId: s.id, average: roundedVelocity(sum / used.length, points) };
   });
 }
 
@@ -720,7 +725,7 @@ export function sprintStatus(
         leftBy.set(0, counted(plan));
         doneBy.set(0, 0);
       }
-      leftBy.set(x, round1(y + counted(scope) - scope));
+      leftBy.set(x, addPoints(y, addPoints(counted(scope), -scope)));
       doneBy.set(x, doneForPace(at) ?? 0);
     }
     const pointsOf = (by: Map<number, number>) => Array.from(by, ([x, y]) => ({ x, y }));
@@ -750,7 +755,7 @@ export function sprintStatus(
     loggedDays: loggedDayCount(series),
     committed,
     scopeNow,
-    scopeChange: round1(scopeNow - base),
+    scopeChange: addPoints(scopeNow, -base),
     done,
     remaining,
     percentDone: done === null ? null : completionPct(done, scopeNow),

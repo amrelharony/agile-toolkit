@@ -187,6 +187,12 @@ export async function POST(req: NextRequest) {
     if (error.message?.includes("kudos.fairness_window_exceeded")) {
       return Response.json({ error: "fairness_window_exceeded" }, { status: 429 });
     }
+    if (error.code === "23503") {
+      return Response.json({ error: "invalid_reply" }, { status: 400 });
+    }
+    if (error.code === "42501" && error.message?.includes("kudos.invalid_profile")) {
+      return Response.json({ error: "invalid_profile" }, { status: 400 });
+    }
     if (error.code === "23505") {
       // Race: a concurrent insert of the same id landed between our
       // pre-check and this insert. Re-check ownership so the same author's

@@ -32,7 +32,7 @@ import type {
   TeamTimeRotation,
   WorkingAgreement,
 } from "@/lib/stores/workspace-types";
-import { personName, placeLabel } from "@/lib/team-time/format";
+import { personName, placeLabel, withRosterName } from "@/lib/team-time/format";
 import { readPeople, readPolls, readRotations, savedCadence } from "@/lib/team-time/model";
 import { scheduleNoteInput } from "@/lib/team-time/note";
 import { samePerson } from "@/lib/team-time/rows";
@@ -311,16 +311,33 @@ export function TeamTimeClient() {
                 // set up again keeps their new hours, once, under the id the
                 // rotations that come back know them by, in newer ones too.
                 const now = useWorkspaceStore.getState().teamTimePeople ?? [];
+                const currentRoster = useWorkspaceStore.getState().teamMembers;
+                const same = (a: TeamTimePerson, b: TeamTimePerson) =>
+                  samePerson(withRosterName(a, currentRoster), withRosterName(b, currentRoster));
                 const oldId = new Map<string, string>();
                 const people = (was.people ?? []).map((p) => {
-                  const again = now.find((x) => samePerson(x, p));
+                  const again = now.find((x) => same(x, p));
                   if (again) oldId.set(again.id, p.id);
                   return again ? { ...again, id: p.id } : p;
                 });
-                const added = now.filter((x) => !people.some((p) => samePerson(x, p)));
+                const added = now.filter((x) => !people.some((p) => same(x, p)));
                 useWorkspaceStore.setState((s) => ({
                   teamTimePeople: putBackDoc(added, people, []),
-                  teamTimePolls: putBackDoc(s.teamTimePolls ?? [], was.polls, []),
+                  teamTimePolls: putBackDoc(
+                    (s.teamTimePolls ?? []).map((poll) => {
+                      if (!poll.answers?.some((a) => a.personId && oldId.has(a.personId)))
+                        return poll;
+                      return {
+                        ...poll,
+                        answers: poll.answers.map((a) => {
+                          const restored = a.personId && oldId.get(a.personId);
+                          return restored ? { ...a, personId: restored } : a;
+                        }),
+                      };
+                    }),
+                    was.polls,
+                    []
+                  ),
                   teamTimeRotations: putBackDoc(
                     (s.teamTimeRotations ?? []).map((r) =>
                       r.attendees?.some((id) => oldId.has(id))

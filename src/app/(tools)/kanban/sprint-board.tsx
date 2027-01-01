@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { SourceLink } from "@/components/handoff/source-link";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { LoadExampleButton } from "@/components/tool-frame/example-data";
-import { fmt } from "@/lib/charts/chart-text";
+import { totalStoryPoints } from "@/lib/sprints/plan";
 import { sprintDayLine } from "@/lib/sprints/hub-view";
 import { completionPct } from "@/lib/sprints/metrics";
 import { todayIso } from "@/lib/sprints/series";
@@ -93,7 +93,7 @@ function shortName(name: string, max = 40): string {
 const NO_CRITERIA: readonly DodCriterion[] = [];
 
 const pointsLabel = (p: number | undefined) =>
-  typeof p === "number" && Number.isFinite(p) ? `${fmt(p)} ${p === 1 ? "pt" : "pts"}` : null;
+  typeof p === "number" && Number.isFinite(p) ? `${p} ${p === 1 ? "pt" : "pts"}` : null;
 
 export interface SprintBoardProps {
   sprint: Sprint;
@@ -341,18 +341,14 @@ export function SprintBoard({
           variant="compact"
           icon={CheckCircle2}
           label="Done"
-          value={
-            progress.scope > 0
-              ? `${fmt(progress.done)} / ${fmt(progress.scope)}`
-              : progress.doneCount
-          }
+          value={progress.scope > 0 ? `${progress.done} / ${progress.scope}` : progress.doneCount}
           hint={progress.scope > 0 ? `points · ${pct ?? 0}%` : `of ${progress.count} stories`}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
           label="Remaining"
-          value={progress.scope > 0 ? fmt(progress.remaining) : progress.count - progress.doneCount}
+          value={progress.scope > 0 ? progress.remaining : progress.count - progress.doneCount}
           hint={progress.scope > 0 ? "points" : "stories"}
         />
         <StatCard
@@ -411,11 +407,7 @@ export function SprintBoard({
             const over = limit > 0 && list.length > limit;
             // A long To do shows against its limit but isn't flagged (see `nudges`).
             const flagged = over && nudges(col.id);
-            const points = list.reduce(
-              (sum, s) =>
-                sum + (typeof s.points === "number" && Number.isFinite(s.points) ? s.points : 0),
-              0
-            );
+            const points = totalStoryPoints(list);
             return (
               <section
                 key={col.id}
@@ -435,7 +427,7 @@ export function SprintBoard({
                     <div className="text-xs font-data text-sub">
                       {list.length}
                       {limit > 0 && ` / ${limit}`}
-                      {points > 0 && ` · ${fmt(points)} pts`}
+                      {points > 0 && ` · ${points} pts`}
                       {over && <span className="sr-only"> (over the WIP limit)</span>}
                     </div>
                   </div>

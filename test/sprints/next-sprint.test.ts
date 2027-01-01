@@ -86,6 +86,17 @@ describe("sprints of different lengths", () => {
     );
   });
 
+  it.each([
+    [0.1, 0.05],
+    [0.25, 0.125],
+    [0.04, 0.02],
+  ])("scales a steady %s points to %s over half the working days", (points, half) => {
+    const sprints = finished([14, points], [14, points], [14, points], [14, points]);
+    const forecast = nextSprint(sprints, { next: next(56, 7) })!;
+    expect(forecast).toMatchObject({ points: half, low80: half, high80: half });
+    expect(byLengthText(forecast)).toContain(`${half / 5} points a working day`);
+  });
+
   it("scales the range with the number", () => {
     const steady = finished([14, 30], [14, 36], [14, 24], [14, 30]);
     const long = nextSprint(steady, { next: next(56, 14) })!;
@@ -306,6 +317,20 @@ describe("points at one length", () => {
     });
     // The same history for one-week sprints.
     expect(pointsAtLength(sprints, 5).points).toEqual([15, 15, 15]);
+  });
+
+  it("never rounds each sample before drawing sprints at the new length", () => {
+    const { points } = pointsAtLength(
+      [
+        { points: 0.1, days: 10 },
+        { points: 0.25, days: 10 },
+        { points: 14, days: 3 },
+      ],
+      5
+    );
+    expect(points.slice(0, 2)).toEqual([0.05, 0.125]);
+    expect(points[2]).toBeCloseTo(70 / 3, 10);
+    expect(pointsAtLength([{ points: 1, days: 0 }], 5)).toEqual({ points: [1], at: null });
   });
 
   it("leaves them alone when they are alike, or one has no dates", () => {

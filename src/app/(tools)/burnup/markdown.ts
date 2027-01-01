@@ -1,6 +1,5 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { churnLine, forecastNote, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
-import { fmt } from "@/lib/sprints/hub-view";
 import {
   dayAndDate,
   mdCell,
@@ -40,18 +39,16 @@ export function burnupMarkdown(
   ];
   if (burn.done !== null) {
     lines.push(
-      `**Done:** ${fmt(burn.done)} of ${fmt(burn.scopeNow)} points${
+      `**Done:** ${burn.done} of ${burn.scopeNow} points${
         status.completionPct === null ? "" : ` (${status.completionPct}%)`
       }`
     );
   }
   lines.push(
-    `**Scope:** ${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${fmt(burn.initialScope)} → ${fmt(
-      burn.scopeNow
-    )})`,
+    `**Scope:** ${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${burn.initialScope} → ${burn.scopeNow})`,
     `**Projected done:** ${
       status.cantTell
-        ? "Can't tell yet (open stories have no points)"
+        ? (status.openAtZero ?? "Can't tell yet (open stories have no points)")
         : status.projectedMeetDay === null
           ? noDay(burn, status)
           : `${dayAndDate(sprint, status.projectedMeetDay)}${
@@ -71,8 +68,8 @@ export function burnupMarkdown(
       "",
       ...moves.map((d) => {
         const parts = [
-          d.added > 0 ? `+${fmt(d.added)} added` : "",
-          d.removed > 0 ? `−${fmt(d.removed)} removed` : "",
+          d.added > 0 ? `+${d.added} added` : "",
+          d.removed > 0 ? `−${d.removed} removed` : "",
         ].filter(Boolean);
         return `- Day ${d.day}: ${parts.join(", ")}${d.note ? ` (${mdCell(d.note)})` : ""}`;
       })
@@ -88,9 +85,9 @@ export function burnupMarkdown(
     ...burn.days.map(
       (d) =>
         `| ${d.day} | ${d.date ? mdIsoDate(d.date) : ""} | ${d.off ? OFF[d.off] : ""} | ${
-          d.scope === null ? "—" : fmt(d.scope)
-        } | ${d.done === null ? "—" : fmt(d.done)} | ${d.added ? fmt(d.added) : ""} | ${
-          d.removed ? fmt(d.removed) : ""
+          d.scope === null ? "—" : String(d.scope)
+        } | ${d.done === null ? "—" : String(d.done)} | ${d.added ? String(d.added) : ""} | ${
+          d.removed ? String(d.removed) : ""
         } | ${mdCell(d.note)} |`
     )
   );

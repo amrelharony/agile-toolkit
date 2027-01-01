@@ -1,7 +1,7 @@
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
-import { NO_VALUE, fmt } from "@/lib/charts/chart-text";
+import { NO_VALUE } from "@/lib/charts/chart-text";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { daysText, littlesLawWorking, type CfdMetrics, type CfdView } from "./view";
+import { throughputText, daysText, littlesLawWorking, type CfdMetrics, type CfdView } from "./view";
 import { cfdVerdict } from "./verdict";
 
 /** A table cell: one line, pipes escaped. */
@@ -53,7 +53,9 @@ export function cfdToMarkdown(
       opts.wipLimit !== null ? ` (limit ${opts.wipLimit})` : ""
     }`,
     `- Throughput: ${
-      metrics.throughputPerDay === null ? NO_VALUE : `${fmt(metrics.throughputPerDay, 2)} a day`
+      metrics.throughputPerDay === null
+        ? NO_VALUE
+        : `${throughputText(metrics.throughputPerDay)} a day`
     }`,
     `- Lead time (Little's Law): ${
       law ? `≈ ${daysText(law.leadTimeDays)} (${littlesLawWorking(law)})` : NO_VALUE

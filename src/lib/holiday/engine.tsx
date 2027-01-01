@@ -118,7 +118,8 @@ const FADE_MS = 1000;
 
 export function HolidayEngine() {
   const searchParams = useSearchParams();
-  const previewParam = searchParams?.get("previewHoliday") as HolidayId | null;
+  const requested = searchParams?.get("previewHoliday") as HolidayId | null;
+  const previewParam = requested && HOLIDAY_IDS.includes(requested) ? requested : null;
 
   const [hydrated, setHydrated] = useState(false);
   const [theme, setTheme] = useState<ResolvedTheme | null>(null);
@@ -128,10 +129,7 @@ export function HolidayEngine() {
   const dismissedWindows = useHolidayStore((s) => s.dismissedWindows);
   const previewThemeId = useHolidayStore((s) => s.previewThemeId);
   const dismiss = useHolidayStore((s) => s.dismiss);
-  // The dismiss chip keeps out of Amr's way: beside him while the bottom right
-  // is his corner, and gone while his panel is open. His own corner, not where
-  // he has stepped aside to, so the chip never takes the spot he comes back to.
-  const amrInCorner = useMascotStore((s) => s.corner === "bottomRight");
+  // Keep the dismiss action out of the tab order while Amr's panel is open.
   const amrPanelOpen = useMascotStore((s) => s.panel !== null);
 
   // Rehydrate the store, then mark hydrated. rehydrate() can return a Promise
@@ -175,16 +173,29 @@ export function HolidayEngine() {
     // would setTheme(new object) for the same holiday, restarting the
     // particles + GSAP overlay timelines for no visual reason.
     let appliedKey: string | null = null;
+    let revision = 0;
 
     const loadActive = async () => {
+      const requestedAt = ++revision;
+      const themeFor = async (id: HolidayId) => {
+        // An optional chunk can be cancelled during navigation or missing
+        // offline. Don't leave the old celebration on the next day, and
+        // allow a fresh attempt when the connection returns.
+        const mod = await loadTheme(id).catch(() => null);
+        if (cancelled || requestedAt !== revision) return null;
+        if (!mod) {
+          appliedKey = null;
+          setTheme(null);
+          removeThemeStyle();
+        }
+        return mod;
+      };
       // Preview overrides — dev param, then store-level preview
       const forcedId = previewParam ?? previewThemeId;
       if (forcedId && HOLIDAY_IDS.includes(forcedId)) {
         if (appliedKey === `preview:${forcedId}`) return;
-        const mod = await loadTheme(forcedId);
-        // Cancellation guard protects both setTheme and the synchronous
-        // injectThemeStyle below — do not remove without restructuring.
-        if (cancelled) return;
+        const mod = await themeFor(forcedId);
+        if (!mod || cancelled || requestedAt !== revision) return;
         appliedKey = `preview:${forcedId}`;
         // Use a synthetic window so dismissal is distinct from real windows.
         // Anchor the synthetic date to Cairo so preview dismissal keys line up
@@ -211,10 +222,8 @@ export function HolidayEngine() {
         return;
       }
       if (appliedKey === key) return;
-      const mod = await loadTheme(detection.active.id);
-      // Cancellation guard protects both setTheme and the synchronous
-      // injectThemeStyle below — do not remove without restructuring.
-      if (cancelled) return;
+      const mod = await themeFor(detection.active.id);
+      if (!mod || cancelled || requestedAt !== revision) return;
       appliedKey = key;
       setTheme({ ...mod, window: detection.active.window });
       injectThemeStyle(detection.active.id, mod.cssTokens);
@@ -237,11 +246,13 @@ export function HolidayEngine() {
       if (document.visibilityState === "visible") void loadActive();
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onVisibility);
 
     return () => {
       cancelled = true;
       window.clearInterval(recheckId);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onVisibility);
       // R9: full unmount (SPA navigation away from where HolidayEngine
       // mounts) previously left the `<style id="holiday-theme-tokens">`
       // element on `:root`, persistently overriding the global theme.
@@ -340,9 +351,8 @@ export function HolidayEngine() {
     [theme, particleOptions]
   );
 
-  // The artwork greets, then goes. It stands over the top of the page, so for
-  // as long as the holiday lasted it covered the tool's name and its buttons.
-  // The dots, the colours and the label stay. A preview keeps it up.
+  // The artwork fades out in its own space. The label, colours and dots
+  // stay until dismissal. A preview keeps the artwork up too.
   const isPreview = !!previewParam || !!previewThemeId;
   const [artwork, setArtwork] = useState<"up" | "fading" | "gone">("up");
   useEffect(() => {
@@ -437,30 +447,20 @@ export function HolidayEngine() {
 
   const dismissKey = windowKey(theme.id, theme.window);
 
-  // Position offsets need to clear the sticky header. The header runs across
-  // the full width at ~64–80px tall (search bar + XP bar + user cluster), so
-  // overlays anchored at top-16/top-20 sat right under the header and looked
-  // visually empty. Starting at top-24/top-28 gives a comfortable gutter on
-  // both mobile and desktop. Bottom positions also clear the dismiss chip
-  // (which lives at bottom-20 / bottom-16, beside Amr or in the right corner).
-  const overlayPositionClass = (() => {
-    switch (theme.overlay?.position) {
-      case "top-left":
-        return "top-24 left-3 md:top-28 md:left-6";
-      case "bottom-left":
-        return "bottom-32 left-3 md:bottom-28 md:left-6";
-      case "bottom-right":
-        // Stay above the dismiss chip — chip is at bottom-20/bottom-16 z-45.
-        return "bottom-40 right-3 md:bottom-36 md:right-6";
-      case "center":
-        return "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2";
-      case "top-center":
-        return "top-24 left-1/2 -translate-x-1/2 md:top-28";
-      case "top-right":
-      default:
-        return "top-24 right-3 md:top-28 md:right-6";
+  function closeTheme() {
+    if (!isPreview) {
+      dismiss(dismissKey);
+      return;
     }
-  })();
+    if (previewParam) {
+      // The query takes precedence over the store. Clearing just the store
+      // would leave a linked preview on the page and bring it back on reload.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("previewHoliday");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    useHolidayStore.getState().setPreview(null);
+  }
 
   return (
     <>
@@ -474,68 +474,50 @@ export function HolidayEngine() {
         </div>
       ) : null}
 
-      {theme.overlay && !artworkGone ? (
-        <div
-          ref={overlayRef}
-          // Header sits at z-100; the overlay must NOT exceed that or it
-          // covers nav controls. z-[7] keeps it just above particles (z-[5])
-          // and the layer between, with no risk of obscuring header dropdowns
-          // or the dismiss chip (z-[45]). Geometric clearance — not z-stacking
-          // — is what keeps it from hiding behind the header (see position
-          // class offsets above).
-          className={cn(
-            "pointer-events-none fixed z-[7] transition-opacity duration-1000 motion-reduce:transition-none",
-            artwork === "fading" && "opacity-0",
-            overlayPositionClass,
-            theme.overlay.className
-          )}
-          aria-hidden="true"
-          data-holiday-overlay={theme.id}
-          // Theme overlays are bundled, trusted code — same trust boundary as
-          // particleConfig. The SVG strings are authored statically inside
-          // /themes and never touch user input, so injection here can't carry
-          // anything we didn't ship ourselves.
-          dangerouslySetInnerHTML={overlayHtml}
-        />
-      ) : null}
-
-      {/* Dismiss chip — bottom right, beside Amr. Above the particles, below him
-          and his panel (z-50): on top of his phone sheet it took the taps meant
-          for Send and Dictate. */}
-      {amrPanelOpen ? null : (
-        <button
-          type="button"
-          onClick={() => {
-            if (isPreview) {
-              useHolidayStore.getState().setPreview(null);
-              return;
-            }
-            dismiss(dismissKey);
-          }}
-          className={cn(
-            // Respect iOS safe-area when sitting at the screen edge — the
-            // home-indicator otherwise overlaps the dismiss target. Also
-            // `min-touch-coarse` lifts the 28-px chip to the 44-px touch
-            // floor on phones.
-            "fixed z-[45] rounded-full border border-border bg-card/80 backdrop-blur-sm",
-            "px-3 py-1.5 text-xs text-sub hover:text-text hover:border-accent/40 transition",
-            "min-touch-coarse flex items-center gap-1.5 shadow-lg",
-            "bottom-[max(5rem,calc(env(safe-area-inset-bottom)+1rem))] md:bottom-16",
-            // Past his box and its 8 px inset: 96 px wide on phones, 132 from sm
-            // (amr-geometry's MASCOT_BOX_PHONE and MASCOT_BOX).
-            amrInCorner
-              ? "right-[calc(112px+env(safe-area-inset-right,0px))] sm:right-[calc(148px+env(safe-area-inset-right,0px))]"
-              : "right-[max(0.75rem,env(safe-area-inset-right))] md:right-4",
-            "active-press"
-          )}
-          aria-label={`Dismiss ${theme.name} theme`}
-          data-no-sound="true"
-        >
-          <Sparkles className="w-3 h-3 holiday-accent-text" aria-hidden="true" />
-          <span>{theme.name}</span>
-          <X className="w-3 h-3 opacity-60" aria-hidden="true" />
-        </button>
-      )}
+      {/* Share the site bar's visibility rules, including presentation and
+          full-screen boards. The artwork stays in flow, clear of tool controls.
+          Keep the row at the same height when the greeting fades. */}
+      <div
+        data-chrome="network"
+        data-holiday-greeting={theme.id}
+        className="border-b border-border bg-bg2 text-text"
+      >
+        <div className="mx-auto flex min-h-12 max-w-[1248px] items-center justify-between gap-2 px-3 sm:px-6">
+          <span className="flex min-w-0 items-center gap-2 text-xs font-medium sm:text-sm">
+            <Sparkles aria-hidden="true" className="size-4 shrink-0 text-accent" />
+            <span className="break-words">{theme.name}</span>
+          </span>
+          {theme.overlay && !artworkGone ? (
+            <div
+              ref={overlayRef}
+              className={cn(
+                "pointer-events-none h-10 w-24 min-w-0 shrink overflow-hidden rounded-md bg-[#102f35] transition-opacity duration-1000 motion-reduce:transition-none sm:w-32 [&>svg]:h-full [&>svg]:w-full",
+                artwork === "fading" && "opacity-0",
+                theme.overlay.className
+              )}
+              aria-hidden="true"
+              data-holiday-overlay={theme.id}
+              // Only bundled theme assets are rendered here.
+              dangerouslySetInnerHTML={overlayHtml}
+            />
+          ) : null}
+          <button
+            type="button"
+            onClick={closeTheme}
+            className={cn(
+              "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-medium text-sub hover:bg-accent/5 hover:text-text active-press",
+              amrPanelOpen && "invisible"
+            )}
+            disabled={amrPanelOpen}
+            aria-hidden={amrPanelOpen || undefined}
+            aria-label={`Dismiss ${theme.name} theme`}
+            data-no-sound="true"
+          >
+            <span className="hidden sm:inline">Dismiss</span>
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      </div>
     </>
   );
 }

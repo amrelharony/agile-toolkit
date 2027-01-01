@@ -1,6 +1,5 @@
 import type { Sprint, SprintGoalOutcome, SprintReview } from "@/lib/stores/workspace-types";
 import type { ReviewFacts } from "@/lib/sprints/review-doc";
-import { fmt } from "@/lib/charts/chart-text";
 import { contentSummary, reviewHasContent } from "./doc";
 import type { ReviewNumbers } from "./numbers";
 
@@ -20,11 +19,11 @@ export function numbersClause(n: ReviewNumbers): string {
   }
   const withStories = parts.length > 0;
   if (n.committed > 0 && n.completed !== null) {
-    parts.push(`${fmt(n.completed)} of ${fmt(n.committed)} points${withStories ? "" : " done"}`);
+    parts.push(`${n.completed} of ${n.committed} points${withStories ? "" : " done"}`);
   } else if (n.committed > 0) {
-    parts.push(`${fmt(n.committed)} points committed`);
+    parts.push(`${n.committed} points committed`);
   } else if ((n.completed ?? 0) > 0) {
-    parts.push(`${fmt(n.completed ?? 0)} points done`);
+    parts.push(`${n.completed ?? 0} points done`);
   }
   return parts.join(", ");
 }

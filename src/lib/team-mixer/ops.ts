@@ -53,6 +53,59 @@ export function withTraits(names: readonly string[], roster: readonly TeamMember
   });
 }
 
+/**
+ * Update only the next mix. Previous rounds and World Café tables keep
+ * the names shown when they ran. Map every rule and host in one pass so
+ * swapping two names cannot swap the same constraint twice.
+ */
+export function syncMixerRoster(state: MixerState, roster: readonly TeamMember[]): MixerState {
+  const byId = new Map(roster.map((m) => [m.id, m]));
+  const linked = new Set(state.people.map((p) => p.teamMemberId).filter(Boolean));
+  const rename = new Map<string, string>();
+  const used = new Set<string>();
+  const next = state.people.slice();
+  let changed = false;
+  // Allocate linked roster names before any unlinked guest names.
+  const indices = state.people
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        Number(byId.has(state.people[b].teamMemberId ?? "")) -
+        Number(byId.has(state.people[a].teamMemberId ?? ""))
+    );
+  for (const i of indices) {
+    const p = state.people[i];
+    const named = findRosterMember(roster, p.name);
+    const member = p.teamMemberId
+      ? byId.get(p.teamMemberId)
+      : named && !linked.has(named.id) && !p.id.startsWith("example-")
+        ? named
+        : undefined;
+    if (member) linked.add(member.id);
+    const base = cleanLine(member?.name, MIXER_LIMITS.name) || p.name;
+    const former = !member && p.teamMemberId && named && named.id !== p.teamMemberId;
+    let name = former ? base.slice(0, MIXER_LIMITS.name - 9) + " (former)" : base;
+    for (let n = 2; used.has(nameKey(name)); n++) {
+      const suffix = ` (${n})`;
+      name = base.slice(0, MIXER_LIMITS.name - suffix.length) + suffix;
+    }
+    used.add(nameKey(name));
+    if (name !== p.name || (member && p.teamMemberId !== member.id)) {
+      changed = true;
+      next[i] = { ...p, name, ...(member ? { teamMemberId: member.id } : {}) };
+      rename.set(nameKey(p.name), name);
+    }
+  }
+  if (!changed) return state;
+  const current = (name: string) => rename.get(nameKey(name)) ?? name;
+  return {
+    ...state,
+    people: next,
+    hosts: state.hosts.map(current),
+    rules: state.rules.map((r) => ({ ...r, a: current(r.a), b: current(r.b) })),
+  };
+}
+
 /** The people in the mix, with their role and skills from the roster when they're on it. */
 export function mixPeople(state: MixerState, roster: readonly TeamMember[]): MixPerson[] {
   return withTraits(
@@ -151,6 +204,7 @@ export function mixNow(
   roster: readonly TeamMember[],
   opts: MixOptions = {}
 ): MixStep {
+  state = syncMixerRoster(state, roster);
   const problem = settingsProblem(state);
   if (problem) return { ok: false, error: problem };
   const seed = opts.seed ?? freshSeed();
@@ -241,13 +295,15 @@ export function addPeople(
   roster: readonly TeamMember[] = [],
   newId: () => string = () => `person_${nanoid(10)}`
 ): { state: MixerState; added: string[]; left: number } {
+  state = syncMixerRoster(state, roster);
   const have = new Set(state.people.map((p) => nameKey(p.name)));
   const people = state.people.slice();
   const added: string[] = [];
   let left = 0;
   for (const raw of names) {
     const typed = cleanLine(raw, MIXER_LIMITS.name);
-    const name = findRosterMember(roster, typed)?.name.trim() || typed;
+    const member = findRosterMember(roster, typed);
+    const name = member?.name.trim() || typed;
     const key = nameKey(name);
     if (!key || have.has(key)) continue;
     have.add(key);
@@ -255,7 +311,11 @@ export function addPeople(
       left++;
       continue;
     }
-    people.push({ id: newId(), name: cleanLine(name, MIXER_LIMITS.name) });
+    people.push({
+      id: newId(),
+      name: cleanLine(name, MIXER_LIMITS.name),
+      ...(member ? { teamMemberId: member.id } : {}),
+    });
     added.push(name);
   }
   return { state: { ...state, people }, added, left };

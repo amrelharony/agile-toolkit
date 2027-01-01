@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getHijriDate, getIslamicHolidays, toInt } from "@/lib/holiday/calendars/islamic";
 
 describe("toInt — digit normalization", () => {
@@ -51,6 +51,16 @@ describe("getHijriDate", () => {
 });
 
 describe("getIslamicHolidays", () => {
+  it("converts each day once per calendar for all holidays", () => {
+    const calls = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    try {
+      const holidays = getIslamicHolidays(new Date("2024-04-10T12:00:00Z"));
+      expect(holidays.some((h) => h.id === "eid-fitr")).toBe(true);
+      expect(calls.mock.calls.length).toBeLessThanOrEqual(2 * 91);
+    } finally {
+      calls.mockRestore();
+    }
+  });
   it("returns an array of {id, window} entries", () => {
     const holidays = getIslamicHolidays(new Date("2024-04-10T12:00:00Z"));
     expect(Array.isArray(holidays)).toBe(true);

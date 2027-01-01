@@ -117,5 +117,13 @@ export const dependencyRoute: HandoffRoute = {
     if (!map || !map.nodes.some((n) => n.id === id)) return;
     save(withoutDependency(map, id));
   },
+  snapshot: (id) => {
+    const graph = currentDependencyMap();
+    return {
+      node: findNode(id),
+      added: graph?.nodes.find((n) => n.id === `${id}-on`),
+      edges: graph?.edges.filter((e) => e.from === id || e.to === id),
+    };
+  },
   exists: (id) => Boolean(findNode(id)),
 };

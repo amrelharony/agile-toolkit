@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fitsDailyBudget,
   budgetHistory,
   budgetMinutes,
   budgetState,
@@ -28,6 +29,20 @@ const state = (list: SloBurn[], slo: SloDefinition = SLO) => budgetState(slo, li
 const say = (list: SloBurn[], slo = SLO) => outlookText(state(list, slo), (d) => d);
 
 describe("the budget and what is used", () => {
+  it("keeps 24-hour totals scoped to the date and service, retaining old records for correction", () => {
+    const legacy = burns([0, 1430], [0, 20], [1, 1440]);
+    const b = state(legacy, { ...SLO, windowDays: 1, target: 0.99 });
+    expect(b.used).toBe(1440);
+    expect(b.recent.rate).toBeCloseTo(100);
+    expect(b.cappedDays).toEqual([TODAY]);
+    expect(legacy[1].errorMinutes).toBe(20);
+    expect(fitsDailyBudget({ sloId: "other", date: TODAY, errorMinutes: 1440 }, legacy)).toBe(true);
+    expect(fitsDailyBudget({ sloId: "s", date: ago(1), errorMinutes: 0.01 }, legacy)).toBe(false);
+    expect(fitsDailyBudget({ sloId: "s", date: TODAY, errorMinutes: 10 }, legacy.slice(0, 1))).toBe(
+      true
+    );
+  });
+
   it("is the window's minutes the target allows", () => {
     expect(budgetMinutes(SLO)).toBeCloseTo(43.2, 9);
     expect(budgetMinutes({ target: 1, windowDays: 30 })).toBe(0);

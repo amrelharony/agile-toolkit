@@ -293,6 +293,9 @@ describe("Risks: ROAM", () => {
     fireEvent.submit(form);
 
     // The sender loads with the rating form, not with the board.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     await waitFor(() => expect(useWorkspaceStore.getState().risks ?? []).toHaveLength(1));
     const risks = useWorkspaceStore.getState().risks ?? [];
     expect(risks).toHaveLength(1);

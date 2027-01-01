@@ -66,7 +66,9 @@ describe("AssessmentRunPanel on the vote kit", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
     expect(await screen.findByTestId("assessment-results")).toBeInTheDocument();
-    expect(screen.getByText("4 people answered; totals only, nothing per person.")).toBeVisible();
+    expect(
+      screen.getByText("At least 4 people answered; totals only, nothing per person.")
+    ).toBeVisible();
     expect(shown).toHaveBeenCalledTimes(1);
     expect(shown).toHaveBeenCalledWith("room");
     fireEvent.click(screen.getByRole("button", { name: "Save round" }));

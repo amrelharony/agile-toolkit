@@ -149,6 +149,23 @@ function listKeys(storage: Storage): string[] {
   return keys.sort();
 }
 
+/** UTF-8 payload of saved, portable values. Quota estimates often omit localStorage. */
+export function savedDataBytes(): number | null {
+  try {
+    flushPacedWrites();
+    const storage = window.localStorage;
+    const encoder = new TextEncoder();
+    let size = 0;
+    for (const key of listKeys(storage)) {
+      const value = storage.getItem(key);
+      if (value !== null) size += encoder.encode(withoutDeviceMarks(key, value)).byteLength;
+    }
+    return size;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * In a backup, but not work. What Amr remembers of a visitor
  * (lib/agent/mascot/memory.ts), their points and badges (about 14,000
@@ -161,6 +178,18 @@ const NOT_WORK: readonly string[] = [
   "agile-toolkit:history",
   "agile-toolkit:comics:reading",
 ];
+
+/** Compare the underlying work, including edits that leave every row count unchanged.
+ * Viewing this dialog or taking a safety copy can itself earn a badge and log a visit.
+ */
+export function sameBackupWork(a: BackupFileV1, b: BackupFileV1): boolean {
+  if (a.partial !== b.partial) return false;
+  const keys = new Set([...Object.keys(a.keys), ...Object.keys(b.keys)]);
+  for (const key of Array.from(keys)) {
+    if (!NOT_WORK.includes(key) && a.keys[key] !== b.keys[key]) return false;
+  }
+  return true;
+}
 
 /**
  * An empty list in a store's JSON (`"retroBoards":[],`). The workspace keeps
@@ -456,7 +485,13 @@ export function restoreBackup(
         removed++;
       }
     }
-    for (const [key, value] of Object.entries(backup.keys)) {
+    // Shrink existing entries before growing others. Either snapshot may
+    // fit by itself while the two largest values together exceed quota.
+    // Keep each old value in place until its replacement succeeds.
+    const growth = ([key, value]: [string, string]) =>
+      value.length - (before.get(key)?.length ?? 0);
+    const writes = Object.entries(backup.keys).sort((a, b) => growth(a) - growth(b));
+    for (const [key, value] of writes) {
       touched.push(key);
       storage.setItem(key, value);
       written++;

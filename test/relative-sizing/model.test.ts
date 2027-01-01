@@ -387,7 +387,7 @@ describe("Save sizes", () => {
       story({ id: "example-1" }),
       story({ id: "st5", points: 0 }),
     ]);
-    expect(items.map((i) => i.storyId)).toEqual(["st1", "st5"]);
+    expect(items.map((i) => i.storyId)).toEqual(["st1"]);
   });
 });
 

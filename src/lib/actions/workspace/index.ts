@@ -3045,6 +3045,8 @@ const SkillsTrainingPairSchema = z.object({
   skillId: z.string(),
   learnerId: z.string(),
   mentorId: z.string().optional().describe("Unset = outside help."),
+  formerLearnerName: z.string().optional(),
+  formerMentorName: z.string().optional(),
   toLevel: SkillTargetLevelSchema,
   createdAt: z.string(),
   due: z.string().optional(),
@@ -3348,12 +3350,21 @@ const ReleaseFixesSchema = z
   .optional()
   .describe("The id of the earlier release this one is an unplanned fix for (a hotfix).");
 
+const ReleaseGateDefSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().optional(),
+  auto: z.enum(["flags", "dod"]).optional(),
+  archived: z.boolean().optional(),
+});
+
 const ReleaseShipSchema = z.object({
   shippedDate: z.string(),
   plannedDate: z.string().optional(),
   plans: ReleasePlansSchema,
   fixes: ReleaseFixesSchema,
   rolledBackAt: z.string().optional(),
+  gateSnapshot: z.array(ReleaseGateDefSchema).optional(),
   gateIds: z.array(z.string()).optional(),
   gates: z.record(z.string(), z.boolean()).optional(),
   gatesOpenAtShip: z.number().optional(),
@@ -3373,6 +3384,7 @@ const ReleaseSchema = z.object({
   gates: z.record(z.string(), z.boolean()),
   gatesOpenAtShip: z.number().optional(),
   description: z.string().optional(),
+  gateSnapshot: z.array(ReleaseGateDefSchema).optional(),
   gateIds: z.array(z.string()).optional().describe("Gates that applied, frozen at ship."),
   rolledBackAt: z.string().optional(),
   previousShips: z.array(ReleaseShipSchema).optional(),
@@ -3387,14 +3399,6 @@ const ReleaseSchema = z.object({
     })
     .optional()
     .describe("Its release notes, for customers or for the team."),
-});
-
-const ReleaseGateDefSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  description: z.string().optional(),
-  auto: z.enum(["flags", "dod"]).optional(),
-  archived: z.boolean().optional(),
 });
 
 const ReleaseReadinessSchema = z.object({
@@ -4035,6 +4039,7 @@ const SosEntrySchema = z.object({
 }) as unknown as z.ZodType<SosEntry>;
 
 const AsyncUpdateSchema = z.object({
+  teamMemberId: z.string().optional(),
   id: z.string(),
   member: z.string(),
   date: z.string(),
@@ -4045,6 +4050,7 @@ const AsyncUpdateSchema = z.object({
 }) as unknown as z.ZodType<AsyncUpdate>;
 
 const StandupEntrySchema = z.object({
+  teamMemberId: z.string().optional(),
   id: z.string(),
   member: z.string(),
   date: z.string(),
@@ -6725,6 +6731,7 @@ const TeamTimePollSchema = z.object({
     .array(
       z.object({
         name: z.string().max(TOOL_TEXT_MAX.short),
+        personId: ItemId.optional(),
         picks: z
           .record(z.string().max(64), z.enum(TEAM_TIME_ANSWERS))
           .describe("Yes, maybe or no, by slot id."),

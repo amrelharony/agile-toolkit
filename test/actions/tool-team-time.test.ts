@@ -160,6 +160,39 @@ describe("list_state", () => {
 });
 
 describe("set_person", () => {
+  it("never updates a renamed member when a new guest uses the former name", async () => {
+    const member = { ...london, teamMemberId: "m1" };
+    useWorkspaceStore.setState({
+      teamTimePeople: [member],
+      teamMembers: [{ id: "m1", name: "Louise" }],
+    });
+    const r = await run("tool.team_time.set_person", {
+      name: "Lou",
+      timeZone: "Asia/Tokyo",
+      start: "09:00",
+      end: "18:00",
+      workingDays: [1, 2, 3, 4, 5],
+    });
+    expect(r).toMatchObject({ saved: true, created: true });
+    expect(ws().teamTimePeople).toHaveLength(2);
+    expect(ws().teamTimePeople).toContainEqual(member);
+    expect(ws().teamTimePeople?.find((p) => p.id !== london.id)).toMatchObject({
+      name: "Lou",
+      timeZone: "Asia/Tokyo",
+    });
+  });
+
+  it("reports the new holder of a former name as needing a time zone", async () => {
+    useWorkspaceStore.setState({
+      teamTimePeople: [{ ...london, teamMemberId: "m1" }],
+      teamMembers: [
+        { id: "m1", name: "Louise" },
+        { id: "m2", name: "Lou" },
+      ],
+    });
+    expect(await run("tool.team_time.list_state")).toMatchObject({ rosterWithoutRow: ["Lou"] });
+  });
+
   it("adds a person, linked to the roster by name, the zone canonical", async () => {
     useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Lee" }] });
     const r = await run<{ saved: boolean; created: boolean; person: Record<string, unknown> }>(
@@ -330,7 +363,7 @@ describe("polls", () => {
       expect(r).toMatchObject({ recorded: true, answeredBy: ["Louise"] });
     }
     expect(ws().teamTimePolls?.[0].answers).toEqual([
-      { name: "Louise", picks: { a: "yes", b: "no" } },
+      { personId: "london", name: "Louise", picks: { a: "yes", b: "no" } },
     ]);
   });
 

@@ -61,7 +61,8 @@ import {
   backlogOrderText,
   hasBacklogOrder,
   isFromBacklog,
-  storyPoints,
+  hasStoryPoints,
+  addPoints,
   totalStoryPoints,
 } from "@/lib/sprints/plan";
 import {
@@ -130,7 +131,7 @@ import { PasteStories } from "./paste-stories";
 import { JiraImport } from "./jira-import";
 import { jiraImportToast, jiraStories, type JiraImportPreview } from "./jira";
 import { StoryList, focusAfterMove, type FocusTarget } from "./story-list";
-import { placeStory, undoOfMove, type PlanningWriter } from "./writer";
+import { placeStory, undoOfCreated, undoOfMove, type PlanningWriter } from "./writer";
 import { PlanningBuffer } from "./buffer-field";
 import { ProductGoalLine, useActiveProductGoal } from "@/components/product-goal/product-goal-line";
 import { useToday } from "@/hooks/use-today";
@@ -172,8 +173,6 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 40) || "sprint";
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
 
 const shortTitle = (t: string, max = 40) => {
   const s = t.trim();
@@ -336,7 +335,7 @@ export function PlanningBoard({
       }),
     [sprint, inSprint, targetPoints, logged, otherActive, checkReadiness]
   );
-  const unsized = useMemo(() => inSprint.filter((s) => storyPoints(s) <= 0), [inSprint]);
+  const unsized = useMemo(() => inSprint.filter((s) => !hasStoryPoints(s)), [inSprint]);
   const planned = totalStoryPoints(inSprint);
   const closed = isClosed(sprint);
   // Stories left over come first: Amr stands beside those until they are settled.
@@ -434,8 +433,14 @@ export function PlanningBoard({
     setAnnouncement(toasted ? "" : `Moved “${shortTitle(story.title)}” back to the backlog.`);
   };
 
+  const pointsLocked = (s: Story) => {
+    const owner = s.sprintId ? writer.sprint(s.sprintId) : undefined;
+    return owner !== undefined && isClosed(owner);
+  };
   const setPoints = (story: Story, points: number | undefined) => {
-    const next: Story = { ...fresh(story) };
+    const current = writer.stories().find((s) => s.id === story.id);
+    if (!current || pointsLocked(current)) return;
+    const next: Story = { ...current };
     if (points === undefined) delete next.points;
     else next.points = points;
     writer.upsertStory(next);
@@ -514,6 +519,7 @@ export function PlanningBoard({
 
   /** Every pasted title becomes a story, in the pasted order, with one Undo for the lot. */
   const addPasted = ({ titles, dropped, cut, intoSprint }: PasteValues) => {
+    let removeAdded = () => false;
     const inSprintNow = intoSprint && !closed;
     const created = titles.map(
       (title): Story => ({
@@ -532,8 +538,11 @@ export function PlanningBoard({
       label: `Added ${storiesCount(created.length)} to ${inSprintNow ? sprint.name : "the backlog"}`,
       description: notes.length > 0 ? notes.join(" ") : undefined,
       // One write each way, however long the list.
-      apply: () => writer.upsertStories(created),
-      revert: () => writer.removeStories(created.map((s) => s.id)),
+      apply: () => {
+        writer.upsertStories(created);
+        removeAdded = undoOfCreated(writer, created);
+      },
+      revert: () => removeAdded(),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_PASTED, {
       sprintId: sprint.id,
@@ -560,10 +569,14 @@ export function PlanningBoard({
    * points set again since stay.
    */
   const importJira = (preview: JiraImportPreview) => {
+    let removeAdded = () => false;
     const created = jiraStories(preview.add, () => `story_${nanoid(8)}`);
     // Read now: a story the preview matched may have changed or gone since.
     const stored = new Map(writer.stories().map((s) => [s.id, s]));
-    const changes = preview.update.filter((c) => stored.has(c.storyId));
+    const changes = preview.update.filter((c) => {
+      const story = stored.get(c.storyId);
+      return story && !pointsLocked(story) && story.status !== "done" && story.points === c.from;
+    });
     const changed = changes.flatMap((c) => {
       const story = stored.get(c.storyId);
       return story ? [{ ...story, points: c.to }] : [];
@@ -578,16 +591,18 @@ export function PlanningBoard({
       // One write each way, however long the export.
       apply: () => {
         writer.upsertStories([...created, ...changed]);
+        removeAdded = undoOfCreated(writer, created);
         const saved = new Map(writer.stories().map((s) => [s.id, s]));
         for (const c of changes) stamps.set(c.storyId, saved.get(c.storyId)?.refinedAt);
       },
       revert: () => {
-        if (created.length > 0) writer.removeStories(created.map((s) => s.id));
+        if (created.length > 0) removeAdded();
         const now = new Map(writer.stories().map((s) => [s.id, s]));
         const back = changes.flatMap((c) => {
           const story = now.get(c.storyId);
           // Points set again since stay.
-          if (!story || story.points !== c.to) return [];
+          if (!story || story.points !== c.to || pointsLocked(story) || story.status === "done")
+            return [];
           const next: Story = { ...story };
           if (c.from === undefined) delete next.points;
           else next.points = c.from;
@@ -725,15 +740,17 @@ export function PlanningBoard({
       at: new Date().toISOString(),
     };
     const previous = findLink(action.sentTo, STORY_ROUTE);
+    let removeAdded = () => false;
     undoable({
       label: `Added “${shortTitle(action.text)}” to ${sprint.name}`,
       description: closes,
       apply: () => {
         writer.upsertStory(story);
+        removeAdded = undoOfCreated(writer, [story]);
         writer.setActionLinks(action.boardId, action.id, (links) => withLink(links, link));
       },
       revert: () => {
-        writer.removeStories([story.id]);
+        if (!removeAdded()) return;
         writer.setActionLinks(action.boardId, action.id, (links) => {
           const rest = withoutLink(links, link);
           return previous && !findLink(rest, STORY_ROUTE) ? [...rest, previous] : rest;
@@ -768,11 +785,15 @@ export function PlanningBoard({
       status: "todo",
       sprintId: sprint.id,
     };
+    let removeAdded = () => false;
     undoable({
       label: `Added “${shortTitle(impediment.title)}” to ${sprint.name}`,
       description: stays,
-      apply: () => writer.upsertStory(story),
-      revert: () => writer.removeStories([story.id]),
+      apply: () => {
+        writer.upsertStory(story);
+        removeAdded = undoOfCreated(writer, [story]);
+      },
+      revert: () => removeAdded(),
     });
     logImprovement(story.id, "impediments", impediment.id);
   };
@@ -783,7 +804,7 @@ export function PlanningBoard({
       toast.error("Set a capacity target first.");
       return;
     }
-    const left = round1((room?.room ?? targetPoints) - planned);
+    const left = addPoints(room?.room ?? targetPoints, -planned);
     const kept =
       room && room.kept > 0 ? `${pointsText(room.kept)} kept for interrupts.` : undefined;
     if (left <= 0) {
@@ -804,7 +825,7 @@ export function PlanningBoard({
     undoable({
       label: `${storiesCount(before.length)} added to ${sprint.name}`,
       description: [
-        `${fmt(fill.totalPoints)} points, ${backlogOrderText(fill.selected)}.`,
+        `${fill.totalPoints} points, ${backlogOrderText(fill.selected)}.`,
         notRefinedText(fill.selected, checkReadiness),
         skipped,
       ]
@@ -832,12 +853,16 @@ export function PlanningBoard({
     const created = candidates.map((item) =>
       storyFromBacklogItem(item, `story_${nanoid(8)}`, rows)
     );
+    let removeAdded = () => false;
     undoable({
       label: `${storiesCount(created.length)} imported from the backlog`,
       // The backlog lists them in the shared order (compareBacklogOrder): say which.
       description: `Listed ${backlogOrderText(created)}.${wontsText(wonts)}`,
-      apply: () => writer.upsertStories(created),
-      revert: () => writer.removeStories(created.map((s) => s.id)),
+      apply: () => {
+        writer.upsertStories(created);
+        removeAdded = undoOfCreated(writer, created);
+      },
+      revert: () => removeAdded(),
     });
     log(SPRINT_PLANNING_ACTIONS.STORIES_IMPORTED, { sprintId: sprint.id, count: created.length });
   };
@@ -893,7 +918,7 @@ export function PlanningBoard({
     };
     undoable({
       label: starting ? `${sprint.name} started` : `${sprint.name} updated`,
-      description: `${fmt(planned)} points committed`,
+      description: `${planned} points committed`,
       apply: () => writer.updateSprint(sprint.id, patch),
       // Committed, closed or reopened again since: that stays.
       revert: () => {
@@ -1152,6 +1177,7 @@ export function PlanningBoard({
           )}
           {jiraOpen && (
             <JiraImport
+              closedSprintIds={new Set(sprints.filter(isClosed).map((s) => s.id))}
               stories={stories}
               storageUsed={writer.storageUsed}
               onImport={importJira}
@@ -1176,6 +1202,7 @@ export function PlanningBoard({
               <StoryList
                 label={`Stories in ${sprint.name}`}
                 listKey="sprint"
+                pointsLocked={closed}
                 stories={inSprint}
                 checked
                 onToggle={tickOut}
@@ -1261,6 +1288,7 @@ export function PlanningBoard({
                 label={leftoverTitle(group)}
                 listKey={`leftover-${group.sprint?.id ?? "none"}`}
                 stories={group.stories}
+                pointsLocked={Boolean(group.sprint)}
                 checked={false}
                 onToggle={tickIn(`leftover-${group.sprint?.id ?? "none"}`)}
                 onPoints={setPoints}
@@ -1342,16 +1370,20 @@ export function PlanningBoard({
       {/* 4. Commit */}
       <SectionCard title="4. Commit" icon={Rocket}>
         <p className="text-sm text-text" data-field="commitment">
-          <span className="font-semibold">{planLine(inSprint)}</span>
-          {targetPoints !== null && targetPoints > 0 && (
+          <span className="font-semibold">
+            {closed
+              ? `Committed at close · ${pointsCount(sprint.pointsPlanned)}`
+              : planLine(inSprint)}
+          </span>
+          {!closed && targetPoints !== null && targetPoints > 0 && (
             <span className="text-sub">
               {" "}
-              against {fmt(targetPoints)} points of capacity
+              against {targetPoints} points of capacity
               {planned > 0 ? ` (${Math.round((planned / targetPoints) * 100)}%)` : ""}
             </span>
           )}
         </p>
-        {warnings.length > 0 && (
+        {!closed && warnings.length > 0 && (
           <div className="mt-3 flex items-center gap-3">
             {planPicture && <AmrStill picture={planPicture} size="sm" decorative />}
             <ul className="min-w-0 flex-1 space-y-1.5" aria-label="Things to check">

@@ -212,6 +212,25 @@ describe("Cost of Delay lanes", () => {
     };
   };
 
+  it("accumulates half weeks before rounding the finish date, across lane boundaries too", () => {
+    for (const firstLane of ["fixed_date", "standard", "expedite"]) {
+      const pair = [
+        scored(
+          "first",
+          2000,
+          0.5,
+          firstLane,
+          firstLane === "fixed_date" ? "2026-11-03" : undefined
+        ),
+        scored("second", 1000, 0.5, "fixed_date", "2026-11-03"),
+      ];
+      const ranked = rankMethodRows("cost-of-delay", pair);
+      expect(ranked.map((r) => r.row.id)).toEqual(["first", "second"]);
+      expect(ranked[1].result.extra).toMatchObject({ doneOn: "2026-11-03", daysLate: 0 });
+      expect(codVerdict(ranked, TODAY)).not.toMatch(/renegotiate|late by|day late/);
+    }
+  });
+
   it("does the work that fits in before a date that is far off", () => {
     // The certificate, due in a year, went first: two weeks' wait for the
     // checkout fix, $100,000, to start 50 weeks early.

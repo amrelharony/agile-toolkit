@@ -224,6 +224,37 @@ describe("the agenda", () => {
   });
 });
 
+describe("overlapping time slots", () => {
+  const slots = [
+    { id: "s1", label: "10", start: "10:00", minutes: 90 },
+    { id: "s2", label: "11", start: "11:00", minutes: 45 },
+    { id: "s3", label: "later", start: "13:30", minutes: 45 },
+  ];
+  const first = session("a", "Pairing", { owner: "Rita", col: "small", row: "s1" });
+  it("keeps the convener and room free for the entire ninety minutes", () => {
+    const e = event({ slots, sessions: [first, session("b", "Reviews", { owner: "RITA" })] });
+    const suggestion = suggestLayout(e);
+    expect(suggestion.placements).toEqual([{ sessionId: "b", slot: "s3", space: "small" }]);
+    expect(applyLayout(e, [{ sessionId: "b", slot: "s2", space: "big" }]).placed).toBe(0);
+    expect(
+      agendaProblems({ ...e, sessions: applyLayout(e, suggestion.placements).sessions })
+    ).toEqual([]);
+  });
+  it("checks both resources independently, allowing adjacent meetings", () => {
+    const issues = (col: string, owner: string, minutes = 90) =>
+      agendaProblems(
+        event({
+          slots: [{ ...slots[0], minutes }, ...slots.slice(1)],
+          sessions: [first, session("b", "Reviews", { owner, row: "s2", col })],
+        })
+      ).map((x) => x.kind);
+    expect(issues("small", "Rita")).toEqual(["shared", "convener"]);
+    expect(issues("big", "RITA")).toEqual(["convener"]);
+    expect(issues("small", "Jo")).toEqual(["shared"]);
+    expect(issues("small", "Rita", 60)).toEqual([]);
+  });
+});
+
 describe("suggestLayout", () => {
   const many = () =>
     event({
@@ -299,6 +330,21 @@ describe("suggestLayout", () => {
 });
 
 describe("merging and the live board's posts", () => {
+  it("rejects either merge direction before truncating notes or actions", () => {
+    const make = (id: string) =>
+      session(id, id, {
+        actions: [1, 2, 3].map((n) => ({ id: id + n, text: "Task " + n, owner: id })),
+      });
+    const e = event({ sessions: [make("a"), make("b")] });
+    expect(mergeSessions(e, "a", "b")).toBeNull();
+    expect(mergeSessions(e, "b", "a")).toBeNull();
+    expect(e.sessions.flatMap((s) => s.actions)).toHaveLength(6);
+    const full = session("c", "c", { notes: Array(OPEN_SPACE_MAX.notes).fill("point") });
+    expect(
+      mergeSessions(event({ sessions: [full, session("d", "d", { notes: ["extra"] })] }), "c", "d")
+    ).toBeNull();
+  });
+
   it("merges: the higher Going stays, the title joins the detail, notes follow", () => {
     const e = event({
       sessions: [

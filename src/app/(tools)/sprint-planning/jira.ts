@@ -30,7 +30,7 @@ import {
 import { STORY_TICKET_KEY_MAX, storyLink, storyNotes } from "@/lib/stories/fields";
 import { storedBytes } from "@/lib/stores/storage-room";
 import { cutText } from "@/lib/utils/cut-text";
-import { fmt, storiesCount } from "./view";
+import { storiesCount } from "./view";
 
 /** The most of an issue's description a story keeps as its notes. */
 export const JIRA_NOTES_MAX = 500;
@@ -196,6 +196,7 @@ export function jiraIssueLink(site: string, key: string): string | undefined {
 /* ── The preview ─────────────────────────────────────────────────────── */
 
 export interface JiraImportContext {
+  closedSprintIds?: ReadonlySet<string>;
   /** The stories the workspace holds now, to match ticket keys against. */
   stories: readonly Story[];
   /** The Jira site (readJiraSite), for links; null leaves the stories without one. */
@@ -214,7 +215,7 @@ export function previewJiraImport(text: string, context: JiraImportContext): Jir
  */
 export function planJiraImport(
   read: JiraCsvRead,
-  { stories, site }: JiraImportContext
+  { stories, site, closedSprintIds }: JiraImportContext
 ): JiraImportPreview {
   const mapped: JiraImportPreview["mapped"] = [];
   const unused: JiraImportPreview["unused"] = [];
@@ -286,6 +287,8 @@ export function planJiraImport(
       const same = { line, key, title: here.title };
       if (here.status === "done") {
         unchanged.push({ ...same, why: "done, so its points stay as its sprint counted them" });
+      } else if (here.sprintId && closedSprintIds?.has(here.sprintId)) {
+        unchanged.push({ ...same, why: "its sprint is closed" });
       } else if (storyPoints === undefined) {
         unchanged.push({ ...same, why: "no points in the file" });
       } else if (here.points === storyPoints) {
@@ -394,8 +397,8 @@ export function jiraImportLabel(p: Pick<JiraImportPreview, "add" | "update">): s
 
 /** "PAY-12 “Pay with a saved card”: 3 to 5 points", or "…: gets 5 points" when it had none. */
 export function pointsChangeText(c: JiraPointsChange): string {
-  const points = `${fmt(c.to)} ${c.to === 1 ? "point" : "points"}`;
-  const change = c.from === undefined ? `gets ${points}` : `${fmt(c.from)} to ${points}`;
+  const points = `${c.to} ${c.to === 1 ? "point" : "points"}`;
+  const change = c.from === undefined ? `gets ${points}` : `${c.from} to ${points}`;
   return `${c.key} “${c.title}”: ${change}`;
 }
 

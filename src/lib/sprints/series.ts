@@ -13,6 +13,7 @@
  * and holidays and still reaches 0 on the last day.
  */
 
+import { addPoints } from "./plan";
 import type { Sprint, SprintDay, SprintSeries } from "@/lib/stores/workspace-types";
 import {
   addWorkingDays,
@@ -430,7 +431,8 @@ export function remainingAt(
   const d = dayEntry(series, day);
   if (!d) return null;
   if (d.remaining != null) return d.remaining;
-  if (d.completed != null) return Math.max(0, scopeAt(sprint, series, day) - d.completed);
+  if (d.completed != null)
+    return Math.max(0, addPoints(scopeAt(sprint, series, day), -d.completed));
   return null;
 }
 
@@ -443,7 +445,8 @@ export function completedAt(
   const d = dayEntry(series, day);
   if (!d) return null;
   if (d.completed != null) return d.completed;
-  if (d.remaining != null) return Math.max(0, scopeAt(sprint, series, day) - d.remaining);
+  if (d.remaining != null)
+    return Math.max(0, addPoints(scopeAt(sprint, series, day), -d.remaining));
   return null;
 }
 

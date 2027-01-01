@@ -111,7 +111,7 @@ describe("Retro card controls: touch sizing", () => {
     expect(onDelete).toHaveBeenCalledWith("a");
   });
 
-  it("in Discuss, Edit and vote both get a 44px touch area; Edit stays 24px on desktop", () => {
+  it("in Discuss, Edit keeps its touch area and desktop size beside a read-only count", () => {
     renderCard("discuss");
     const edit = screen.getByRole("button", { name: "Edit card" });
     expectTouchSized(edit);
@@ -119,7 +119,8 @@ describe("Retro card controls: touch sizing", () => {
     // Still sounds and ticks like the ghost Button it was (sonification + haptics routers).
     expect(edit).toHaveAttribute("data-variant", "ghost");
     expect(edit).toHaveAttribute("data-haptic", "tick");
-    expectTouchSized(screen.getByRole("button", { name: /vote for this card/ }));
+    expect(screen.queryByRole("button", { name: /vote for this card/ })).toBeNull();
+    expect(screen.getByText("0 votes")).toBeInTheDocument();
 
     fireEvent.click(edit);
     expect(screen.getByRole("textbox", { name: "Card text" })).toBeInTheDocument();

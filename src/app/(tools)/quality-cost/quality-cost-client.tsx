@@ -42,6 +42,7 @@ import {
   costBreakdown,
   costPeriodErrors,
   failureShareTrend,
+  qualityPercent,
   failureShareVerdict,
   isHighShare,
   legacyCosts,
@@ -356,7 +357,7 @@ export function QualityCostClient() {
       // A side with nothing entered is a blank cell, never 0.
       sideAmount(p.costs, "conformance") ?? "",
       sideAmount(p.costs, "nonConformance") ?? "",
-      b.failureShare === null ? "" : Math.round(b.failureShare * 1000) / 10,
+      b.failureShare === null ? "" : qualityPercent(b.failureShare),
       p.note ?? "",
     ]),
   };
@@ -647,7 +648,7 @@ export function QualityCostClient() {
                   <FailureShareChart
                     data={trend.points.map((p) => ({
                       period: p.period,
-                      share: p.share === null ? null : Math.round(p.share * 100),
+                      share: p.share === null ? null : qualityPercent(p.share),
                     }))}
                     highPct={Math.round(FAILURE_SHARE_HIGH * 100)}
                   />

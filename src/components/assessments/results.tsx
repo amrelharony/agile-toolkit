@@ -120,7 +120,12 @@ export function AssessmentResults({
   return (
     <div className={cn("min-w-0 space-y-4", className)} data-testid="assessment-results">
       <div className="space-y-1 text-sm text-sub">
-        {!self && <p>{answeredText(score.responses)}; totals only, nothing per person.</p>}
+        {!self && (
+          <p>
+            {answeredText(score.responses, score.minimumResponses)}; totals only, nothing per
+            person.
+          </p>
+        )}
         {score.versionDiffers && <p>Some questions changed since this round.</p>}
       </div>
       {!score.shown ? (

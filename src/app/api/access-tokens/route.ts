@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { requireAuthorizedUser } from "@/lib/auth/require-user";
 import { generateRawToken, generateSalt, hashTokenWithSalt, prefixOf } from "@/lib/mcp/pat";
-import { isAccessLevel, type AccessLevel } from "@/lib/mcp/capability";
+import { isAccessLevel } from "@/lib/mcp/capability";
 
 /**
  * Personal access token CRUD (list + create). Delete lives at /[id].
@@ -34,7 +34,10 @@ export async function GET() {
     console.error("[access-tokens GET] supabase error", error);
     return Response.json({ error: "server_error" }, { status: 500 });
   }
-  return Response.json({ tokens: data ?? [] });
+  return Response.json(
+    { tokens: data ?? [] },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -63,10 +66,12 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "name_required" }, { status: 400 });
   }
 
-  // Operation ceiling (migration 0022). Defaults to 'full' (read+write+intent)
-  // — the pre-0022 behaviour. 'write' blocks intents; 'read' blocks all
-  // mutation. Enforced server-side by the MCP route, not just advisory.
-  const accessLevel: AccessLevel = isAccessLevel(b.accessLevel) ? b.accessLevel : "full";
+  // Keep the existing default for older clients that omit this property.
+  // An unrecognized restriction must never grant additional permissions.
+  const accessLevel = b.accessLevel === undefined ? "full" : b.accessLevel;
+  if (!isAccessLevel(accessLevel)) {
+    return Response.json({ error: "invalid_access_level" }, { status: 400 });
+  }
   // Default expiration: 90 days. A token with `expires_at = null` lives
   // forever; if it leaks, the only mitigation is manual revocation. A
   // 90-day default means a forgotten/leaked token self-expires within a
@@ -92,24 +97,21 @@ export async function POST(req: NextRequest) {
     expiresAt = d.toISOString();
   }
 
-  // Squad scope (added in migration 0018). Optional — empty array means
-  // unscoped (full workspace reach, owner-equivalent). When non-empty
-  // we accept any uuid-shaped strings; the DB constraint enforces type.
-  // We do NOT verify here that the squad profiles actually belong to
-  // this user — RLS on squad_profiles will prevent the owner from
-  // creating a PAT against someone else's profile, and the worst case
-  // (typo'd uuid) is that the PAT has a scope no handler can match,
-  // which is a harmless dead-end rather than a privilege escalation.
-  let squadProfileIds: string[] = [];
-  if (Array.isArray(b.squadProfileIds)) {
-    squadProfileIds = b.squadProfileIds
-      .filter((x): x is string => typeof x === "string")
-      .map((s) => s.trim())
-      .filter((s) =>
-        // Cheap uuid-v4 shape check; not authoritative — the column
-        // is uuid[] so Postgres rejects anything malformed regardless.
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
-      );
+  // Empty means the whole workspace. Reject an invalid selection in full
+  // so that losing an ID cannot silently expand a token's scope. The
+  // database also verifies ownership and membership at insert time.
+  const squadProfileIds: string[] = [];
+  if (b.squadProfileIds !== undefined) {
+    if (!Array.isArray(b.squadProfileIds)) {
+      return Response.json({ error: "invalid_squad_scope" }, { status: 400 });
+    }
+    for (const value of b.squadProfileIds) {
+      const id = typeof value === "string" ? value.trim() : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        return Response.json({ error: "invalid_squad_scope" }, { status: 400 });
+      }
+      squadProfileIds.push(id);
+    }
   }
 
   const raw = generateRawToken();
@@ -137,13 +139,19 @@ export async function POST(req: NextRequest) {
     )
     .single();
   if (error) {
+    if (error.code === "42501" && squadProfileIds.length > 0) {
+      return Response.json({ error: "invalid_squad_scope" }, { status: 400 });
+    }
     // eslint-disable-next-line no-console
-    console.error("[access-tokens POST] supabase error", error);
+    console.error("[access-tokens POST] supabase error", error.code);
     return Response.json({ error: "server_error" }, { status: 500 });
   }
 
   // CRITICAL: this is the only time the raw token is sent to the client.
   // We never persist it server-side. If the user loses it, they revoke
   // and mint a new one.
-  return Response.json({ token: data, rawToken: raw });
+  return Response.json(
+    { token: data, rawToken: raw },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }

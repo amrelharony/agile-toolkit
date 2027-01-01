@@ -46,6 +46,11 @@ export const NUDGE_CANDIDATES: readonly Nudge[] = [
   { flip: true, lift: 96 },
   { flip: false, lift: 144 },
   { flip: true, lift: 144 },
+  // A phone can stack a toolbar, a help row and two actions at the edge.
+  { flip: false, lift: 192 },
+  { flip: true, lift: 192 },
+  { flip: false, lift: 240 },
+  { flip: true, lift: 240 },
 ];
 
 /** What a tap there is meant for. Plain text, images and cards without a role don't count. */
@@ -196,11 +201,24 @@ export interface HitTesting {
   counts?: (control: Element) => boolean;
   /** One control to look for itself: a 16 px button fits between the sampled points. */
   look?: Element | null;
+  /** Desktop controls can be 16 px square, smaller than the touch targets. */
+  finePointer?: boolean;
 }
 
 /** The points of his box sampled for controls, and the middle of what he covers of `look`. */
-function samplePoints(rect: Rect, look: Element | null | undefined): { x: number; y: number }[] {
-  const { cols, rows, inset } = GRID;
+function samplePoints(rect: Rect, { look, finePointer }: HitTesting): { x: number; y: number }[] {
+  // The figure is tall and the launcher is wide. Rotate the same fifteen
+  // touch samples to catch controls near the sides of the launcher.
+  const wide = rect.width > rect.height;
+  const inset = wide ? 1 : GRID.inset;
+  // A 16 px desktop icon can fit entirely between two touch samples.
+  // Aim for a 14 px gap and cap the work when text is enlarged.
+  const samples = (length: number, minimum: number) =>
+    finePointer
+      ? Math.min(10, Math.max(minimum, 1 + Math.ceil((length - 2 * inset) / 14)))
+      : minimum;
+  const cols = samples(rect.width, wide ? GRID.rows : GRID.cols);
+  const rows = samples(rect.height, wide ? GRID.cols : GRID.rows);
   const points = Array.from({ length: cols * rows }, (_, n) => ({
     x: rect.left + inset + ((rect.width - 2 * inset) * Math.floor(n / rows)) / (cols - 1),
     y: rect.top + inset + ((rect.height - 2 * inset) * (n % rows)) / (rows - 1),
@@ -222,7 +240,7 @@ function samplePoints(rect: Rect, look: Element | null | undefined): { x: number
 /** The enabled controls a tap on `rect` would have reached if he weren't there. */
 export function controlsUnder(rect: Rect, hit: HitTesting): Covered[] {
   const seen = new Map<Element, Covered | null>();
-  for (const { x, y } of samplePoints(rect, hit.look)) {
+  for (const { x, y } of samplePoints(rect, hit)) {
     // The topmost element that isn't him is what the tap would reach...
     const stack = hit.elementsFromPoint(x, y);
     const at = stack.findIndex((el) => !hit.ignore(el));
@@ -297,7 +315,11 @@ export function chooseNudge(input: NudgeInput): Nudge {
       r.top + r.height <= viewport.height
     );
   };
-  const options = NUDGE_CANDIDATES.filter((n) => n === HOME || ((allowFlip || !n.flip) && fits(n)));
+  // Keep the extra positions within his half of the viewport, leaving room for the panel.
+  const maxLift = Math.max(144, (viewport.height - viewport.minTop - home.height) / 2);
+  const options = NUDGE_CANDIDATES.filter(
+    (n) => n === HOME || (n.lift <= maxLift && (allowFlip || !n.flip) && fits(n))
+  );
   const scores = new Map<Nudge, number>();
   const score = (n: Nudge) => {
     let s = scores.get(n);

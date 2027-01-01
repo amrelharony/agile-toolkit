@@ -37,6 +37,27 @@ beforeEach(() => {
 });
 
 describe("sendHandoffBatch", () => {
+  it("undo keeps edited targets linked while removing untouched siblings", () => {
+    useWorkspaceStore.setState({ stories: [] });
+    const sources = [linkStore(), linkStore()];
+    const links = sendHandoffBatch(
+      "backlog-story",
+      sources.map((links, i) => ({
+        src: { title: "Bug " + i, sourceRef: { tool: "bug-triage", id: "bug-" + i } },
+        links,
+      }))
+    );
+    const ws = useWorkspaceStore.getState();
+    const edited = ws.stories.find((s) => s.id === links[0].targetId)!;
+    ws.upsertStory({ ...edited, points: 8 });
+    const afterEdit = useWorkspaceStore.getState().stories.find((s) => s.id === edited.id)!;
+    expect(afterEdit.points).toBe(8);
+    undo.last!.revert();
+    expect(useWorkspaceStore.getState().stories).toEqual([afterEdit]);
+    expect(sources[0].links).toEqual([links[0]]);
+    expect(sources[1].links).toEqual([]);
+    useWorkspaceStore.setState({ stories: [] });
+  });
   it("sends several items with one Undo that takes them all back", () => {
     const a = linkStore();
     const b = linkStore();

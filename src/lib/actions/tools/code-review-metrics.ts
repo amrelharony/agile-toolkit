@@ -146,6 +146,7 @@ async function listState(store: ReviewStore) {
     firstReview: progress(s.toFirstReview),
     merge: progress(s.toMerge),
     mergedWithoutReviewCount: s.mergedWithoutReview,
+    missingFirstReviewTimeCount: s.missingReviewTime,
     openAsOf: s.asOf,
     staleOpenCount: s.stale?.count ?? 0,
     workingBasis: {
@@ -197,7 +198,7 @@ registry.register({
 
 const WallClock = z
   .string()
-  .describe('Local wall-clock "YYYY-MM-DDTHH:MM" (a zone suffix is dropped, not converted).');
+  .describe('Local wall-clock "YYYY-MM-DDTHH:MM" (offsets are retained for elapsed time).');
 
 const AddParams = z.object({
   author: z.string().min(1).max(REVIEW_AUTHOR_MAX).describe("Stored without a leading '@'."),
@@ -239,7 +240,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a pull request. Times are local wall-clock 'YYYY-MM-DDTHH:MM' (a bare date is its midnight; a zone suffix is dropped), in the order openedAt ≤ firstReviewAt ≤ mergedAt, none in the future. firstReviewAt enables time to first review, mergedAt cycle time. commentCount is the review depth; linesChanged sets the size band. A PR without mergedAt is open, and counts as waiting up to now: use update_sample when it is reviewed or merges, and leave out one closed without merging. A prNumber already logged ('#412' is '412') is refused. Creates the log if absent. Returns {added: true, id}, or {added: false, reason: 'invalid', message (names each field), errors} | {added: false, reason: 'duplicate', id}.",
+    "Record a pull request. Times are local wall-clock 'YYYY-MM-DDTHH:MM' (a bare date is its midnight; a zone suffix is kept for elapsed time), in the order openedAt ≤ firstReviewAt ≤ mergedAt, none in the future. firstReviewAt enables time to first review, mergedAt cycle time. commentCount is the review depth; linesChanged sets the size band. A PR without mergedAt is open, and counts as waiting up to now: use update_sample when it is reviewed or merges, and leave out one closed without merging. A prNumber already logged ('#412' is '412') is refused. Creates the log if absent. Returns {added: true, id}, or {added: false, reason: 'invalid', message (names each field), errors} | {added: false, reason: 'duplicate', id}.",
   paramsSchema: AddParams,
   handler: async (params) => addSample(browserStore, params),
   mcpHandler: async (params, ctx) => addSample(serverStore(ctx.userId), params),

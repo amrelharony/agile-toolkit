@@ -208,7 +208,7 @@ describe.each(PATHS)("tool.code_review_metrics.add_sample (%s)", (path) => {
       author: "erin",
       prNumber: "501",
       openedAt: "2026-10-22T10:00",
-      firstReviewAt: "2026-10-22T13:00",
+      firstReviewAt: "2026-10-22T13:00Z",
       mergedAt: "2026-10-23T09:00",
       reviewerCount: 2,
       commentCount: 4,
@@ -260,7 +260,7 @@ describe.each(PATHS)("tool.code_review_metrics.update_sample (%s)", (path) => {
     const doc = stored(path);
     expect(doc?.samples).toEqual([
       pr1,
-      { ...legacy, mergedAt: "2026-09-03T15:00", prNumber: "377" },
+      { ...legacy, mergedAt: "2026-09-03T15:00Z", prNumber: "377" },
     ]);
     expect(doc?.workingWindow).toEqual({ start: "09:00", end: "17:30" });
   });

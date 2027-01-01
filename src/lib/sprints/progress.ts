@@ -6,11 +6,9 @@
  */
 
 import type { Sprint, SprintSeries, Story, StoryStatus } from "@/lib/stores/workspace-types";
-import { storyPoints } from "./plan";
+import { addPoints, hasStoryPoints, storyPoints, totalStoryPoints } from "./plan";
 import { dayForDate, remainingAt, sortedDays, todayIso } from "./series";
 import { STORY_STATUSES } from "./story-status";
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export interface StatusTally {
   count: number;
@@ -51,21 +49,20 @@ export function storyProgress(stories: readonly Story[], sprintId: string): Stor
     if (story.sprintId !== sprintId) continue;
     count++;
     const pts = storyPoints(story);
-    if (typeof story.points !== "number" || !Number.isFinite(story.points)) unestimated++;
+    if (!hasStoryPoints(story)) unestimated++;
     if (story.blocked && story.status !== "done") blocked++;
     // A status from a newer build or a hand edit still counts towards scope.
     const tally = byStatus[story.status] ?? (byStatus[story.status] = { count: 0, points: 0 });
     tally.count++;
-    tally.points += pts;
+    tally.points = addPoints(tally.points, pts);
   }
-  for (const tally of Object.values(byStatus)) tally.points = round1(tally.points);
-  const scope = round1(Object.values(byStatus).reduce((sum, t) => sum + t.points, 0));
+  const scope = totalStoryPoints(Object.values(byStatus));
   const done = byStatus.done.points;
   return {
     count,
     scope,
     done,
-    remaining: round1(scope - done),
+    remaining: addPoints(scope, -done),
     doneCount: byStatus.done.count,
     unestimated,
     blocked,
@@ -84,8 +81,14 @@ export function carryOver(sprint: Pick<Sprint, "id">, stories: readonly Story[])
   const open = stories.filter((s) => s.sprintId === sprint.id && s.status !== "done");
   return {
     stories: open,
-    points: round1(open.reduce((sum, s) => sum + storyPoints(s), 0)),
+    points: totalStoryPoints(open),
   };
+}
+
+/** An explicitly sized zero is still a board estimate. Fall back to a typed
+ * log only when no story on this sprint has an estimate. */
+export function hasBoardEstimates(p: Pick<StoryProgress, "count" | "unestimated">): boolean {
+  return p.count > p.unestimated;
 }
 
 export interface RemainingToday {
@@ -117,7 +120,7 @@ export function remainingToday({
   today = todayIso(),
 }: RemainingTodayInput): RemainingToday {
   const progress = storyProgress(stories, sprint.id);
-  if (progress.scope > 0) return { remaining: progress.remaining, source: "stories" };
+  if (hasBoardEstimates(progress)) return { remaining: progress.remaining, source: "stories" };
   const limit = dayForDate(sprint, today) ?? Number.POSITIVE_INFINITY;
   const days = sortedDays(series);
   for (let i = days.length - 1; i >= 0; i--) {

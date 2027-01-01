@@ -24,7 +24,16 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { createPersistedStore } from "@/lib/stores/create-persisted-store";
 import { claimDock, useDockTimer, type DockedTimer } from "@/lib/timer/dock-timer";
-import { FT_HREF, nextStep, normalizeRun, stepDock, type CostClock, type TimerRun } from "./model";
+import {
+  FT_HREF,
+  autoAdvances,
+  dockLabel,
+  nextStep,
+  normalizeRun,
+  stepDock,
+  type CostClock,
+  type TimerRun,
+} from "./model";
 import { FT_SETTINGS_INITIAL, normalizeSettings, type FacilitatorSettings } from "./settings";
 
 /* -------------------------------------------------------------------------- */
@@ -150,6 +159,45 @@ export function advanceTimerRun(now: number = Date.now()): TimerClaim | null {
   if (claim && !claim.ok) return claim;
   useFtSession.setState({ run: next });
   return { ok: true, run: next };
+}
+
+/**
+ * Reconcile an automatic run with the original wall-clock deadlines. A
+ * throttled tab can miss several steps. Publish only the current one, and
+ * keep the dock's chime setting, including after reload on a different page.
+ * A paused, replaced or manually advanced clock must never be restarted.
+ */
+export function catchUpTimerRun(now = Date.now()): TimerRun | null {
+  const dock = useDockTimer.getState();
+  const timer = dock.timer;
+  const { run } = useFtSession.getState();
+  if (
+    timer?.href !== FT_HREF ||
+    !run ||
+    run.finished ||
+    !autoAdvances(run) ||
+    timer.label !== dockLabel(run) ||
+    (timer.endsAt === null && timer.pausedRemaining > 0)
+  )
+    return null;
+  let boundary = timer.endsAt ?? timer.endedAt;
+  if (boundary === undefined || !Number.isFinite(boundary) || boundary > now) return null;
+  let next = run;
+  while (boundary <= now) {
+    next = nextStep(next);
+    const step = stepDock(next, boundary);
+    if (!step || step.endsAt === null) {
+      dock.stop();
+      break;
+    }
+    boundary = step.endsAt;
+    if (boundary > now) {
+      dock.publish({ ...step, chime: timer.chime });
+      break;
+    }
+  }
+  useFtSession.setState({ run: next });
+  return next;
 }
 
 export function pauseTimerRun(now: number = Date.now()): void {

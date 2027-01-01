@@ -60,6 +60,8 @@ import {
 import { cutText } from "@/lib/utils/cut-text";
 import type { Validation } from "@/lib/utils/form";
 import { exampleId, isExampleId } from "@/lib/utils/example-id";
+import { sameJson } from "@/lib/sync/merge-changes";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import {
   clusterWrite,
@@ -310,7 +312,13 @@ export function BlockersSection({
       label: `Raised “${item.title}”`,
       kind: "success",
       apply: () => useWorkspaceStore.getState().upsertImpediment(item),
-      revert: () => useWorkspaceStore.getState().removeImpediment(item.id),
+      revert: () => {
+        const now = useWorkspaceStore.getState();
+        const live = now.impediments?.find((i) => i.id === item.id);
+        if (!live) return;
+        if (sameJson(live, item)) now.removeImpediment(item.id);
+        else undoNote("Kept the impediment edited since it was raised.");
+      },
     });
     log(IMPEDIMENT_ACTIONS.CLUSTER_RAISED, { impedimentId: item.id, size });
     setStatus(`Raised “${item.title}” as an impediment.`);

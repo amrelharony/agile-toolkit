@@ -42,7 +42,7 @@
 import type { Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { SPRINT_WORKFLOW, stageOf, stageOn, storyItems, type FlowItem } from "@/lib/flow";
 import { countWorkingDays, isoDayNumber, isWorkingDay, type WorkingCalendar } from "./calendar";
-import { fmt, points } from "./hub-view";
+import { points } from "./hub-view";
 import {
   completionPct,
   doneForPace,
@@ -57,8 +57,8 @@ import {
   type NoProjection,
   type Point,
 } from "./metrics";
-import { storyPoints } from "./plan";
-import { remainingToday, storyProgress } from "./progress";
+import { addPoints, hasStoryPoints, storyPoints } from "./plan";
+import { hasBoardEstimates, remainingToday, storyProgress } from "./progress";
 import {
   completedAt,
   dayDate,
@@ -178,6 +178,8 @@ export interface BurnSeries {
   remaining: number | null;
   /** Open stories in the sprint without points: the board's "left" leaves them out. */
   unpointedOpen: number;
+  /** Stories explicitly sized at zero that have not moved to Done yet. */
+  openZero?: number;
   /** Done stories with no done date (from before the board kept one): counted from day 0. */
   undatedDone: number;
   /** Stories in the sprint with no record of joining it: counted from day 0. */
@@ -221,12 +223,8 @@ export function idealBase(sprint: Pick<Sprint, "pointsPlanned">, initialScope: n
  * finished or in a success tone.
  */
 export function openUnpointed(stories: readonly Story[], sprintId: string): number {
-  return stories.filter(
-    (s) =>
-      s.sprintId === sprintId &&
-      s.status !== "done" &&
-      !(typeof s.points === "number" && s.points > 0)
-  ).length;
+  return stories.filter((s) => s.sprintId === sprintId && s.status !== "done" && !hasStoryPoints(s))
+    .length;
 }
 
 /* ── Calendar ─────────────────────────────────────────────────────────── */
@@ -493,13 +491,13 @@ function boardDays(
     for (let day = 0; day < n; day++) {
       const stay = stayFor(stays, day);
       const before = day > 0 ? stayFor(stays, day - 1) : null;
-      if (day > 0 && stay && !before) out.added[day] += stay.points;
-      if (day > 0 && !stay && before) out.removed[day] += before.points;
+      if (day > 0 && stay && !before) out.added[day] = addPoints(out.added[day], stay.points);
+      if (day > 0 && !stay && before) out.removed[day] = addPoints(out.removed[day], before.points);
       if (!stay) continue;
-      out.scope[day] += stay.points;
+      out.scope[day] = addPoints(out.scope[day], stay.points);
       const stage = stageAt(item, day);
       if (stage === "done") {
-        out.done[day] += stay.points;
+        out.done[day] = addPoints(out.done[day], stay.points);
         counted = true;
       }
     }
@@ -508,10 +506,6 @@ function boardDays(
       out.undatedDone++;
     }
   }
-  out.scope = out.scope.map(round1);
-  out.done = out.done.map(round1);
-  out.added = out.added.map(round1);
-  out.removed = out.removed.map(round1);
   return out;
 }
 
@@ -578,7 +572,7 @@ function prepare(input: BurnInput) {
   const available = {
     stories: closed
       ? hasSprintMoves(sprint, members) && members.some((m) => m.stays.some((s) => s.points > 0))
-      : storyProgress(stories, sprint.id).scope > 0,
+      : hasBoardEstimates(storyProgress(stories, sprint.id)),
     log: (series?.days ?? []).some((d) => d.remaining != null || d.completed != null),
   };
   const base: Base = {
@@ -644,7 +638,7 @@ function notesOf(
   };
 }
 
-const sum = (xs: readonly number[]) => round1(xs.reduce((a, b) => a + b, 0));
+const sum = (xs: readonly number[]) => xs.reduce(addPoints, 0);
 
 function fromBoard(
   input: BurnInput,
@@ -671,7 +665,7 @@ function fromBoard(
   const days: BurnDay[] = [];
   for (let day = 0; day <= length; day++) {
     const read = day <= last;
-    const remaining = read ? round1(board.scope[day] - board.done[day]) : null;
+    const remaining = read ? addPoints(board.scope[day], -board.done[day]) : null;
     days.push({
       ...dayShell(sprint, day, ideal, calendar),
       remaining,
@@ -698,8 +692,11 @@ function fromBoard(
     scopeRemoved: sum(board.removed),
     done: lastDay === null ? now.done : board.done[lastDay],
     remaining:
-      lastDay === null ? now.remaining : round1(board.scope[lastDay] - board.done[lastDay]),
+      lastDay === null ? now.remaining : addPoints(board.scope[lastDay], -board.done[lastDay]),
     unpointedOpen: openUnpointed(stories, sprint.id),
+    openZero: stories.filter(
+      (s) => s.sprintId === sprint.id && s.status !== "done" && s.points === 0
+    ).length,
     undatedDone: board.undatedDone,
     unknownJoin,
     storyCount: now.count,
@@ -724,16 +721,16 @@ function fromLog(
   for (let day = 0; day <= length; day++) {
     const log = logDay(sprint, series, day);
     const scope = scopeAt(sprint, series, day);
-    const step = day > 0 ? round1(scope - scopeAt(sprint, series, day - 1)) : 0;
+    const step = day > 0 ? addPoints(scope, -scopeAt(sprint, series, day - 1)) : 0;
     if (day <= limit && log.reading) lastReading = day;
-    const remaining = log.remaining === null ? null : round1(log.remaining);
+    const remaining = log.remaining;
     days.push({
       ...dayShell(sprint, day, ideal, calendar),
       remaining,
       gap: remaining === null ? null : gapOf(remaining, ideal[day] ?? 0),
-      done: log.done === null ? null : round1(log.done),
+      done: log.done,
       ...(dayEntry(series, day)?.completed != null ? { doneTyped: true } : {}),
-      scope: round1(scope),
+      scope,
       added: Math.max(0, step),
       removed: Math.max(0, -step),
       from: log.from,
@@ -755,7 +752,7 @@ function fromLog(
     days,
     committed: sprint.pointsPlanned,
     initialScope,
-    scopeNow: round1(scopeAt(sprint, series, lastDay ?? 0)),
+    scopeNow: scopeAt(sprint, series, lastDay ?? 0),
     scopeAdded: sum(read.map((d) => d.added)),
     scopeRemoved: sum(read.map((d) => d.removed)),
     done: lastDay === null ? null : days[lastDay].done,
@@ -793,10 +790,12 @@ export interface BurnStatus {
    */
   closeCall: boolean;
   /**
-   * The pace can't be read: every pointed story is done but open stories
-   * have no points, so "nothing left" isn't true.
+   * Zero remaining points cannot establish a finish while stories without
+   * estimates or explicitly sized at zero are open.
    */
   cantTell: boolean;
+  /** Plain-language explanation when an open story was explicitly sized at zero. */
+  openAtZero?: string;
   /**
    * Why neither day is projected while work is left: too few days read,
    * nothing finished yet or lately, or a log that is behind. Null with a
@@ -834,7 +833,7 @@ export function paceLeft(
   const y = by === "done" ? doneForPace(d) : d.remaining;
   if (y === null || d.scope === null) return null;
   const scope = paceScope(d.scope, burn.initialScope, burn.scopeNow);
-  return round1(by === "done" ? scope - y : y + scope - d.scope);
+  return by === "done" ? addPoints(scope, -y) : addPoints(y, addPoints(scope, -d.scope));
 }
 
 /** Whether the pace starts from the plan: not when a log starts above it (./metrics startsFromPlan). */
@@ -955,7 +954,13 @@ export function burnStatus(burn: BurnSeries, sprint: Sprint): BurnStatus {
     idealRaw !== null && left !== null
       ? (burn.days[at as number]?.gap ?? gapOf(left, idealRaw))
       : null;
-  const cantTell = burn.source === "stories" && burn.unpointedOpen > 0 && (left ?? 0) <= 0;
+  const zeros = burn.openZero ?? 0;
+  const cantTell =
+    burn.source === "stories" && (burn.unpointedOpen > 0 || zeros > 0) && (left ?? 0) <= 0;
+  const openAtZero =
+    cantTell && zeros > 0
+      ? `${plural(zeros, "zero-point story", "zero-point stories")} ${zeros === 1 ? "is" : "are"} still open${notCounting(burn.unpointedOpen)}`
+      : undefined;
   const settled =
     burn.phase === "over" || sprint.status === "completed" || sprint.status === "cancelled";
 
@@ -970,6 +975,7 @@ export function burnStatus(burn: BurnSeries, sprint: Sprint): BurnStatus {
     willMeetOnTime: null,
     closeCall: false,
     cantTell,
+    ...(openAtZero ? { openAtZero } : {}),
     noProjection: settled ? null : noFinishYet(burn, sprint, cantTell),
     headedLate: false,
     settled,
@@ -1096,12 +1102,20 @@ function paceVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): string
   const { lead } = opened;
   const done = burn.done as number;
   const left = burn.remaining as number;
+  if (s.openAtZero) return `${lead}: ${s.openAtZero}.`;
   if (s.cantTell) {
     const n = burn.unpointedOpen;
     return `${lead}: every pointed story is done, but ${plural(n, "open story", "open stories")} ${
       n === 1 ? "has" : "have"
     } no points yet, so what's left can't be told.`;
   }
+  if (
+    left <= 0 &&
+    burn.source === "stories" &&
+    !burn.scopeNow &&
+    burn.doneCount === burn.storyCount
+  )
+    return `${lead}: every story is done.`;
   if (left <= 0) return `${lead}: all ${points(burn.scopeNow)} done.`;
   const pace = s.gapLabel ? `, ${lower(s.gapLabel)}` : "";
   const finish = s.settled
@@ -1111,7 +1125,7 @@ function paceVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): string
       : s.projectedFinishDay === null
         ? "; there's no trend to project a finish from yet"
         : `; at this pace it finishes ${whenLine(s.projectedFinishDay, burn.lengthDays)}`;
-  return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pace}${notCounting(
+  return `${lead}: ${done} of ${points(burn.scopeNow)} done${pace}${notCounting(
     burn.unpointedOpen
   )}${finish}.`;
 }
@@ -1122,7 +1136,7 @@ export function churnLine(burn: Pick<BurnSeries, "scopeAdded" | "scopeRemoved">)
   if (a === 0 && r === 0) return "the scope hasn't changed since day 0";
   if (r === 0) return `the scope grew by ${points(a)} since day 0`;
   if (a === 0) return `the scope lost ${points(r)} since day 0`;
-  return `the scope grew by ${fmt(a)} and lost ${points(r)} since day 0`;
+  return `the scope grew by ${a} and lost ${points(r)} since day 0`;
 }
 
 function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): string {
@@ -1131,6 +1145,13 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
   const { lead } = opened;
   const done = burn.done as number;
   const pct = s.completionPct === null ? "" : ` (${s.completionPct}%)`;
+  if (s.openAtZero) {
+    const progress =
+      burn.scopeNow > 0
+        ? `${done} of ${points(burn.scopeNow)} done${pct}`
+        : `${burn.doneCount} of ${plural(burn.storyCount, "story", "stories")} done`;
+    return `${lead}: ${progress}, but ${s.openAtZero}.`;
+  }
   const meet = s.cantTell
     ? "; what's left can't be told while open stories have no points"
     : burn.scopeNow > 0 && done >= burn.scopeNow
@@ -1142,7 +1163,7 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
           : s.projectedMeetDay === null
             ? "; there's no trend to project from yet"
             : `; at this pace the work meets the scope ${whenLine(s.projectedMeetDay, burn.lengthDays)}`;
-  return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pct}${notCounting(
+  return `${lead}: ${done} of ${points(burn.scopeNow)} done${pct}${notCounting(
     burn.unpointedOpen
   )}; ${churnLine(burn)}${meet}.`;
 }
@@ -1249,6 +1270,7 @@ export interface BurnReport {
   willMeetOnTime: boolean | null;
   noProjection: NoProjection | null;
   cantTell: boolean;
+  openZero?: number;
   unpointedOpen: number;
   caveats: string[];
   verdict: string;
@@ -1306,6 +1328,7 @@ export function burnReport(input: BurnInput): BurnReport {
     willMeetOnTime: s.willMeetOnTime,
     noProjection: s.noProjection,
     cantTell: s.cantTell,
+    ...(burn.openZero ? { openZero: burn.openZero } : {}),
     unpointedOpen: burn.unpointedOpen,
     caveats: burnCaveats(burn, input.sprint),
     verdict: s.verdict,

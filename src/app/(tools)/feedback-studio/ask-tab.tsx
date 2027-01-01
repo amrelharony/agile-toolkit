@@ -575,7 +575,9 @@ export function AskTab({
                       <Chip>{FEEDBACK_ROLE_LABELS[a.role]}</Chip>
                       <Chip>{ASK_STATUS_LABELS[askStatus(a, Boolean(others))]}</Chip>
                       <Chip>
-                        {others ? `${others.responses} answers` : `${a.invited} people asked`}
+                        {others
+                          ? `${others.source === "count" ? "At least " : ""}${others.responses} answers`
+                          : `${a.invited} people asked`}
                       </Chip>
                     </div>
                   </div>

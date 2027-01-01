@@ -67,7 +67,9 @@ const LOG: CodeReviewLog = {
     ...times(6, (i) =>
       pr(`1${i}`, { firstReviewAt: "2026-12-14T11:00", mergedAt: "2026-12-14T15:48" })
     ),
-    ...times(8, (i) => pr(`2${i}`, { openedAt: "2026-12-15T09:00", openAsOf: "2026-12-23T09:00" })),
+    ...times(8, (i) =>
+      pr(`2${i}`, { commentCount: 0, openedAt: "2026-12-15T09:00", openAsOf: "2026-12-23T09:00" })
+    ),
   ],
 };
 const VERDICT =
@@ -118,7 +120,7 @@ describe("eight pull requests waiting beside six reviewed", () => {
     expect(md).toContain(
       "- Median time to first review: — (6 of 14 reviewed; the rest waited up to 48 h)"
     );
-    expect(md).toContain("| Up to 100 lines | 14 | 6 | Not half yet | Not half yet | 2 |");
+    expect(md).toContain("| Up to 100 lines | 14 | 6 | Not half yet | Not half yet | 0 |");
 
     const [prompt] = generateCodeReviewPrompts({
       samples: LOG.samples,
@@ -145,6 +147,19 @@ describe("eight pull requests waiting beside six reviewed", () => {
       openAsOf: "2026-12-23T09:00",
       firstReview: { reached: 6, waiting: 8, untimed: 0, fewerThanHalf: true },
     });
+  });
+
+  it("separates missing review times from open PRs waiting for feedback everywhere", () => {
+    const log = { ...LOG, samples: [pr("7", { commentCount: 3, openAsOf: "2026-12-23T09:00" })] };
+    seed(log);
+    renderPage();
+    expect(document.body).toHaveTextContent(
+      /1 open PR has review comments but no first review time/
+    );
+    expect(document.body).not.toHaveTextContent(/awaiting a first review/);
+    expect(reviewMarkdown(log, DEFAULT_CALENDAR)).toContain("no first review time");
+    const [{ prompt }] = generateCodeReviewPrompts(log);
+    expect(prompt).not.toContain("| Waiting");
   });
 
   it("puts how long each has been open in the CSV", () => {

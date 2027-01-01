@@ -30,6 +30,7 @@ import {
   type BuiltInQuestion,
 } from "@/lib/quiz/banks";
 import type { QuizGame } from "@/lib/quiz/game";
+import { QUIZ_CAPS } from "@/lib/quiz/limits";
 import { builtInQuestionsFor } from "@/lib/quiz-tool/refs";
 import {
   PRACTICE_COUNTS,
@@ -171,6 +172,11 @@ export function PractiseTab({
 
   // A topic the source doesn't hold reads as "All topics"; a match takes the source's own spelling.
   const topicValue = topics.find((t) => lineKey(t) === lineKey(topic)) ?? "";
+  const readyForTopic = useMemo(
+    () => (quiz ? practicePool(quiz.questions, topicValue).length : (builtIn?.count ?? 0)),
+    [quiz, topicValue, builtIn]
+  );
+  const capped = readyForTopic > QUIZ_CAPS.gameItems;
 
   useEffect(() => {
     if (!focusStart.current || playing) return;
@@ -236,7 +242,7 @@ export function PractiseTab({
         const built = await builtInQuestionsFor(fromQuiz.questions.map((q) => q.ref));
         for (const q of fromQuiz.questions) {
           const b: BuiltInQuestion | undefined = q.ref ? built.get(q.ref) : undefined;
-          meta.set(q.id, { topic: topicOf(q), ...(b ? { built: b } : {}) });
+          meta.set(q.id, { topic: topicOf(q, opts.topic), ...(b ? { built: b } : {}) });
         }
       } else {
         return;
@@ -407,7 +413,9 @@ export function PractiseTab({
             >
               {PRACTICE_COUNTS.map((n) => (
                 <option key={n} value={n}>
-                  {COUNT_LABEL[n]}
+                  {n === 0 && capped
+                    ? `Random ${QUIZ_CAPS.gameItems} of ${readyForTopic}`
+                    : COUNT_LABEL[n]}
                 </option>
               ))}
             </select>
@@ -430,6 +438,12 @@ export function PractiseTab({
           )}
         </Field>
       </div>
+      {count === 0 && capped && (
+        <p id={`${id}-limit`} role="status" className="text-sm text-sub">
+          Practice picks {QUIZ_CAPS.gameItems} of {readyForTopic} ready questions at random. This
+          round leaves out {readyForTopic - QUIZ_CAPS.gameItems}.
+        </p>
+      )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Button
           ref={startRef}
@@ -437,7 +451,7 @@ export function PractiseTab({
           variant="toolkit"
           className="gap-1.5"
           aria-busy={loading || undefined}
-          aria-describedby={note ? `${id}-note` : undefined}
+          aria-describedby={note ? `${id}-note` : count === 0 && capped ? `${id}-limit` : undefined}
           onClick={() => {
             if (!loading) void start();
           }}

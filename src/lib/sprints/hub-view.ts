@@ -23,6 +23,7 @@ import {
   type SprintStatus,
   type Velocity,
 } from "@/lib/sprints/metrics";
+import { addPoints } from "./plan";
 import { nextSprint } from "@/lib/sprints/next-sprint";
 import {
   completedAt,
@@ -50,7 +51,7 @@ export function fmt(n: number): string {
 
 /** "1 point", "3 points", "2.5 points" */
 export function points(n: number): string {
-  return `${fmt(n)} ${Math.abs(n) === 1 ? "point" : "points"}`;
+  return `${n} ${Math.abs(n) === 1 ? "point" : "points"}`;
 }
 
 function days(n: number): string {
@@ -206,7 +207,7 @@ export function hubTiles(
       ? {
           id: "committed",
           label: "Committed",
-          value: fmt(status.committed),
+          value: String(status.committed),
           unit: "points",
           tone: "default",
         }
@@ -222,14 +223,14 @@ export function hubTiles(
       : {
           id: "scope",
           label: "Scope now",
-          value: fmt(status.scopeNow),
+          value: String(status.scopeNow),
           unit: "points",
           hint: !committed
             ? undefined
             : status.scopeChange > 0
-              ? `+${fmt(status.scopeChange)} since the plan`
+              ? `+${status.scopeChange} since the plan`
               : status.scopeChange < 0
-                ? `−${fmt(-status.scopeChange)} since the plan`
+                ? `−${-status.scopeChange} since the plan`
                 : "No change since the plan",
           tone: committed && status.scopeChange > 0 ? "warning" : "default",
         },
@@ -239,7 +240,7 @@ export function hubTiles(
     tiles.push({
       id: "done",
       label: "Done",
-      value: fmt(status.done),
+      value: String(status.done),
       unit: "points",
       hint: status.percentDone !== null ? `${status.percentDone}% of the scope` : undefined,
       tone: "default",
@@ -248,7 +249,7 @@ export function hubTiles(
     tiles.push({
       id: "done",
       label: "Done",
-      value: fmt(sprint.pointsCompleted),
+      value: String(sprint.pointsCompleted),
       unit: "points",
       hint: "When the sprint closed",
       tone: "default",
@@ -261,7 +262,7 @@ export function hubTiles(
     tiles.push({
       id: "remaining",
       label: "Remaining",
-      value: fmt(status.remaining),
+      value: String(status.remaining),
       unit: "points",
       hint: `On day ${status.lastDay}`,
       tone: "default",
@@ -378,7 +379,7 @@ export function hubTiles(
       tone: "default",
     });
   } else {
-    const diff = Math.round((status.committed - average.average) * 10) / 10;
+    const diff = addPoints(status.committed, -average.average);
     const basis = average.atLength
       ? `the last ${average.count === 1 ? "sprint" : `${average.count} sprints`} at this length`
       : average.count === 1
@@ -387,12 +388,12 @@ export function hubTiles(
     tiles.push({
       id: "average",
       label: "Plan vs average",
-      value: `${fmt(status.committed)} vs ${fmt(average.average)}`,
+      value: `${status.committed} vs ${fmt(average.average)}`,
       hint:
         diff > 0
-          ? `${fmt(diff)} over ${basis}`
+          ? `${diff} over ${basis}`
           : diff < 0
-            ? `${fmt(-diff)} under ${basis}`
+            ? `${-diff} under ${basis}`
             : `Same as ${basis}`,
       // More than 10% over what the team has been finishing.
       tone: status.committed > average.average * 1.1 ? "warning" : "default",
@@ -462,9 +463,7 @@ export function toolStatusLines(
       status.loggedDays === 0
         ? NOT_LOGGED
         : `${status.loggedDays} of ${status.lengthDays + 1} days logged`,
-    burnup: !logged
-      ? NOT_LOGGED
-      : `${fmt(status.done as number)} of ${points(status.scopeNow)} done`,
+    burnup: !logged ? NOT_LOGGED : `${status.done as number} of ${points(status.scopeNow)} done`,
     velocity:
       teamAverage.average === null
         ? noVelocityReason(teamAverage)

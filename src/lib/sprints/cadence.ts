@@ -256,7 +256,7 @@ export function usualSprintDays(
 }
 
 export interface SprintLength {
-  /** Working days: the team's working weekdays, less team holidays. At least 1. */
+  /** Working weekdays less team holidays. A shutdown can leave none. */
   workingDays: number;
   /** Working weekdays before the holidays come off. */
   weekdays: number;
@@ -297,7 +297,7 @@ export function sprintLength(
         );
       });
       return {
-        workingDays: Math.max(1, countWorkingDays(a, b, calendar)),
+        workingDays: countWorkingDays(a, b, calendar),
         weekdays: countWorkingDays(a, b, { ...calendar, holidays: [] }),
         holidays,
         source: "dates",

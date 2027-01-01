@@ -179,9 +179,9 @@ describe("sprint length", () => {
     expect(sprintLengthText(sprintLength(undefined, DEFAULT_CADENCE))).toBe(
       "Your cadence's 14-day sprint is about 10 working days."
     );
-    // A weekend-only sprint still has a length to plan with.
+    // Its review day falls on Monday. The preceding weekend gives no delivery time.
     expect(sprintLength(sprint("w", "2026-10-10", "2026-10-12"), DEFAULT_CADENCE).workingDays).toBe(
-      1
+      0
     );
     // An end before the start falls back to the cadence.
     expect(sprintLength(sprint("x", "2026-10-19", "2026-10-05"), DEFAULT_CADENCE).source).toBe(

@@ -7,6 +7,7 @@
  */
 
 import type { Story } from "@/lib/stores/workspace-types";
+import { hasStoryPoints } from "@/lib/sprints/plan";
 
 /** Not started yet: still in the backlog, or planned into a sprint and to do. */
 export function isRefinementCandidate(story: Pick<Story, "status">): boolean {
@@ -19,7 +20,7 @@ export function isRefinementCandidate(story: Pick<Story, "status">): boolean {
  * number of unsized backlog stories the Refinement page lists.
  */
 export function isUnsized(story: Pick<Story, "points">): boolean {
-  return !(typeof story.points === "number" && story.points > 0);
+  return !hasStoryPoints(story);
 }
 
 /**

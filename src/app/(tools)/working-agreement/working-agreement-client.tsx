@@ -24,7 +24,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
-import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
+import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
 import { useDayClock, useToday } from "@/hooks/use-today";
 import { generateWorkingAgreementPrompts } from "@/lib/ai-prompts/working-agreement";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -46,7 +46,7 @@ import type {
   Workspace,
 } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { canonicalZone } from "@/lib/team-time/zones";
+import { canonicalZone, wallToUtc } from "@/lib/team-time/zones";
 import {
   applyTemplate,
   isTemplateId,
@@ -199,9 +199,13 @@ export function WorkingAgreementClient() {
   const [openTemplate, setOpenTemplate] = useState<CharterTemplateId | null>(null);
   const [openKey, setOpenKey] = useState(0);
   const [fillOnOpen, setFillOnOpen] = useState(false);
+  const [sharedWeek, setSharedWeek] = useState<{ week: string; zone: string; now: Date } | null>(
+    null
+  );
   const openTemplateForm = (id: CharterTemplateId | null, fill = false) => {
     setOpenTemplate(id);
     setFillOnOpen(fill);
+    if (!fill) setSharedWeek(null);
     setOpenKey((k) => k + 1);
   };
 
@@ -211,8 +215,14 @@ export function WorkingAgreementClient() {
   const now = useDayClock();
   const [zone] = useState(browserZone);
   const teamTime: TeamTimeSource = useMemo(
-    () => ({ people: teamTimeRaw, roster: workspaceRoster, now, zone }),
-    [teamTimeRaw, workspaceRoster, now, zone]
+    () => ({
+      people: teamTimeRaw,
+      roster: workspaceRoster,
+      now,
+      zone,
+      ...(fillOnOpen && sharedWeek ? sharedWeek : {}),
+    }),
+    [teamTimeRaw, workspaceRoster, now, zone, fillOnOpen, sharedWeek]
   );
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
@@ -416,12 +426,20 @@ export function WorkingAgreementClient() {
 
   // /working-agreement?template=core-hours (Team Time's next steps and links)
   // opens that template's form; core hours start from Team Time's shared
-  // hours. The link carries no values, and nothing is saved until applied.
+  // The link identifies the displayed week and time zone, never the
+  // roster or the hours. Recompute from local data before applying.
   const onSearch = (params: URLSearchParams) => {
     const asked = params.get("template");
     if (asked === null) return;
-    dropSearchParam("template");
+    dropSearchParams(["template", "coreWeek", "coreZone"]);
     if (!isTemplateId(asked)) return;
+    const week = params.get("coreWeek") ?? "";
+    const displayZone = canonicalZone(params.get("coreZone") ?? "");
+    const anchor =
+      displayZone && /^\d{4}-\d{2}-\d{2}$/.test(week)
+        ? wallToUtc(week, "12:00", displayZone)
+        : null;
+    setSharedWeek(anchor && displayZone ? { week, zone: displayZone, now: anchor } : null);
     openTemplateForm(asked, asked === "core-hours");
   };
 

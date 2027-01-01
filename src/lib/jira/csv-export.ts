@@ -217,7 +217,17 @@ export function readJiraCsv(text: string): JiraCsvRead {
     };
   }
   const delimiter = sniffDelimiter(text);
-  const parsed = parseCsvRows(text, delimiter);
+  let unclosed: number | undefined;
+  const parsed = parseCsvRows(text, delimiter, (line) => {
+    unclosed = line;
+  });
+  if (unclosed !== undefined) {
+    return {
+      ...EMPTY,
+      delimiter,
+      problem: `Unclosed quote on line ${unclosed}. Close the quoted field before importing.`,
+    };
+  }
   if (parsed.length === 0) return EMPTY;
 
   const header = parsed[0].cells;

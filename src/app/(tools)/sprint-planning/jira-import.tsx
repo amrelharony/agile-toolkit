@@ -38,12 +38,14 @@ const SUMMARY = "cursor-pointer text-xs text-sub pointer-coarse:py-3.5";
  */
 export function JiraImport({
   stories,
+  closedSprintIds,
   storageUsed,
   onImport,
   onClose,
 }: {
   /** The stories as stored now, to match ticket keys against. */
   stories: readonly Story[];
+  closedSprintIds?: ReadonlySet<string>;
   /** The writer's storage reading (null: nothing is stored, as in the example). Read once, as the panel opens. */
   storageUsed: () => number | null;
   onImport: (preview: JiraImportPreview) => void;
@@ -67,8 +69,8 @@ export function JiraImport({
   // Read once per text; planned again as the site address is typed.
   const read = useMemo(() => readJiraCsv(text), [text]);
   const preview = useMemo(
-    () => planJiraImport(read, { stories, site: siteUrl }),
-    [read, stories, siteUrl]
+    () => planJiraImport(read, { stories, site: siteUrl, closedSprintIds }),
+    [read, stories, siteUrl, closedSprintIds]
   );
   const roomProblem = useMemo(
     () =>

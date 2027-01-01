@@ -143,10 +143,11 @@ export function withAnswer(
   slotId: string,
   answer: TeamTimeAnswer | null,
   now: string,
-  aliases: readonly string[] = []
+  aliases: readonly string[] = [],
+  personId?: string
 ): TeamTimePoll {
-  const answers = poll.answers.map((a) => ({ name: a.name, picks: { ...a.picks } }));
-  const at = answerRowIndex(answers, [name, ...aliases]);
+  const answers = poll.answers.map((a) => ({ ...a, picks: { ...a.picks } }));
+  const at = answerRowIndex(answers, [name, ...aliases], personId);
   let row = at >= 0 ? answers[at] : undefined;
   if (row && nameKey(row.name) !== nameKey(name)) row.name = name.trim();
   if (!row) {
@@ -154,6 +155,7 @@ export function withAnswer(
     row = { name: name.trim(), picks: {} };
     answers.push(row);
   }
+  if (personId) row.personId = personId;
   if (answer === null) delete row.picks[slotId];
   else row.picks[slotId] = answer;
   return {
@@ -193,7 +195,7 @@ export function withoutSlot(poll: TeamTimePoll, slotId: string, now: string): Te
       .map((a) => {
         const picks = { ...a.picks };
         delete picks[slotId];
-        return { name: a.name, picks };
+        return { ...a, picks };
       })
       .filter((a) => Object.keys(a.picks).length > 0),
     updatedAt: now,

@@ -22,6 +22,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HandoffRef, RootCauseAnalysis } from "@/lib/stores/workspace-types";
 import { shortText } from "@/lib/utils/cut-text";
 import { undoable } from "@/lib/utils/undoable";
+import { sameJson } from "@/lib/sync/merge-changes";
+import { undoNote } from "@/lib/utils/undo-note";
 import { ROOT_CAUSE_ID_PREFIX, blankAnalysis, readAnalyses } from "@/lib/root-cause/model";
 import type { HandoffRoute, HandoffSource } from "../types";
 
@@ -95,6 +97,7 @@ export const rootCauseRoute: RootCauseRoute = {
   remove: (id) => {
     if (find(id)) useWorkspaceStore.getState().removeRootCauseAnalysis(id);
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   // Done once the team has named the root cause and agreed what to change.
   isDone: (id) => {
@@ -113,6 +116,7 @@ export function openRootCause(src: HandoffSource): { id: string; created: boolea
   const existing = analysisFrom(src.sourceRef);
   if (existing) return { id: existing.id, created: false };
   let id = "";
+  let original: unknown;
   undoable({
     label: rootCauseRoute.doneLabel,
     description: `“${shortText(src.title, 40)}”`,
@@ -121,8 +125,15 @@ export function openRootCause(src: HandoffSource): { id: string; created: boolea
     id: `handoff:root-cause:${nanoid(6)}`,
     apply: () => {
       id = rootCauseRoute.send(src);
+      original = rootCauseRoute.snapshot(id);
     },
-    revert: () => rootCauseRoute.remove(id),
+    revert: () => {
+      if (rootCauseRoute.exists(id) && !sameJson(original, rootCauseRoute.snapshot(id))) {
+        undoNote("Kept the analysis because it changed after it was opened.");
+        return;
+      }
+      rootCauseRoute.remove(id);
+    },
   });
   return { id, created: true };
 }

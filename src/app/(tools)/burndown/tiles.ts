@@ -66,7 +66,12 @@ export function projectionTile(
   burn: BurnSeries,
   day: number | null,
   onTime: boolean | null,
-  { cantTell, noProjection, settled }: Pick<BurnStatus, "cantTell" | "noProjection" | "settled">,
+  {
+    cantTell,
+    noProjection,
+    settled,
+    openAtZero,
+  }: Pick<BurnStatus, "cantTell" | "noProjection" | "settled" | "openAtZero">,
   noTrend: string
 ): BurnTile {
   if (settled && !cantTell && day === null && burn.remaining !== null && burn.remaining > 0) {
@@ -77,7 +82,14 @@ export function projectionTile(
     return { id, label, value, hint, tone: warn ? "warning" : "default", empty: !warn };
   }
   if (cantTell) {
-    return { id, label, value: "Can't tell yet", hint: CANT_TELL, tone: "default", empty: true };
+    return {
+      id,
+      label,
+      value: "Can't tell yet",
+      hint: openAtZero ?? CANT_TELL,
+      tone: "default",
+      empty: true,
+    };
   }
   if (day === null) {
     return {
@@ -119,7 +131,7 @@ export function burndownTiles(sprint: Sprint, burn: BurnSeries, status: BurnStat
       : {
           id: "remaining",
           label: "Remaining",
-          value: fmt(burn.remaining),
+          value: String(burn.remaining),
           unit: "points",
           hint: `On day ${burn.lastDay} · ${fromWhere(burn)}${unpointed}`,
           tone: "default",
@@ -129,7 +141,7 @@ export function burndownTiles(sprint: Sprint, burn: BurnSeries, status: BurnStat
         id: "gap",
         label: "Pace vs ideal",
         value: "Can't tell yet",
-        hint: CANT_TELL,
+        hint: status.openAtZero ?? CANT_TELL,
         tone: "default",
         empty: true,
       }
@@ -148,8 +160,8 @@ export function burndownTiles(sprint: Sprint, burn: BurnSeries, status: BurnStat
       : {
           id: "done",
           label: "Done",
-          value: fmt(burn.done),
-          unit: `of ${fmt(burn.scopeNow)} points`,
+          value: String(burn.done),
+          unit: `of ${burn.scopeNow} points`,
           hint:
             status.completionPct === null
               ? "No scope yet"

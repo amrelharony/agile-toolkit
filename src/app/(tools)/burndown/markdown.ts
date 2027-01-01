@@ -66,7 +66,7 @@ export function sprintLine(sprint: Sprint, burn: BurnSeries): string {
   const days = `${burn.lengthDays} days (${burn.workingDays} working days)`;
   const plan =
     burn.committed > 0
-      ? `${fmt(burn.committed)} points committed over ${days}`
+      ? `${burn.committed} points committed over ${days}`
       : `no commitment recorded, ${days}`;
   return `**Sprint:** ${mdCell(sprint.name)}: ${plan}, starting ${mdIsoDate(sprint.startDate)}`;
 }
@@ -110,14 +110,14 @@ export function burndownMarkdown(
       status.completionPct === null ? "" : ` (${status.completionPct}% of the scope done)`;
     lines.push(
       "",
-      `**Day ${burn.lastDay}:** ${fmt(burn.remaining)} points left, ideal ${fmt(
+      `**Day ${burn.lastDay}:** ${burn.remaining} points left, ideal ${fmt(
         status.idealRemaining
       )}: ${(status.gapLabel ?? "").toLowerCase()}${pct}`
     );
     lines.push(
       `**Projected finish:** ${
         status.cantTell
-          ? "Can't tell yet (open stories have no points)"
+          ? (status.openAtZero ?? "Can't tell yet (open stories have no points)")
           : status.projectedFinishDay === null
             ? noDay(burn, status)
             : `${dayAndDate(sprint, status.projectedFinishDay)}${
@@ -131,9 +131,7 @@ export function burndownMarkdown(
   }
   const churn = churnLine(burn);
   lines.push(
-    `**Scope:** ${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${fmt(burn.initialScope)} → ${fmt(
-      burn.scopeNow
-    )})`
+    `**Scope:** ${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${burn.initialScope} → ${burn.scopeNow})`
   );
 
   const moves = burn.days.filter((d) => d.added > 0 || d.removed > 0 || d.scopeChangeFlag);
@@ -143,10 +141,7 @@ export function burndownMarkdown(
       "## Scope changes",
       "",
       ...moves.map((d) => {
-        const what = [
-          d.added > 0 ? `+${fmt(d.added)}` : "",
-          d.removed > 0 ? `−${fmt(d.removed)}` : "",
-        ]
+        const what = [d.added > 0 ? `+${d.added}` : "", d.removed > 0 ? `−${d.removed}` : ""]
           .filter(Boolean)
           .join(" ");
         return `- Day ${d.day}${what ? `: ${what} points` : ""}${d.note ? ` (${mdCell(d.note)})` : ""}`;
@@ -164,8 +159,8 @@ export function burndownMarkdown(
       (d) =>
         `| ${d.day} | ${d.date ? mdIsoDate(d.date) : ""} | ${d.off ? OFF[d.off] : ""} | ${fmt(
           d.ideal
-        )} | ${d.remaining === null ? "—" : fmt(d.remaining)} | ${d.added ? fmt(d.added) : ""} | ${
-          d.removed ? fmt(d.removed) : ""
+        )} | ${d.remaining === null ? "—" : String(d.remaining)} | ${d.added ? String(d.added) : ""} | ${
+          d.removed ? String(d.removed) : ""
         } | ${mdCell(d.note)} |`
     )
   );

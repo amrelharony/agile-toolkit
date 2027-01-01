@@ -16,6 +16,7 @@ import {
   bandRank,
   doraBand,
   formatHours,
+  measurement,
   type DoraBand,
   type DoraMetric,
 } from "./bands";
@@ -197,7 +198,7 @@ export const reworkRateOf = (s: Pick<DoraSample, "reworkRate" | "deployFreqPerWe
 /** Its name everywhere, and its value as the scorecard shows it. */
 export const REWORK_LABEL = "Deployment rework rate";
 export const reworkText = (rate: number | null): string =>
-  rate === null ? "—" : `${Math.round(rate * 1000) / 10}%`;
+  rate === null ? "—" : `${measurement(rate * 100)}%`;
 
 /** How a sample falls short of its whole quarter (see `sampleCoverage`). */
 export type SampleCoverage = "running" | "early";

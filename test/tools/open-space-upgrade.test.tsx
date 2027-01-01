@@ -650,6 +650,24 @@ describe("the marketplace", () => {
       expect(stored()!.sessions[0].notes).toEqual([...(list[0].notes ?? []), "Mondays"]);
     };
 
+    it("keeps both sessions and explains the six-action limit conflict", () => {
+      const list = sessions.map((s) => ({
+        ...s,
+        actions: [1, 2, 3].map((n) => action(s.id + n, "Task " + n)),
+      }));
+      seed(event({ sessions: list }));
+      renderPage();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+      );
+      fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+        target: { value: "a" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("6 actions. One session can hold 5");
+      expect(stored()?.sessions).toEqual(list);
+    });
+
     it("puts them back as they were, in their order", () => {
       merged();
       undo(/^Merged/);

@@ -46,6 +46,7 @@ import {
   boardWipLimit,
   cfdMetrics,
   daysText,
+  throughputText,
   flowView,
   littlesLawWorking,
   rangeDays,
@@ -519,7 +520,9 @@ export function CFDClient() {
                     <StatCard
                       label="Throughput"
                       value={
-                        metrics.throughputPerDay === null ? "—" : fmt(metrics.throughputPerDay, 2)
+                        metrics.throughputPerDay === null
+                          ? "—"
+                          : throughputText(metrics.throughputPerDay)
                       }
                       unit={
                         metrics.throughputPerDay === null ? undefined : `${itemNoun(view)} a day`

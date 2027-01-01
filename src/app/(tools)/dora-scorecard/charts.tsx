@@ -92,7 +92,7 @@ export function MetricTrendChart({ metric, data }: { metric: DoraMetric; data: D
         {/* Rounded: a rate kept as 0.07 plots as 7.000000000000001. */}
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
-          formatter={(v) => (typeof v === "number" ? fmt(v, 2) : v)}
+          formatter={(v) => (typeof v === "number" ? fmt(v, 6) : v)}
         />
         {BOUNDARIES.map((b) => (
           <ReferenceLine

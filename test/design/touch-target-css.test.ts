@@ -45,6 +45,19 @@ function rule(selector: string): number {
   return at;
 }
 
+it("leaves WebKit's viewport scrollbar native on touch screens", () => {
+  // A 6px styled bar took 6px from the visible width on mobile WebKit
+  // without shrinking the page, so even an empty page scrolled sideways.
+  postcss.parse(css).walkRules(/^::-webkit-scrollbar/, (rule) => {
+    const media = rule.parent;
+    expect(media?.type).toBe("atrule");
+    if (media?.type === "atrule") {
+      expect(media.name).toBe("media");
+      expect(media.params).toMatch(/\(pointer:\s*fine\)/);
+    }
+  });
+});
+
 describe("touch-target CSS order", () => {
   it("emits min-touch-coarse after Button sm's min-h-[36px], so it wins on touch", () => {
     // Mobile audit #29: in @layer components the utility won and a small

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { CSSProperties } from "react";
+import { useLayoutEffect, type CSSProperties } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 /**
@@ -108,6 +108,8 @@ function cssPx(
     .replace(/env\([^)]*\)/g, "0px")
     .replace(/var\(--shell-notice-h, 0px\)/g, `${notices}px`)
     .replace(/var\(--header-h, 56px\)/g, `${(HEADER_H / 16) * rem}px`)
+    // On a page: where the header ends with no notice up.
+    .replace(/var\(--below-header, ([\d.]+px)\)/g, "$1")
     .replace(/(\d+(?:\.\d+)?)rem/g, (_, n: string) => `${Number(n) * rem}px`)
     .replace(/100%/g, `${screenH}px`)
     .replace(/(\d+(?:\.\d+)?)vh/g, (_, n: string) => `${(Number(n) * screenH) / 100}px`)
@@ -251,16 +253,23 @@ afterEach(() => {
 });
 
 describe("Data Saver", () => {
-  it("starts his figure on the first interaction, not on a timer", async () => {
+  it.each([
+    { saveData: true },
+    { effectiveType: "slow-2g" },
+    { effectiveType: "2g" },
+    { effectiveType: "3g" },
+  ])("waits for input on %o even if the browser restores the scroll position", async (line) => {
     stubScreen({ phone: true });
-    setSaveData(true);
+    Object.defineProperty(navigator, "connection", { value: line, configurable: true });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     render(<MascotAssistant />);
     // Long after load, nobody has touched the page: still the launcher.
-    act(() => {
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
       vi.advanceTimersByTime(10_000);
     });
     expect(screen.queryByTestId("mascot-sprite")).toBeNull();
+    expect(amrButton()).toBeEnabled();
 
     // The first tap brings him (after an idle moment).
     act(() => {
@@ -497,6 +506,51 @@ describe("stepping aside", () => {
     document.querySelectorAll("[data-test-control]").forEach((n) => n.remove());
   });
 
+  it("leaves Team Time's zone picker usable while the phone launcher waits for its figure", () => {
+    stubScreen({ phone: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The reported 390 x 844 layout at our test viewport's bottom-right edge.
+    const zone = document.createElement("select");
+    zone.setAttribute("data-test-control", "");
+    const box = { left: 16, top: VH - 54, width: VW - 70, height: 44 };
+    vi.spyOn(zone, "getBoundingClientRect").mockReturnValue({
+      ...box,
+      x: box.left,
+      y: box.top,
+      right: box.left + box.width,
+      bottom: box.top + box.height,
+      toJSON: () => ({}),
+    });
+    document.body.appendChild(zone);
+    let checked = false;
+    let firstLayout = false;
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: (x: number, y: number) => {
+        checked = true;
+        return x >= box.left &&
+          x <= box.left + box.width &&
+          y >= box.top &&
+          y <= box.top + box.height
+          ? [zone, document.body]
+          : [document.body];
+      },
+    });
+    // Rendering Library also flushes passive effects. Check the first layout
+    // separately so a tap during the previous frame cannot reach the launcher.
+    function FirstFrame() {
+      useLayoutEffect(() => {
+        firstLayout = checked;
+      }, []);
+      return <MascotAssistant />;
+    }
+    render(<FirstFrame />);
+    expect(firstLayout).toBe(true);
+    expect(amrButton()).toHaveAttribute("data-launcher");
+    // A first tap near the native arrow should reach the field before any interaction.
+    expect(parseFloat(amrButton().style.bottom.replace(/^calc\(/, ""))).toBeGreaterThanOrEqual(32);
+  });
+
   it("moves off the retro timer's Start button, and comes home once it's gone", async () => {
     stubScreen({ phone: true });
     // The timer's Start, where his figure stands at 360x640: [278,547,45x44].
@@ -530,7 +584,7 @@ describe("stepping aside", () => {
       window.dispatchEvent(new Event("pointerdown"));
     });
     await screen.findByTestId("mascot-sprite", {}, { timeout: 2000 });
-    expect(amrButton().style.right).toContain("safe-area-inset-right");
+    expect(amrButton().style.left).toContain("safe-area-inset-left");
 
     // A step up still covers Start; the other side is clear.
     await waitFor(() => expect(amrButton().style.left).toContain("safe-area-inset-left"), {
@@ -798,6 +852,56 @@ describe("stepping aside", () => {
     expect(useMascotStore.getState().placed).toEqual({ side: "right", edge: "bottom" });
     expect(useMascotStore.getState().lift).toBe(0);
     act(() => useBubbleStore.setState({ current: null }));
+  });
+
+  it("keeps the Team Dashboard link clickable with a mouse before and after the figure loads", async () => {
+    stubScreen({ phone: false, coarse: false });
+    vi.stubGlobal("innerWidth", 1280);
+    vi.stubGlobal("innerHeight", 810);
+    const main = document.createElement("main");
+    main.setAttribute("data-test-control", "");
+    const go = document.createElement("a");
+    go.href = "/health-check";
+    go.textContent = "Go";
+    main.appendChild(go);
+    document.body.appendChild(main);
+    const rect = { left: 1164, top: 751, width: 67, height: 36 };
+    const right = rect.left + rect.width;
+    const bottom = rect.top + rect.height;
+    vi.spyOn(go, "getBoundingClientRect").mockReturnValue({
+      ...rect,
+      x: rect.left,
+      y: rect.top,
+      right,
+      bottom,
+      toJSON: () => ({}),
+    } as DOMRect);
+    let inView = true;
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: (x: number, y: number) =>
+        inView && x >= rect.left && x <= right && y >= rect.top && y <= bottom
+          ? [go, main, document.body]
+          : [document.body],
+    });
+
+    render(<MascotAssistant />);
+    const offset = () => parseFloat(amrButton().style.bottom.replace(/^calc\(/, ""));
+    expect(amrButton()).toHaveAttribute("data-launcher");
+    expect(amrButton().style.right).not.toBe("");
+    expect(offset()).toBeGreaterThanOrEqual(48);
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("pointerup"));
+    });
+    await screen.findByTestId("mascot-sprite", {}, { timeout: 2000 });
+    await waitFor(() => expect(offset()).toBeGreaterThanOrEqual(48));
+    expect(amrButton().style.right).not.toBe("");
+    inView = false;
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    await waitFor(() => expect(offset()).toBeLessThan(48), { timeout: 2000 });
   });
 
   it("with a mouse, moves only off the control the keyboard is on, and comes home after", async () => {

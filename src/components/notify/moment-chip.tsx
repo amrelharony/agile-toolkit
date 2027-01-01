@@ -12,6 +12,7 @@ import { Award, Crown, Flag, Sparkles, TrendingUp, X, type LucideIcon } from "lu
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { APP_RAIL_VAR } from "@/lib/layout/amr-sheet";
+import { BELOW_HEADER } from "@/lib/layout/shell-notices";
 import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
 import { useAgentStore } from "@/lib/agent/store";
 // Not amr-geometry: the chip is in the static shell, and amr-corner has no imports.
@@ -53,7 +54,7 @@ export function momentChipPosition(corner: MascotCorner, phone: boolean, lift = 
   if (phone) {
     return {
       ...(top
-        ? { top: `calc(var(--header-h, 56px) + var(--amr-band-top, 0px) + ${8 + up}px)` }
+        ? { top: `calc(${BELOW_HEADER} + var(--amr-band-top, 0px) + ${8 + up}px)` }
         : {
             bottom: `calc(var(--amr-band-bottom, env(safe-area-inset-bottom, 0px)) + ${8 + up}px)`,
           }),
@@ -61,7 +62,7 @@ export function momentChipPosition(corner: MascotCorner, phone: boolean, lift = 
     };
   }
   return {
-    ...(top ? { top: `calc(var(--header-h, 56px) + ${24 + up}px)` } : { bottom: 24 + up }),
+    ...(top ? { top: `calc(${BELOW_HEADER} + ${24 + up}px)` } : { bottom: 24 + up }),
     // On his left from md, past the app's rail, as he is (lib/layout/amr-sheet).
     ...(left
       ? { left: `calc(${DESKTOP_SIDE_PX}px + var(${APP_RAIL_VAR}, 0px))` }

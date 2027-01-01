@@ -301,6 +301,15 @@ function storyBefore(story: Story, history: readonly StoryStatusChange[], at: st
  */
 function droppedIntoDone(story: Story, recorded: readonly FlowMove[]): boolean {
   if (sprintStage(story.status) !== "done" || !valid(story.startedAt)) return false;
+  // Old history imports predate explicit transitions. They supply a start
+  // only when the file actually has one, even when both dates are identical.
+  if (
+    !recorded.length &&
+    (story.importedPoints !== undefined ||
+      story.sprintHistory?.some((m) => m.imported) ||
+      (story.sourceRef && ["jira", "azure", "linear", "other"].includes(story.sourceRef.tool)))
+  )
+    return false;
   const started = Date.parse(story.startedAt);
   for (let i = recorded.length - 1; i >= 0; i--) {
     const m = recorded[i];

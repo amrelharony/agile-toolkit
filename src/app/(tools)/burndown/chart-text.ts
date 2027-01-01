@@ -55,7 +55,7 @@ export function burndownChartText(rows: readonly BurndownTextRow[]): ChartText {
     summary =
       logged.length === 1
         ? `${plural(last.actual, "point")} remaining on day ${last.day}; ${position}.`
-        : `Remaining points ${move(first.actual, last.actual)} over ${plural(
+        : `Remaining points ${move(first.actual, last.actual, String)} over ${plural(
             last.day - first.day,
             "day"
           )}; ${position}.`;
@@ -76,9 +76,9 @@ export function burndownChartText(rows: readonly BurndownTextRow[]): ChartText {
   const tableRows = rows.map((r) => [
     r.day,
     cell(r.ideal),
-    cell(r.actual),
+    r.actual ?? NO_VALUE,
     ...(hasMoves
-      ? [r.added ? `+${fmt(r.added)}` : NO_VALUE, r.removed ? `−${fmt(r.removed)}` : NO_VALUE]
+      ? [r.added ? `+${r.added}` : NO_VALUE, r.removed ? `−${r.removed}` : NO_VALUE]
       : []),
     ...(hasForecast
       ? [
@@ -139,7 +139,7 @@ export function burnChartText(rows: readonly BurndownTextRow[], ctx: BurnTextCon
   if (read.length === 0) {
     summary = ctx.dated
       ? `Nothing has burned down yet; ${falls}.${offDays}`
-      : `${fmt(ctx.done)} of ${points(ctx.scope)} done; set the sprint's dates to see the burndown by day.`;
+      : `${ctx.done} of ${points(ctx.scope)} done; set the sprint's dates to see the burndown by day.`;
   } else if (read.length === 1 && end.day === 0) {
     summary = `${points(end.actual)} left on day 0; ${falls}.${offDays}`;
   } else if (n > 0 && end.actual <= 0) {

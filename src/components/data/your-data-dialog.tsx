@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Check, Download, HardDrive, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,10 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { RestoreInventory } from "@/components/data/restore-inventory";
 import {
   collectBackup,
+  isBackupKey,
   parseBackup,
+  sameBackupWork,
+  savedDataBytes,
   restoreBackup,
   restoreKeeps,
   RestoreWriteError,
@@ -181,8 +184,11 @@ function skippedNote(skipped: readonly SkippedEntry[], isOwner: boolean): string
 
 /** A picked file, parsed, waiting on the confirmation. */
 interface PendingRestore {
+  filename: string;
   backup: BackupFileV1;
   skipped: SkippedEntry[];
+  snapshot: BackupFileV1;
+  needsReview: boolean;
   /** What it holds against what this browser holds now (audit D02/S12). */
   inventory: InventoryRow[];
 }
@@ -231,6 +237,8 @@ export function YourDataDialog({
   const fileRef = useRef<HTMLInputElement>(null);
   // Whether the dialog is still on screen when the account's answer comes.
   const shownRef = useRef(open);
+  // A large or cloud-backed file can finish after another has been chosen.
+  const fileSelection = useRef<symbol | null>(null);
   const [info, setInfo] = useState<StorageInfo>({ usedBytes: null, persisted: null });
   // Follows a download made here or anywhere else on the page.
   const lastBackup = useLastBackupAt();
@@ -238,6 +246,20 @@ export function YourDataDialog({
   const { flash, isFlashing } = useFlash();
   const downloaded = isFlashing();
   const [pending, setPending] = useState<PendingRestore | null>(null);
+  // Other tabs can save while this dialog is open. Count changes are only
+  // one case. Recheck the actual values even if no storage event got here.
+  const previewCurrent = useCallback(() => {
+    if (!pending) return false;
+    const snapshot = collectBackup();
+    if (sameBackupWork(pending.snapshot, snapshot)) return true;
+    setPending({
+      ...pending,
+      snapshot,
+      inventory: backupInventory(pending.backup, snapshot.keys),
+      needsReview: true,
+    });
+    return false;
+  }, [pending]);
   const [error, setError] = useState<string | null>(null);
   // The error is about the picked file itself: it isn't a backup this can read.
   const [fileRefused, setFileRefused] = useState(false);
@@ -257,20 +279,44 @@ export function YourDataDialog({
   useEffect(() => {
     if (!open) return;
     setError(null);
-    const storage = navigator.storage;
-    void (async () => {
-      const [estimate, persisted] = await Promise.all([
-        storage?.estimate?.().catch(() => null),
-        storage?.persisted?.().catch(() => null),
-      ]);
-      setInfo({ usedBytes: estimate?.usage ?? null, persisted: persisted ?? null });
-    })();
+    let stopped = false;
+    void (async () => navigator.storage?.persisted?.())()
+      .catch(() => null)
+      .then((persisted) => {
+        if (!stopped) setInfo((prev) => ({ ...prev, persisted: persisted ?? null }));
+      });
+    return () => {
+      stopped = true;
+    };
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+    const refresh = () => {
+      previewCurrent();
+      const usedBytes = savedDataBytes();
+      setInfo((prev) => (prev.usedBytes === usedBytes ? prev : { ...prev, usedBytes }));
+    };
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === null || isBackupKey(event.key)) refresh();
+    };
+    refresh();
+    window.addEventListener("storage", storageChanged);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("storage", storageChanged);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [open, previewCurrent]);
+
+  useEffect(() => {
     shownRef.current = open;
+    if (!open) setPending(null);
     return () => {
       shownRef.current = false;
+      fileSelection.current = null;
     };
   }, [open]);
 
@@ -282,14 +328,29 @@ export function YourDataDialog({
 
   /** From the restore confirmation: keep what's here before it's replaced (audit S12). */
   const downloadFirst = () => {
+    previewCurrent();
     const { items, partial } = downloadBackup();
     if (!partial) flash(`Backup of what's here downloaded: ${itemCount(items)} saved.`, "first");
   };
-  const downloadedFirst = isFlashing("first");
+  const downloadedFirst = !pending?.needsReview && isFlashing("first");
 
   const pickFile = async (file: File) => {
+    const selection = Symbol();
+    fileSelection.current = selection;
+    const stillSelected = () => shownRef.current && selection === fileSelection.current;
+    setPending(null);
     setError(null);
-    const result = parseBackup(await file.text());
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      if (!stillSelected()) return;
+      setFileRefused(true);
+      showError("This file could not be read. Choose a readable toolkit backup.");
+      return;
+    }
+    if (!stillSelected()) return;
+    const result = parseBackup(text);
     setFileRefused(!result.ok);
     if (!result.ok) {
       showError(result.error);
@@ -305,8 +366,16 @@ export function YourDataDialog({
       return;
     }
     // What's here now as a download takes it: storage, with what didn't save.
-    const inventory = backupInventory(result.backup, collectBackup().keys);
-    setPending({ backup: result.backup, skipped: result.skipped, inventory });
+    const snapshot = collectBackup();
+    const inventory = backupInventory(result.backup, snapshot.keys);
+    setPending({
+      filename: file.name,
+      backup: result.backup,
+      skipped: result.skipped,
+      inventory,
+      snapshot,
+      needsReview: false,
+    });
   };
 
   /** The owner's restore stopped: say why here, and in a toast if the dialog was closed meanwhile. */
@@ -407,10 +476,11 @@ export function YourDataDialog({
 
           <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-3 text-sm">
             <div>
-              <dt className="text-xs text-sub">Stored in this browser</dt>
+              <dt className="text-xs text-sub">Saved data in this browser</dt>
               <dd className="font-medium text-text">
-                {info.usedBytes === null ? "—" : formatBytes(info.usedBytes)}
+                {info.usedBytes === null ? "Unavailable" : formatBytes(info.usedBytes)}
               </dd>
+              <dd className="text-xs text-sub">Size of saved text included in backups</dd>
             </div>
             <div>
               <dt className="text-xs text-sub">Last backup</dt>
@@ -525,10 +595,21 @@ export function YourDataDialog({
         }
         confirmLabel="Restore backup"
         picture={AMR_BACKUP}
+        beforeConfirm={previewCurrent}
+        confirmDisabled={pending?.needsReview}
         onConfirm={restore}
       >
         {pending && (
           <div className="space-y-3">
+            <p className="break-all text-sm text-sub">
+              Selected file <bdi className="font-medium text-text">{pending.filename}</bdi>
+            </p>
+            {pending.needsReview && (
+              <p role="alert" className="text-sm font-medium text-text">
+                Your data changed while this preview was open. Review the updated comparison. An
+                earlier download may be missing edits, even if the counts match.
+              </p>
+            )}
             <RestoreInventory rows={pending.inventory} />
             <Button
               type="button"
@@ -540,6 +621,18 @@ export function YourDataDialog({
               {downloadedFirst ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
               {downloadedFirst ? "Downloaded what's here" : "Download what's here first"}
             </Button>
+            {pending.needsReview && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (previewCurrent()) setPending({ ...pending, needsReview: false });
+                }}
+              >
+                I reviewed the changes
+              </Button>
+            )}
           </div>
         )}
       </ConfirmDialog>

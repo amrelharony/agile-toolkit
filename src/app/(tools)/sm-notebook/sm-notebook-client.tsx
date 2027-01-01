@@ -66,6 +66,64 @@ import { WeekView, type KeptSummary, type OpenRead } from "./week-view";
 // returns a fresh array each call.
 const NONE: NotebookEntry[] = [];
 
+// Build every outbound format from the very same selection as the cards.
+function NotebookActions({
+  notes,
+  today,
+  week,
+  filtered,
+}: {
+  notes: readonly NotebookEntry[];
+  today: string;
+  week?: string;
+  filtered?: boolean;
+}) {
+  const sorted = useMemo(() => [...notes].sort(compareNotes), [notes]);
+  const csvData = {
+    headers: ["Date", "Title", "Event", "Tags", "About", "Note", "Sent to"],
+    rows: sorted.map((e) => [
+      e.date,
+      e.title ?? "",
+      eventLabel(e.event),
+      e.tags.join(", "),
+      linkedToolOf(e)?.name ?? "",
+      e.body,
+      (e.sentTo ?? []).map((l) => l.route).join(", "),
+    ]),
+  };
+  const markdown = notebookToMarkdown(notes);
+  const weekStart = week ?? weekStartOf(today);
+  const promptConfig = useMemo(
+    () => ({
+      toolName: "Scrum Master Notebook",
+      prompts: generateSmNotebookPrompts({ entries: notes, weekStart, today }),
+    }),
+    [notes, weekStart, today]
+  );
+  if (!notes.length) return null;
+  const count = `${notes.length} ${notes.length === 1 ? "note" : "notes"}`;
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      <p className="text-xs text-sub">
+        Exports, share links and prompts use{" "}
+        {week
+          ? `${count} from this week`
+          : filtered
+            ? `only the ${count} matching your filters`
+            : `all ${count}`}
+        .
+      </p>
+      <AiPromptGenerator config={promptConfig} />
+      <ExportButton
+        filename="sm-notebook"
+        csvData={csvData}
+        jsonData={sorted}
+        markdown={markdown}
+      />
+    </div>
+  );
+}
+
 /**
  * Scrum Master Notebook: the coach's own dated notes on the team (the
  * workspace's notebookEntries, NotebookEntry), written fast from a form or a
@@ -295,31 +353,6 @@ export function SmNotebookClient() {
     },
   });
 
-  /* ── Exports ── */
-
-  const sorted = useMemo(() => [...notes].sort(compareNotes), [notes]);
-  const csvData = {
-    headers: ["Date", "Title", "Event", "Tags", "About", "Note", "Sent to"],
-    rows: sorted.map((e) => [
-      e.date,
-      e.title ?? "",
-      eventLabel(e.event),
-      e.tags.join(", "),
-      linkedToolOf(e)?.name ?? "",
-      e.body,
-      (e.sentTo ?? []).map((l) => l.route).join(", "),
-    ]),
-  };
-  const markdown = notebookToMarkdown(notes);
-  const weekStart = weekStartOf(today);
-  const promptConfig = useMemo(
-    () => ({
-      toolName: "Scrum Master Notebook",
-      prompts: generateSmNotebookPrompts({ entries: notes, weekStart, today }),
-    }),
-    [notes, weekStart, today]
-  );
-
   return (
     <ToolPageWrapper
       toolId="sm-notebook"
@@ -396,18 +429,6 @@ export function SmNotebookClient() {
           )
         ) : (
           <>
-            {/* The AI prompts (shown in a dialog) and the exports carry every note's text. */}
-            {!presenting && (
-              <div className="flex flex-wrap items-center justify-end gap-3">
-                <AiPromptGenerator config={promptConfig} />
-                <ExportButton
-                  filename="sm-notebook"
-                  csvData={csvData}
-                  jsonData={sorted}
-                  markdown={markdown}
-                />
-              </div>
-            )}
             <Tabs defaultValue="notes">
               <TabsList className="mb-4 h-auto border border-border bg-surface-deep">
                 <TabsTrigger value="notes" className="gap-2 pointer-coarse:min-h-11">
@@ -420,7 +441,15 @@ export function SmNotebookClient() {
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="notes">
-                <NotesView notes={notes} today={today} cards={cards} />
+                <NotesView
+                  notes={notes}
+                  today={today}
+                  cards={cards}
+                  presenting={presenting}
+                  actions={(entries, filtered) => (
+                    <NotebookActions notes={entries} today={today} filtered={filtered} />
+                  )}
+                />
               </TabsContent>
               <TabsContent value="week">
                 <WeekView
@@ -429,6 +458,9 @@ export function SmNotebookClient() {
                   cards={cards}
                   openRead={openRead}
                   onKeep={keepSummary}
+                  actions={(entries, week) => (
+                    <NotebookActions notes={entries} today={today} week={week} />
+                  )}
                 />
               </TabsContent>
             </Tabs>

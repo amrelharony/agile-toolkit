@@ -99,7 +99,7 @@ export function RunRound({
   readOnly,
 }: RunRoundProps) {
   const availability = useVoteRoomsAvailable();
-  const [counting, setCounting] = useState(false);
+  const [counting, setCounting] = useState<boolean | null>(null);
   const [cardsOpen, setCardsOpen] = useState(false);
   // The room has ended (End room, idle, its limit): its ended panel shows
   // until Close, so nothing here may call it open.
@@ -119,6 +119,7 @@ export function RunRound({
     <RoundNote preset={preset} result={result} />
   );
   const choice = round?.kind === "choice" ? round.sheet : null;
+  const multiple = choice?.mode === "multi" || choice?.mode === "dots";
   const liveOff = !availability.available && availability.reason !== "auth-pending";
 
   const base = {
@@ -152,13 +153,15 @@ export function RunRound({
         oneScreen: {
           description: anonymous
             ? "Collect paper slips, so nobody's answer is seen, count them, then type the totals here."
-            : "Count hands, or the cards people hold up, then type the totals here.",
+            : multiple
+              ? "Count raised hands for each option separately, then enter the totals."
+              : "Count hands, or the cards people hold up, then type the totals here.",
           action: (
             <Button
               type="button"
               variant="outline"
               className="gap-1.5"
-              aria-expanded={counting}
+              aria-expanded={!!counting}
               onClick={() => setCounting((c) => !c)}
             >
               <Calculator aria-hidden="true" />
@@ -200,7 +203,7 @@ export function RunRound({
             o.hint ? { text: o.text, hint: o.hint } : { text: o.text }
           )
         : [];
-  const cardsOk = preset.cards && cardAnswers.length > 0 && !blockedReason;
+  const cardsOk = preset.cards && !multiple && cardAnswers.length > 0 && !blockedReason;
 
   return (
     <div className="space-y-4">
@@ -220,15 +223,21 @@ export function RunRound({
       <PairGridPictureProvider url={pictureUrl}>
         <VoteRoundPanel {...panel} />
       </PairGridPictureProvider>
-      {choice && !blockedReason && (counting || liveOff) && (
-        <CountHands
-          key={choice.id + choice.options.map((o) => o.text).join("|")}
-          sheet={choice}
-          minN={formatMinN}
-          slips={anonymous}
-          onSave={onSaveCounts}
-          disabled={readOnly}
-        />
+      {choice && !blockedReason && (counting !== null || liveOff) && (
+        <div hidden={!counting && !liveOff}>
+          <CountHands
+            key={JSON.stringify([
+              choice.id,
+              choice.mode,
+              choice.options.map((o) => [o.id, o.text]),
+            ])}
+            sheet={choice}
+            minN={formatMinN}
+            slips={anonymous}
+            onSave={onSaveCounts}
+            disabled={readOnly}
+          />
+        </div>
       )}
 
       <div className="space-y-2 rounded-lg border border-border bg-surface-deep p-3">
@@ -237,17 +246,19 @@ export function RunRound({
           Hold-up cards
         </h3>
         <p className="text-sm text-sub">
-          {preset.cards
-            ? `No room and no network: each person opens this page on their phone and sets up ${preset.name} too (for your own options, the same list), then opens the cards and picks one. They hold the phone up when you say show; count them, then type the totals above.`
-            : anonymous
-              ? `${preset.name} keeps each answer anonymous, and a card held up shows the room who picked what. Run it in a live room, or on paper slips you collect and count.`
-              : preset.kind === "pair"
-                ? preset.editable === "picture"
-                  ? `${preset.name} puts each answer on a picture, which a card can't show. Run it in a live room, or collect the taps on paper and enter the counts.`
-                  : `${preset.name} puts each answer on a grid, which a card can't show. Run it in a live room, or collect the spots on paper and enter the counts.`
-                : `${preset.name} needs each person's own answer, so it runs in a live room rather than on cards.`}
+          {multiple && preset.cards
+            ? "Hold-up cards work for a single choice. Count hands for each option separately or run a live round."
+            : preset.cards
+              ? `No room and no network: each person opens this page on their phone and sets up ${preset.name} too (for your own options, the same list), then opens the cards and picks one. They hold the phone up when you say show; count them, then type the totals above.`
+              : anonymous
+                ? `${preset.name} keeps each answer anonymous, and a card held up shows the room who picked what. Run it in a live room, or on paper slips you collect and count.`
+                : preset.kind === "pair"
+                  ? preset.editable === "picture"
+                    ? `${preset.name} puts each answer on a picture, which a card can't show. Run it in a live room, or collect the taps on paper and enter the counts.`
+                    : `${preset.name} puts each answer on a grid, which a card can't show. Run it in a live room, or collect the spots on paper and enter the counts.`
+                  : `${preset.name} needs each person's own answer, so it runs in a live room rather than on cards.`}
         </p>
-        {preset.cards && (
+        {preset.cards && !multiple && (
           <Button
             type="button"
             variant="outline"
@@ -282,7 +293,7 @@ export function RunRound({
 
       {round && (
         <HoldUpCards
-          open={cardsOpen}
+          open={cardsOpen && cardsOk}
           onOpenChange={setCardsOpen}
           formatName={preset.name}
           title={round.kind === "scale" ? round.questionnaire.title : round.sheet.title}

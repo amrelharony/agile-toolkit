@@ -401,6 +401,24 @@ describe("SLO builder burn log and outlook", () => {
     expect(screen.queryByText(/Projected end-of-window/)).toBeNull();
   });
 
+  it("rejects multi-day entries and cumulative overflows, including a conflicting Undo", () => {
+    seed([{ id: "full", date: daysAgo(0), errorMinutes: 1440 }]);
+    render(<SloBuilderClient />);
+    const log = () => fireEvent.click(screen.getByRole("button", { name: "Log burn" }));
+    typeNumber("Error minutes", "1500");
+    log();
+    expect(screen.getByText(/Split multi-day/)).toBeVisible();
+    typeNumber("Error minutes", "14.4");
+    log();
+    expect(screen.getByText(/1,440 effective/)).toBeVisible();
+    expect(doc().burns).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Delete 1440/ }));
+    log();
+    expect(doc().burns.map((b) => b.errorMinutes)).toEqual([14.4]);
+    act(() => undo());
+    expect(doc().burns.map((b) => b.errorMinutes)).toEqual([14.4]);
+  });
+
   it("logs only the failing share of a partial outage, and says so first", () => {
     seed([]);
     render(<SloBuilderClient />);

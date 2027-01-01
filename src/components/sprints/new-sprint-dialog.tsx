@@ -147,7 +147,12 @@ export function NewSprintDialog({
                 />
               )}
             </Field>
-            <Field label="Last day" required error={errors.end}>
+            <Field
+              label="Last day"
+              required
+              error={errors.end}
+              hint="Reserve this day for review and retrospective. Delivery forecasts count the working days before it."
+            >
               {(control) => (
                 <Input
                   {...control}

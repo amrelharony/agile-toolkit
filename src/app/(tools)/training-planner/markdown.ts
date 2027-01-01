@@ -102,9 +102,11 @@ export function trainingToMarkdown(
     lines.push("## Delivered", "");
     for (const d of delivered) {
       const roti = d.roti
-        ? rotiResponses(d.roti) >= ROTI_MIN_ANSWERS
-          ? `ROTI ${rotiAverage(d.roti)?.toFixed(1)} of 4 (${rotiResponses(d.roti)} answers)`
-          : "ROTI: not enough answers"
+        ? d.people !== undefined && rotiResponses(d.roti) > d.people
+          ? "ROTI answers exceed attendance. Check this session."
+          : rotiResponses(d.roti) >= ROTI_MIN_ANSWERS
+            ? `ROTI ${rotiAverage(d.roti, d.people)?.toFixed(1)} of 4 (${rotiResponses(d.roti)} answers)`
+            : "ROTI: not enough answers"
         : "";
       const parts = [
         dayLabel(d.date),

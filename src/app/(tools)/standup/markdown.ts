@@ -100,6 +100,22 @@ export function toMarkdown(
   return `${lines.join("\n")}\n`;
 }
 
+/** One digest per recorded day. Keep the header export in sync with standup-all.csv. */
+export function allEntriesMarkdown(entries: readonly StandupEntry[]): string {
+  const byDate = new Map<string, StandupEntry[]>();
+  for (const entry of entries) {
+    const group = byDate.get(entry.date) ?? [];
+    group.push(entry);
+    byDate.set(entry.date, group);
+  }
+  if (!byDate.size) return "# Standup — All entries\n\nNo standup updates yet.\n";
+  return Array.from(byDate.keys())
+    .sort()
+    .reverse()
+    .map((day) => toMarkdown(byDate.get(day)!, localDay(day)))
+    .join("\n---\n\n");
+}
+
 /**
  * The last `days` days (ending `now`'s local day) per person, for a weekly
  * note to stakeholders or a retro: how many updates, the blockers raised

@@ -74,9 +74,12 @@ export function teamGates(doc: Pick<ReleaseReadiness, "gates"> | undefined): Rel
  * as a gate named by its id.
  */
 export function gatesOf(
-  release: Pick<Release, "status" | "gateIds">,
+  release: Pick<Release, "status" | "gateIds" | "gateSnapshot">,
   doc: Pick<ReleaseReadiness, "gates"> | undefined
 ): ReleaseGateDef[] {
+  if (release.status !== "planning" && Array.isArray(release.gateSnapshot)) {
+    return release.gateSnapshot;
+  }
   if (Array.isArray(release.gateIds)) {
     const known = knownGates(doc);
     return release.gateIds.map((id) => known.get(id) ?? { id, label: id });

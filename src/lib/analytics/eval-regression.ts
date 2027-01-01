@@ -157,10 +157,16 @@ function changeError(baseline: number[], recent: number[]): number {
   return Math.sqrt(spread * (1 / baseline.length + 1 / recent.length));
 }
 
+// Quote ambiguous components so that a literal "|" cannot move between
+// the two fields. Reserve the unquoted label for a missing version.
+function groupField(value: string): string {
+  return /[|"\\]/.test(value) || value === "No version" ? JSON.stringify(value) : value;
+}
+
 /** What the LLM Eval Tracker's runs are compared as: one series per prompt version and dataset. */
 export function evalSamples(evals: readonly LLMEval[]): EvalSample[] {
   return evals.map((e) => ({
-    group: `${e.promptVersion ?? "default"}|${e.dataset}`,
+    group: `${e.promptVersion ? groupField(e.promptVersion) : "No version"}|${groupField(e.dataset)}`,
     score: e.score,
     recordedAt: e.recordedAt,
     model: e.model,

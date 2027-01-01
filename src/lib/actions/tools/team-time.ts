@@ -53,6 +53,7 @@ import {
   hoursText,
   localTimeText,
   personName,
+  withRosterName,
   placeLabel,
   slotLabel,
 } from "@/lib/team-time/format";
@@ -62,6 +63,7 @@ import {
   memberIdFor,
   newPerson,
   newPoll,
+  personRows,
   readPeople,
   readPolls,
   readRotations,
@@ -170,7 +172,7 @@ async function listState(store: TeamTimeStore): Promise<Out> {
   const line = (l: ReturnType<typeof windowLines>[number]) =>
     `${l.start}–${l.end} UTC, ${daysLabel(l.days)}${l.leftOut ? ` (all but ${name(l.leftOut)})` : ""}`;
   const holidays = savedCadence(cadences)?.holidays;
-  const withRows = new Set(people.map((p) => p.teamMemberId).filter(Boolean));
+
   return {
     now: iso(now),
     people: people.map((p) => {
@@ -188,9 +190,9 @@ async function listState(store: TeamTimeStore): Promise<Out> {
         inHours: b === 0,
       };
     }),
-    rosterWithoutRow: roster
-      .filter((m) => !withRows.has(m.id) && !people.some((p) => samePerson(p, { name: m.name })))
-      .map((m) => m.name),
+    rosterWithoutRow: personRows(roster, people).flatMap(({ member, person }) =>
+      member && !person ? [member.name] : []
+    ),
     sharedThisWeek: {
       from: iso(week.from),
       to: iso(week.to),
@@ -294,9 +296,9 @@ async function setPerson(
   const [raw, roster] = await Promise.all([store.people(), store.roster()]);
   const people = readPeople(raw);
   const teamMemberId = memberIdFor(roster, params.name);
-  const existing = people.find((p) =>
-    samePerson(p, { name: params.name, ...(teamMemberId ? { teamMemberId } : {}) })
-  );
+  const existing =
+    (teamMemberId && people.find((p) => p.teamMemberId === teamMemberId)) ||
+    people.find((p) => samePerson(withRosterName(p, roster), { name: params.name, teamMemberId }));
   const draft = {
     name: params.name,
     teamMemberId: teamMemberId ?? existing?.teamMemberId,
@@ -311,7 +313,8 @@ async function setPerson(
   // Rows that don't read count too: a second row for the same person is refused either way.
   const others = raw
     .map((r) => (r && typeof r === "object" ? (r as TeamTimePerson) : null))
-    .filter((r): r is TeamTimePerson => r !== null && r.id !== existing?.id);
+    .filter((r): r is TeamTimePerson => r !== null && r.id !== existing?.id)
+    .map((p) => withRosterName(p, roster));
   const checked = validatePerson(draft, others);
   if (!checked.ok) {
     return { saved: false, reason: "invalid", problems: Object.values(checked.errors) };
@@ -544,16 +547,16 @@ async function recordAnswers(
   // answers recorded under the name their row keeps are theirs too.
   const { people, name } = await team(store);
   const known = answerNames(people, name);
-  const namesOf = (who: string): string[] => {
+  const namesOf = (who: string) => {
     const key = nameKey(who);
     const p = people.find((x) => known.get(x.id)?.some((n) => nameKey(n) === key));
-    return p ? (known.get(p.id) ?? [who]) : [who];
+    return { names: p ? (known.get(p.id) ?? [who]) : [who], personId: p?.id };
   };
   const newNames = new Set(
     params.answers
       .map((a) => namesOf(a.name))
-      .filter((all) => answerRowIndex(poll.answers, all) < 0)
-      .map((all) => nameKey(all[0]))
+      .filter(({ names, personId }) => answerRowIndex(poll.answers, names, personId) < 0)
+      .map(({ names, personId }) => personId ?? nameKey(names[0]))
   );
   if (poll.answers.length + newNames.size > TEAM_TIME_MAX.answers) {
     return { recorded: false, reason: "too_many_people", max: TEAM_TIME_MAX.answers };
@@ -561,8 +564,12 @@ async function recordAnswers(
   const now = nowIso();
   let next = poll;
   for (const a of params.answers) {
-    const [first, ...aliases] = namesOf(a.name);
-    for (const p of a.picks) next = withAnswer(next, first, p.slotId, p.answer, now, aliases);
+    const {
+      names: [first, ...aliases],
+      personId,
+    } = namesOf(a.name);
+    for (const p of a.picks)
+      next = withAnswer(next, first, p.slotId, p.answer, now, aliases, personId);
   }
   await store.putPoll(next);
   const t = tallies(next);

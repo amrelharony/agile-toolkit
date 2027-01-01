@@ -18,6 +18,8 @@ import { remainingToday, storyProgress } from "@/lib/sprints/progress";
 import { sprintStatus } from "@/lib/sprints/metrics";
 import { withBurndownDay } from "@/lib/sprints/day-writes";
 import { scopeAt } from "@/lib/sprints/series";
+import { burndownMarkdown } from "@/app/(tools)/burndown/markdown";
+import { burnupMarkdown } from "@/app/(tools)/burnup/markdown";
 import { exampleBurndown } from "@/app/(tools)/burndown/example";
 import { cockpitBurndown, cockpitChartText } from "@/app/(tools)/sprint/view";
 
@@ -106,6 +108,96 @@ const input = (over: Partial<BurnInput> = {}): BurnInput => ({
   ...over,
 });
 
+describe("fractional sprint points", () => {
+  it("keeps small open estimates in the board, log, daily readings and both exports", () => {
+    const sprint = { ...SPRINT, pointsPlanned: 0.29 };
+    const stories: Story[] = [
+      { ...BOARD[0], points: 0.25, sprintHistory: [joined("2026-10-05", 0.25)] },
+      {
+        id: "x",
+        title: "Open",
+        sprintId: "s1",
+        status: "todo",
+        points: 0.04,
+        sprintHistory: [joined("2026-10-05", 0.04)],
+      },
+    ];
+    const board = burnSeries(input({ sprint, stories }));
+    const log = burnSeries(
+      input({ sprint, stories: [], series: { id: "s1", days: [{ day: 7, completed: 0.25 }] } })
+    );
+    expect(board.source).toBe("stories");
+    expect(log.source).toBe("log");
+    // At the recorded pace, a nonzero balance cannot finish on the last logged day.
+    expect(burnStatus(log, sprint).projectedFinishDay).toBeGreaterThan(7);
+    expect(burnStatus(log, sprint).projectedMeetDay).toBeGreaterThan(7);
+    expect(
+      sprintStatus(sprint, { id: "s1", days: [{ day: 7, completed: 0.25 }] }).projectedFinishDay
+    ).toBe(9);
+    for (const reading of [board, log]) {
+      expect(reading).toMatchObject({ scopeNow: 0.29, done: 0.25, remaining: 0.04 });
+      expect(reading.days[7]).toMatchObject({ scope: 0.29, done: 0.25, remaining: 0.04 });
+      const data = { sprint, burn: reading, status: burnStatus(reading, sprint) };
+      expect(burndownMarkdown(data)).toContain("0.04 points left");
+      expect(burnupMarkdown(data)).toContain("0.25 of 0.29 points");
+    }
+  });
+});
+describe("open zero-point stories", () => {
+  it.each([0, 5])(
+    "keeps board progress and avoids claiming a finish with %s points done",
+    (points) => {
+      const sprint = { ...SPRINT, pointsPlanned: points };
+      const zero: Story = {
+        id: "zero",
+        title: "Finish",
+        status: "todo",
+        sprintId: "s1",
+        points: 0,
+      };
+      const done: Story = {
+        id: "done",
+        title: "Started",
+        status: "done",
+        sprintId: "s1",
+        points,
+        doneAt: at("2026-10-07"),
+      };
+      const data = input({
+        sprint,
+        stories: [done, zero],
+        series: { id: "s1", days: [{ day: 7, remaining: 3 }] },
+      });
+      const burn = burnSeries(data);
+      expect(burn).toMatchObject({
+        source: "stories",
+        remaining: 0,
+        done: points,
+        unpointedOpen: 0,
+        available: { stories: true },
+      });
+      const status = burnStatus(burn, sprint);
+      expect(status).toMatchObject({
+        cantTell: true,
+        projectedMeetDay: null,
+        projectedFinishDay: null,
+      });
+      expect(status.verdict).toContain("1 zero-point story is still open");
+      expect(status.scopeVerdict).toContain("1 zero-point story is still open");
+      expect(burndownMarkdown({ sprint, burn, status })).toContain(
+        "1 zero-point story is still open"
+      );
+      expect(burnupMarkdown({ sprint, burn, status })).toContain(
+        "1 zero-point story is still open"
+      );
+      const finished = burnSeries({
+        ...data,
+        stories: [done, { ...zero, status: "done", doneAt: at("2026-10-10") }],
+      });
+      expect(burnStatus(finished, sprint).cantTell).toBe(false);
+    }
+  );
+});
 describe("the board as the source", () => {
   const burn = burnSeries(input());
 
@@ -457,7 +549,14 @@ describe("edges", () => {
 
   it("handles zero points, a huge board and a long sprint", () => {
     const zero: Story[] = [{ id: "z", title: "Z", points: 0, status: "done", sprintId: "s1" }];
-    expect(burnSeries(input({ stories: zero })).source).toBe("none");
+    expect(burnSeries(input({ stories: zero }))).toMatchObject({
+      source: "stories",
+      scopeNow: 0,
+      remaining: 0,
+      doneCount: 1,
+    });
+    const blank: Story[] = [{ id: "z", title: "Z", status: "done", sprintId: "s1" }];
+    expect(burnSeries(input({ stories: blank })).source).toBe("none");
 
     const long: Sprint = { ...SPRINT, endDate: "2026-12-04" }; // 60 days
     const many: Story[] = Array.from({ length: 3000 }, (_, i) => ({

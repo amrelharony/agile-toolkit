@@ -9,14 +9,14 @@
 import type { Story } from "@/lib/stores/workspace-types";
 import type { ReviewNumbers } from "@/lib/sprints/review-doc";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
-import { totalStoryPoints } from "@/lib/sprints/plan";
-import { fmt, type ChartText } from "@/lib/charts/chart-text";
+import { addPoints, totalStoryPoints } from "@/lib/sprints/plan";
+import type { ChartText } from "@/lib/charts/chart-text";
 
 export { reviewNumbers, sprintOwnNumbers } from "@/lib/sprints/review-doc";
 export type { NumbersSource, ReviewNumbers } from "@/lib/sprints/review-doc";
 
 /** "1 pt", "34 pts". */
-export const pointsLabel = (n: number) => `${fmt(n)} ${n === 1 ? "pt" : "pts"}`;
+export const pointsLabel = (n: number) => `${n} ${n === 1 ? "pt" : "pts"}`;
 
 /**
  * The unfinished stories in a few words: "2 stories, 5 pts", or "2
@@ -78,15 +78,15 @@ export function backlogProgress(stories: readonly Story[]): BacklogProgress {
 /** The bars' sentence and rows: committed against completed points. */
 export function numbersChartText(n: ReviewNumbers, sprintName: string | undefined): ChartText {
   const done = n.completed ?? 0;
-  const notDone = Math.max(0, Math.round((n.committed - done) * 10) / 10);
+  const notDone = Math.max(0, addPoints(n.committed, -done));
   let summary: string;
   if (n.committed <= 0) {
-    summary = `${fmt(done)} points done; no commitment was recorded.`;
+    summary = `${done} points done; no commitment was recorded.`;
   } else if (n.completed === null) {
-    summary = `${fmt(n.committed)} points committed; how many were done isn't recorded yet.`;
+    summary = `${n.committed} points committed; how many were done isn't recorded yet.`;
   } else {
     const grade = n.sayDo ? `: ${SAY_DO_GRADE_LABEL[n.sayDo.grade].toLowerCase()}` : "";
-    summary = `${fmt(done)} of ${fmt(n.committed)} committed points done (${n.sayDo?.pct ?? 0}%)${grade}.`;
+    summary = `${done} of ${n.committed} committed points done (${n.sayDo?.pct ?? 0}%)${grade}.`;
   }
   return {
     summary,

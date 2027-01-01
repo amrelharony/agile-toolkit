@@ -55,6 +55,26 @@ const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as stri
 
 beforeEach(() => seed(incident("sev2", "Ada")));
 
+it("refuses a declaration even one minute ahead", () => {
+  const now = new Date("2026-12-19T12:00:01Z");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now.getTime());
+  try {
+    const { container } = render(<IncidentCommanderClient />);
+    fireEvent.change(container.querySelector("#ic-title")!, { target: { value: "Future test" } });
+    const started = container.querySelector('input[type="datetime-local"]')!;
+    const next = new Date(now.getTime() + 60000);
+    const local = new Date(next.getTime() - next.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+    fireEvent.change(started, { target: { value: local } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare incident" }));
+    expect(screen.getByText("That time hasn't come yet.")).toBeVisible();
+    expect(stored()?.title).toBe("Checkout down");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 describe("Incident Commander: the email's next update (T058)", () => {
   it("promises 30 minutes only for SEV-1 and SEV-2 with a commander", () => {
     const thirty =

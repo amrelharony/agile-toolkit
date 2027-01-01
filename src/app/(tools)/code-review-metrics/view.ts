@@ -98,6 +98,11 @@ export function p85Hint(w: ReviewWait): string {
  */
 export function waitingText(s: ReviewSummary, today: string): string | null {
   const parts: string[] = [];
+  if (s.missingReviewTime > 0) {
+    parts.push(
+      `${plural(s.missingReviewTime, "open PR")} ${s.missingReviewTime === 1 ? "has" : "have"} review comments but no first review time. Add the first comment time to include ${s.missingReviewTime === 1 ? "it" : "them"} in review timing.`
+    );
+  }
   if (s.asOf !== null) {
     parts.push(
       `Open PRs count up to when each was last saved, ${whenText(s.asOf, today)} at the latest: edit one, or import a fresh export from GitHub or GitLab, to bring it up to date.`

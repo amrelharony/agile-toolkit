@@ -16,10 +16,8 @@ import { AMR_TWO_CUPS } from "@/lib/mascot/pictures/two-cups";
 import type { WeightedMatrix } from "@/lib/stores/workspace-types";
 import {
   SENSITIVITY_LIMIT,
-  changePercent,
   decisionSourceOf,
   flipWorthSaying,
-  formatTotal,
   sendError,
   sensitivityText,
   tieText,
@@ -111,9 +109,7 @@ export function ResultCard({
         {result.sensitivityChecked ? (
           <div className="table-wrap-responsive">
             <table className="w-full text-sm">
-              <caption className="sr-only">
-                Weight change that flips the leader, per criterion
-              </caption>
+              <caption className="sr-only">Break-even weight, per criterion</caption>
               <thead>
                 <tr className="text-left text-xs text-sub">
                   <th scope="col" className="p-2">
@@ -123,7 +119,7 @@ export function ResultCard({
                     Weight
                   </th>
                   <th scope="col" className="p-2">
-                    Change that flips the leader
+                    Weight that ties the leader
                   </th>
                 </tr>
               </thead>
@@ -139,7 +135,7 @@ export function ResultCard({
                       <td className="p-2">
                         <span className="block max-w-40 break-words sm:max-w-80">
                           {f
-                            ? `${changePercent(f.changePct)}% ${f.direction} (to ${formatTotal(f.weightAt)}): ${f.newLeader} leads`
+                            ? sensitivityText(f)
                             : `None within ±${Math.round(SENSITIVITY_LIMIT * 100)}%`}
                         </span>
                       </td>

@@ -366,6 +366,17 @@ describe("the forms", () => {
       change: "",
       moduleIds: [],
     };
+    expect(
+      validateDelivery(
+        { ...draft, date: "2026-11-20", people: "1", roti: ["", "", "", "", "3"] },
+        "2026-11-20"
+      )
+    ).toMatchObject({
+      ok: false,
+      errors: { roti: expect.stringContaining("3 answers for 1 attendee") },
+    });
+    expect(rotiAverage([0, 0, 0, 0, 3], 1)).toBeNull();
+    expect(rotiAverage([0, 0, 0, 0, 3], 3)).toBe(4);
     expect(validateDelivery(draft, "2026-11-20").ok).toBe(false);
     expect(validateDelivery({ ...draft, date: "2026-11-20", people: "0" }, "2026-11-20").ok).toBe(
       false

@@ -47,6 +47,7 @@ import {
   flakyVerdict,
   hasRunCounts,
   ratePercent,
+  failurePercent,
   fullWeeksNewFlakies,
   weeklyNewFlakies,
   withRunCounts,
@@ -315,7 +316,7 @@ export function FlakyTestsClient() {
         t.owner ?? "",
         hasRunCounts(t) ? t.failures : "",
         hasRunCounts(t) ? t.runs : "",
-        rate === null ? "" : Math.round(rate * 1000) / 10,
+        rate === null ? "" : failurePercent(rate),
         FLAKY_STATUS_LABEL[t.status],
         t.firstSeenAt,
         t.quarantinedAt ?? "",
@@ -519,7 +520,7 @@ export function FlakyTestsClient() {
                 <FlakiestTestsChart
                   data={offenders.map((o) => ({
                     name: o.name,
-                    failureRatePct: Math.round(o.failureRate * 100),
+                    failureRatePct: failurePercent(o.failureRate),
                     flagged: o.failureRate > FLAKY_HIGH_RATE,
                   }))}
                 />

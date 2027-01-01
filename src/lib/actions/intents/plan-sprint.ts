@@ -12,6 +12,7 @@ import {
 import { loggedPerSprint, storyRoom } from "@/lib/sprints/interrupts";
 import { velocity } from "@/lib/sprints/metrics";
 import {
+  addPoints,
   selectStoriesForCapacity,
   totalStoryPoints,
   withLiveBacklogRank,
@@ -72,11 +73,11 @@ function roomIn(
   const recent = velocity(sprints.filter((s) => s.id !== sprint.id)).sprintIds;
   const logged = loggedPerSprint(interruptItems ?? [], recent);
   const beside = storyRoom(capacityPoints, sprint, fromVelocity ? logged : 0);
-  const left = (beside?.room ?? capacityPoints) - alreadyPlanned;
+  const left = addPoints(beside?.room ?? capacityPoints, -alreadyPlanned);
   return {
     alreadyPlanned,
     keptForInterrupts: beside?.kept ?? 0,
-    pointsLeft: Math.round(Math.max(0, left) * 10) / 10,
+    pointsLeft: Math.max(0, left),
     ...(beside && logged > 0 && fromVelocity === undefined
       ? {
           hint: `Recent sprints handled ${logged} points of interrupts beside their stories. If capacityPoints is the velocity or a forecast from it, those are out of it already: pass fromVelocity=true.`,

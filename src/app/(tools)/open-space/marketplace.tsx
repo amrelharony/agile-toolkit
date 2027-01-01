@@ -29,6 +29,7 @@ import {
   goingOf,
   hasTitle,
   mergeSessions,
+  mergeProblem,
   newSession,
   newSessionId,
   oneLine,
@@ -326,7 +327,18 @@ function MergeForm({
       return;
     }
     const before = handle.read();
-    if (!before || !mergeSessions(before, target.id, session.id)) return;
+    const kept = before?.sessions.find((s) => s.id === target.id);
+    const joined = before?.sessions.find((s) => s.id === session.id);
+    if (!before || !kept || !joined) {
+      setProblem("A session changed or was removed. Check the latest marketplace.");
+      return;
+    }
+    const conflict = mergeProblem(kept, joined);
+    if (conflict) {
+      setProblem(conflict);
+      selectRef.current?.focus();
+      return;
+    }
     let ok = false;
     let merged = before.sessions;
     undoable({

@@ -167,7 +167,7 @@ describe("chart text, comparison and Markdown", () => {
     expect(points[0].shape).toBe("No run times");
     const byCount = shapeChartText(shapePoints(TEST_PYRAMID.snapshots ?? [], "count"));
     expect(byCount.summary).toMatch(
-      /went from hourglass to pyramid; unit tests rose from 59% to 82%/
+      /went from hourglass to pyramid\. The unit share of test count rose from 59% to 82%/
     );
     expect(byCount.table.rows).toHaveLength(2);
   });
@@ -177,6 +177,39 @@ describe("chart text, comparison and Markdown", () => {
     expect(c.thenShape).toBe("Hourglass");
     expect(c.nowShape).toBe("Pyramid");
     expect(c.rows[0]).toMatchObject({ layer: "unit", then: 300, now: 820, change: 520 });
+  });
+
+  it("describes a smaller unit suite with a larger share of run time", () => {
+    const before = {
+      id: "a",
+      takenOn: "2026-11-15",
+      unit: 80,
+      integration: 15,
+      e2e: 5,
+      runtime: { unit: 5, integration: 15, e2e: 80 },
+    };
+    const after = {
+      id: "b",
+      takenOn: "2026-12-12",
+      unit: 5,
+      integration: 15,
+      e2e: 80,
+      runtime: { unit: 80, integration: 15, e2e: 5 },
+    };
+    expect(shapeChartText(shapePoints([before, after], "runtime")).summary).toContain(
+      "unit share of run time rose from 5% to 80%"
+    );
+    expect(shapeChartText(shapePoints([before, after], "count")).summary).toContain(
+      "unit share of test count fell from 80% to 5%"
+    );
+    expect(pyramidMarkdown({ ...TEST_PYRAMID, ...before, weighting: "runtime" })).toContain(
+      "End-to-end tests take more run time"
+    );
+    expect(compareWithNow(before, after, "runtime").rows[0]).toMatchObject({
+      change: -75,
+      thenPct: 5,
+      nowPct: 80,
+    });
   });
 
   it("exports the verdict, the layers and the snapshots", () => {

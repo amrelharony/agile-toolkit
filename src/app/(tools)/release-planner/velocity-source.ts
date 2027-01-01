@@ -22,6 +22,7 @@ import { lastChange, type Changepoint } from "@/lib/analytics/changepoint";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { DEFAULT_CADENCE, comparableDays, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { velocity, type Velocity } from "@/lib/sprints/metrics";
+import { roundedVelocity } from "@/lib/sprints/plan";
 import {
   comingSprint,
   pointsAtLength,
@@ -212,7 +213,7 @@ export function headlineVelocity(
   return {
     ...last,
     points: replayed.points.slice(-last.count),
-    average: Math.round(perDay * replayed.at.days * 10) / 10,
+    average: roundedVelocity(perDay * replayed.at.days, last.points),
   };
 }
 

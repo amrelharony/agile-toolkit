@@ -209,6 +209,37 @@ describe("writing the goal", () => {
     expect(await screen.findByText(/days past it/)).toBeInTheDocument();
   });
 
+  it("does not rewrite a goal closed in another tab and keeps the draft available", async () => {
+    seed([goal()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    type("The goal", "Reduce waiting times");
+    const closed = goal({
+      status: "achieved",
+      note: "Payments reached the target",
+      closedAt: "2026-12-01T00:00:00Z",
+    });
+    const next = goal({ id: "next", statement: "Send electronic receipts" });
+    act(() => seed([next, closed]));
+    fireEvent.click(screen.getByRole("button", { name: "Save the goal" }));
+    expect(goals()).toEqual([next, closed]);
+    expect(screen.getByRole("alert")).toHaveTextContent("active goal changed");
+    expect(screen.getByLabelText("The goal")).toHaveValue("Reduce waiting times");
+  });
+
+  it("does not attach stale evidence to a revised measure even with the same update time", async () => {
+    seed([goal()]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark achieved" }));
+    type("What showed it was reached?", "90% of payments successful");
+    const revised = goal({ measures: ["Time to resolve down to 5 min"] });
+    act(() => seed([revised]));
+    fireEvent.click(screen.getByRole("button", { name: "Mark achieved" }));
+    expect(goals()).toEqual([revised]);
+    expect(screen.getByRole("alert")).toHaveTextContent("active goal changed");
+    expect(cheers).toEqual([]);
+  });
+
   it("edits the active goal in place", async () => {
     seed([goal()]);
     renderPage();

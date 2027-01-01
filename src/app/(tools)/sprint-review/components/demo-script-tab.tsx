@@ -53,7 +53,7 @@ import { DemoAddForm, DemoEditor, type DemoValues } from "./demo-form";
 
 const pts = (s: Story) =>
   typeof s.points === "number" && Number.isFinite(s.points)
-    ? `${fmt(storyPoints(s))} ${s.points === 1 ? "pt" : "pts"}`
+    ? `${storyPoints(s)} ${s.points === 1 ? "pt" : "pts"}`
     : "Not estimated";
 
 export function DemoScriptTab({ source }: { source: ReviewSource }) {

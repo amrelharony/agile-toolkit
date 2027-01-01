@@ -220,6 +220,12 @@ describe("picking a format", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Several picks" }));
     expect(screen.getByLabelText(/^Most picks each/)).toHaveValue("2");
     expect(qv().draft).toMatchObject({ mode: "multi", limit: "2" });
+    fireEvent.change(screen.getByLabelText(/Options, one per line/), {
+      target: { value: "Red\nGreen\nBlue" },
+    });
+    expect(screen.queryByRole("button", { name: "Open the cards" })).toBeNull();
+    expect(screen.getByText(/Hold-up cards work for a single choice/)).toBeVisible();
+    expect(screen.getByLabelText("People who picked it: Blue")).toBeVisible();
   });
 
   it("fills a dot vote from the retro board or the backlog, with Undo", async () => {

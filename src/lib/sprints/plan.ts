@@ -52,14 +52,54 @@ export function withLiveBacklogRank(
   });
 }
 
+/** Remove floating point noise without rounding a quarter point to a tenth. */
+export const normalizedPoints = (value: number): number => Number(value.toPrecision(15));
+
+/** Add (or subtract) at the precision of the entered values. Rounding just
+ * the result to 15 significant digits still leaves 1.2 - 1.1 short of 0.1.
+ * No fixed increment: a quarter point, a tenth and smaller estimates all fit. */
+export function addPoints(a: number, b: number): number {
+  const sum = a + b;
+  if (Number.isInteger(a) && Number.isInteger(b)) return sum;
+  const digits = Math.max(decimalPlaces(a), decimalPlaces(b));
+  // Extremely small values beyond toFixed's range are better kept as is.
+  return digits > 100 ? sum : Number(sum.toFixed(digits));
+}
+
+function decimalPlaces(n: number): number {
+  const [base, exponent] = String(n).split("e");
+  const dot = base.indexOf(".");
+  return Math.max(0, (dot < 0 ? 0 : base.length - dot - 1) - Number(exponent ?? 0));
+}
+
+/**
+ * Keep the usual tenth for averages of whole points. A more precise
+ * history (for example, 7.96 or 0.04 points each sprint) needs at least
+ * its own precision so the headline agrees with the forecasts below it.
+ */
+export function roundedVelocity(value: number, samples: readonly number[]): number {
+  const places = samples.reduce((n, point) => Math.max(n, decimalPlaces(point)), 1);
+  if (places > 12) return normalizedPoints(value);
+  // For a fraction of one point the next decimal can change the
+  // recommendation materially, especially after a change of sprint length.
+  if (value > 0 && value < 1) return Number(value.toPrecision(Math.max(3, places)));
+  const scale = 10 ** places;
+  return Math.round(normalizedPoints(value * scale)) / scale;
+}
+
+/** An explicit zero is sized. Blank, negative or non-finite isn't. */
+export function hasStoryPoints(story: Pick<Story, "points">): boolean {
+  return typeof story.points === "number" && Number.isFinite(story.points) && story.points >= 0;
+}
+
 /** Points of a story, 0 when unestimated. */
 export function storyPoints(story: Pick<Story, "points">): number {
-  return typeof story.points === "number" && Number.isFinite(story.points) ? story.points : 0;
+  return hasStoryPoints(story) ? (story.points as number) : 0;
 }
 
 /** Sum of the stories' points. */
 export function totalStoryPoints(stories: readonly Pick<Story, "points">[]): number {
-  return Math.round(stories.reduce((sum, s) => sum + storyPoints(s), 0) * 10) / 10;
+  return stories.reduce((sum, s) => addPoints(sum, storyPoints(s)), 0);
 }
 
 const finiteOr = (n: number | undefined, fallback: number) =>
@@ -147,17 +187,19 @@ export function selectStoriesForCapacity(
   capacityPoints: number
 ): CapacitySelection {
   const selected: Story[] = [];
-  let remaining = Number.isFinite(capacityPoints) ? capacityPoints : 0;
+  const limit = Number.isFinite(capacityPoints) ? Math.max(0, capacityPoints) : 0;
+  let totalPoints = 0;
   for (const story of backlogByPriority(stories)) {
     const pts = storyPoints(story);
-    if (pts <= 0) continue;
-    if (pts > remaining) continue;
+    if (!hasStoryPoints(story) || limit === 0) continue;
+    const next = addPoints(totalPoints, pts);
+    if (next > limit) continue;
     selected.push(story);
-    remaining -= pts;
+    totalPoints = next;
   }
   return {
     selected,
-    totalPoints: Math.round((capacityPoints - remaining) * 10) / 10,
-    remaining: Math.round(remaining * 10) / 10,
+    totalPoints,
+    remaining: addPoints(limit, -totalPoints),
   };
 }

@@ -104,6 +104,20 @@ beforeEach(() => {
 describe.each(Object.entries(TRANSPORTS))("intent.plan_sprint %s", (_name, t) => {
   const inSprint = (id: string) => t.stories().filter((s) => s.sprintId === id);
 
+  it("does not round a quarter-point opening up to three tenths", async () => {
+    t.seed([
+      story("booked", 1.25, 10, { sprintId: "s12", status: "todo" }),
+      story("too-large", 0.3, 9),
+      story("fits", 0.25, 8),
+    ]);
+    expect(await t.run({ sprintId: "s12", capacityPoints: 1.5, commit: true })).toMatchObject({
+      pointsLeft: 0.25,
+      totalPointsSelected: 0.25,
+      selected: [{ id: "fits" }],
+    });
+    expect(totalStoryPoints(inSprint("s12"))).toBe(1.5);
+  });
+
   it("fills the points left, as the page does, and says how many were there", async () => {
     t.seed(STORIES);
     const plan = (await t.run({ sprintId: "s12", capacityPoints: 40, commit: true })) as Plan;

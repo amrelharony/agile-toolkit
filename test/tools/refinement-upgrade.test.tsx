@@ -172,10 +172,10 @@ describe("which stories the session walks", () => {
     ]);
     expect(s.ready.map((x) => x.id)).toEqual(["ready"]);
     expect(s.total).toBe(7);
-    expect(s.unsized).toBe(4);
+    expect(s.unsized).toBe(3);
     // Two of the seven are planned into a sprint; one unsized story is.
     expect(s.backlog).toBe(5);
-    expect(s.backlogUnsized).toBe(3);
+    expect(s.backlogUnsized).toBe(2);
   });
 
   it("includes every story the cockpit counts behind “Refine the backlog”", () => {
@@ -203,13 +203,15 @@ describe("which stories the session walks", () => {
     const cockpitIds = stories
       .filter((x) => !x.sprintId && x.status === "backlog" && isUnsized(x))
       .map((x) => x.id);
-    expect(cockpitIds).toEqual(["unsized", "zero", "nan"]);
+    expect(cockpitIds).toEqual(["unsized", "nan"]);
     for (const id of cockpitIds) expect(s.toRefine.map((x) => x.id)).toContain(id);
   });
 
   it("handles an empty or huge backlog", () => {
     expect(refinementSession([])).toMatchObject({ toRefine: [], ready: [], total: 0, unsized: 0 });
-    const many = Array.from({ length: 2000 }, (_, i) => story(`s${i}`, { points: i % 2 }));
+    const many = Array.from({ length: 2000 }, (_, i) =>
+      story(`s${i}`, { points: i % 2 ? 0 : undefined })
+    );
     const s = refinementSession(many);
     expect(s.total).toBe(2000);
     expect(s.unsized).toBe(1000);
@@ -237,7 +239,7 @@ describe("readiness of a story", () => {
       "needs-points"
     );
     expect(readinessState(story("a", { points: 0, readiness: readiness([], true) }), C)).toBe(
-      "needs-points"
+      "ready"
     );
     // Every criterion met, not marked yet, no points.
     expect(readinessState(story("a", { readiness: readiness(["c1", "c2"], false) }), C)).toBe(
@@ -248,7 +250,8 @@ describe("readiness of a story", () => {
     expect(readinessState(story("a", { readiness: readiness([], false) }), [])).toBe("not-ready");
   });
 
-  it("asks for every criterion and some points before “Mark ready”", () => {
+  it("asks for every criterion and a valid estimate before “Mark ready”", () => {
+    expect(validateReady({ checked: ["c1", "c2"] }, C, { points: 0 })).toMatchObject({ ok: true });
     expect(validateReady({ checked: [] }, [], { points: 3 })).toEqual({
       ok: false,
       errors: { criteria: "Add a Definition of Ready criterion first." },
@@ -427,6 +430,16 @@ describe("pass rate over time", () => {
 });
 
 describe("the Markdown export", () => {
+  it("prints explicit zero separately from a blank estimate", () => {
+    const md = toMarkdown(
+      refinementSession([story("z", { title: "Zero", points: 0 }), story("b", { title: "Blank" })]),
+      C,
+      []
+    );
+    expect(md).toContain("| Zero | 0 |");
+    expect(md).toContain("| Blank | Unsized |");
+  });
+
   it("has the verdict, the criteria, the stories and the earlier checks", () => {
     const stories = [
       story("a", { title: "Login | SSO" }),
@@ -1000,6 +1013,22 @@ describe("earlier checks", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps a later edit and its source link on Undo of a saved check", () => {
+    useRefinementStore.setState({ history: [save("h1", { storyName: "Partner refunds" })] });
+    renderPage();
+    fireEvent.click(
+      within(checks()).getByRole("button", { name: "Add to backlog: Partner refunds" })
+    );
+    const made = useWorkspaceStore.getState().stories[0];
+    const { undo } = lastUndo();
+    act(() => useWorkspaceStore.getState().upsertStory({ ...made, points: 0 }));
+    undo();
+    expect(wsStory(made.id)).toMatchObject({ points: 0, readiness: made.readiness });
+    expect(useRefinementStore.getState().history[0].sentTo).toEqual([
+      expect.objectContaining({ targetId: made.id }),
+    ]);
+  });
+
   it("links a check naming a story the backlog has instead of adding a copy", () => {
     useWorkspaceStore.setState({
       stories: [
@@ -1154,15 +1183,15 @@ describe("the cockpit's count on the page", () => {
       reviews: [],
       today: "2026-10-23",
     });
-    expect(cockpit.backlogUnestimated).toBe(3);
+    expect(cockpit.backlogUnestimated).toBe(2);
     useWorkspaceStore.setState({ stories });
     renderPage();
     expect(
       screen.getByText(
-        "None of the 6 stories are ready yet. 3 backlog stories and 2 planned ones still need points."
+        "None of the 6 stories are ready yet. 2 backlog stories and 2 planned ones still need points."
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Needs points (5)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Needs points (4)" })).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", {
         name: `In the backlog, no points (${cockpit.backlogUnestimated})`,
@@ -1171,7 +1200,6 @@ describe("the cockpit's count on the page", () => {
     expect(toRefine()).toEqual([
       expect.stringContaining("Backlog A"),
       expect.stringContaining("Backlog B"),
-      expect.stringContaining("Backlog C"),
     ]);
     expect(screen.getByText("Backlog stories that need points")).toBeInTheDocument();
 
@@ -1182,20 +1210,20 @@ describe("the cockpit's count on the page", () => {
       ws.upsertStory({ ...stories[5], points: 3 });
     });
     expect(screen.queryByRole("button", { name: /In the backlog, no points/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Needs points (3)" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Needs points (2)" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    expect(toRefine()).toHaveLength(3);
+    expect(toRefine()).toHaveLength(2);
   });
 
   it("has no separate backlog filter while every unsized story is in the backlog", () => {
     useWorkspaceStore.setState({ stories: stories.slice(0, 4) });
     renderPage();
     expect(
-      screen.getByText("None of the 4 backlog stories are ready yet. 3 still need points.")
+      screen.getByText("None of the 4 backlog stories are ready yet. 2 still need points.")
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Needs points (3)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Needs points (2)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /In the backlog, no points/ })).toBeNull();
   });
 });

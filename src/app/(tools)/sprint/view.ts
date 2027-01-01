@@ -9,6 +9,7 @@
  * wording without rendering.
  */
 
+import { hasStoryPoints } from "@/lib/sprints/plan";
 import type {
   AsyncUpdate,
   Impediment,
@@ -39,6 +40,7 @@ import {
   type BurnStatus,
 } from "@/lib/sprints/burn";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
+import { addPoints } from "@/lib/sprints/plan";
 import { fmt, hubTiles, velocityFor, type Tile, type TileId } from "@/lib/sprints/hub-view";
 import {
   CEREMONY_HREF,
@@ -151,7 +153,6 @@ export interface FlowCard {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * `path` opened on `sprint` (the `?sprint=` link of `sprintHref` in
@@ -171,7 +172,7 @@ export function storyCounts(stories: readonly Story[]): {
   return {
     total: stories.length,
     done: stories.filter((s) => s.status === "done").length,
-    unestimated: stories.filter((s) => !(typeof s.points === "number" && s.points > 0)).length,
+    unestimated: stories.filter((s) => !hasStoryPoints(s)).length,
   };
 }
 
@@ -197,7 +198,7 @@ export function flowCards(input: CockpitInput): FlowCard[] {
       kind: "planning",
       label: CEREMONY_LABEL.planning,
       state: "done",
-      line: `Goal set · ${fmt(sprint.pointsPlanned)} pts committed${
+      line: `Goal set · ${sprint.pointsPlanned} pts committed${
         counts.total > 0 ? ` · ${plural(counts.total, "story", "stories")}` : ""
       }`,
       href: PLANNING_HREF,
@@ -217,7 +218,7 @@ export function flowCards(input: CockpitInput): FlowCard[] {
       kind: "planning",
       label: CEREMONY_LABEL.planning,
       state: "doing",
-      line: `${fmt(sprint.pointsPlanned)} pts committed · no goal yet`,
+      line: `${sprint.pointsPlanned} pts committed · no goal yet`,
       href: PLANNING_HREF,
       cta: "Write the goal",
     };
@@ -778,8 +779,14 @@ function finishTile(sprint: Sprint, burndown: CockpitBurndown): Tile {
   const board = burn.source === "stories";
   const left = burndown.remaining.remaining ?? 0;
   if (left <= 0) {
-    return n > 0
-      ? { ...tile, value: "Can't tell yet", hint: noPointsLine(n), tone: "default", empty: true }
+    return n > 0 || status.openAtZero
+      ? {
+          ...tile,
+          value: "Can't tell yet",
+          hint: status.openAtZero ?? noPointsLine(n),
+          tone: "default",
+          empty: true,
+        }
       : {
           ...tile,
           value: "Finished",
@@ -831,7 +838,7 @@ function boardTiles(
   today: string
 ): Partial<Record<TileId, Tile>> {
   const committed = sprint.pointsPlanned;
-  const change = committed > 0 ? round1(p.scope - committed) : 0;
+  const change = committed > 0 ? addPoints(p.scope, -committed) : 0;
   const pct = completionPct(p.done, p.scope);
   const open = p.count - p.doneCount;
   const n = burndown.unpointedOpen;
@@ -840,15 +847,15 @@ function boardTiles(
     scope: {
       id: "scope",
       label: "Scope now",
-      value: fmt(p.scope),
+      value: String(p.scope),
       unit: "points",
       hint: `${
         committed <= 0
           ? FROM_BOARD
           : change > 0
-            ? `+${fmt(change)} since the plan`
+            ? `+${change} since the plan`
             : change < 0
-              ? `−${fmt(-change)} since the plan`
+              ? `−${-change} since the plan`
               : "No change since the plan"
       }${unpointed}`,
       tone: change > 0 ? "warning" : "default",
@@ -856,7 +863,7 @@ function boardTiles(
     done: {
       id: "done",
       label: "Done",
-      value: fmt(p.done),
+      value: String(p.done),
       unit: "points",
       hint: pct !== null ? `${pct}% of the scope · from the board` : FROM_BOARD,
       tone: "default",
@@ -864,7 +871,7 @@ function boardTiles(
     remaining: {
       id: "remaining",
       label: "Remaining",
-      value: fmt(p.remaining),
+      value: String(p.remaining),
       unit: "points",
       hint:
         open === 0
@@ -882,12 +889,12 @@ function boardTiles(
     const at = Math.min(day, burndown.length);
     const g = status.gap;
     tiles.gap =
-      n > 0 && p.remaining <= 0
+      (n > 0 || status.openAtZero) && p.remaining <= 0
         ? {
             id: "gap",
             label: "Pace vs ideal",
             value: "Can't tell yet",
-            hint: noPointsLine(n),
+            hint: status.openAtZero ?? noPointsLine(n),
             tone: "default",
             empty: true,
           }
@@ -954,7 +961,7 @@ export function cockpitTiles(
     overrides.done = {
       id: "done",
       label: "Done",
-      value: fmt(sprint.pointsCompleted),
+      value: String(sprint.pointsCompleted),
       unit: "points",
       hint: "When the sprint closed",
       tone: "default",
@@ -1050,7 +1057,7 @@ export function gatherCockpitData(src: CockpitSources): CockpitData {
   const impediments = example ? src.impediments : src.impediments.filter((i) => !isExampleId(i.id));
   const sprintStories = stories.filter((s) => s.sprintId === sprint.id);
   const backlogUnestimated = stories.filter(
-    (s) => !s.sprintId && s.status === "backlog" && !(typeof s.points === "number" && s.points > 0)
+    (s) => !s.sprintId && s.status === "backlog" && !hasStoryPoints(s)
   ).length;
   const progress = storyProgress(stories, sprint.id);
 

@@ -96,6 +96,7 @@ export const communityTopicRoute: HandoffRoute = {
       topics: storedTopics(found.community).filter((t) => t?.id !== id),
     });
   },
+  snapshot: (id) => find(id)?.topic,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => find(id)?.topic.status === "done",
 };

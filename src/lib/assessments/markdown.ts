@@ -38,7 +38,9 @@ export function assessmentMarkdown(
   if (opts.name?.trim() && opts.name.trim() !== inst.name)
     lines.push(`Check: ${mdCell(inst.name)}`);
   if (opts.date) lines.push(`Date: ${dayText(opts.date)}`);
-  lines.push(`${answeredText(score.responses)}; totals only, nothing per person.`);
+  lines.push(
+    `${answeredText(score.responses, score.minimumResponses)}; totals only, nothing per person.`
+  );
   if (score.versionDiffers) lines.push("Some questions changed since this round.");
   if (!score.shown) {
     lines.push(`Fewer than ${score.minN} answered, so no results show.`);

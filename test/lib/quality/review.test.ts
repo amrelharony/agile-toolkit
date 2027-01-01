@@ -85,9 +85,9 @@ describe("reviewTimes", () => {
     expect(bare.cycleH).toBe(24);
   });
 
-  it("reads a zone-suffixed time as written", () => {
+  it("rejects an earlier merge even when its clock reading is later", () => {
     const s = pr({ openedAt: "2026-10-19T09:00:00Z", mergedAt: "2026-10-19T12:30+05:00" });
-    expect(reviewTimes(s).cycleH).toBe(3.5);
+    expect(reviewTimes(s)).toMatchObject({ status: "invalid", cycleH: null });
   });
 
   it("flags a merge before the open as invalid, never open", () => {
@@ -147,7 +147,7 @@ describe("reviewSummary", () => {
   it("adds up: merged + open + invalid", () => {
     const s = reviewSummary([
       ...CODE_REVIEW_LOG.samples,
-      pr({}),
+      pr({ commentCount: 0 }),
       pr({ firstReviewAt: "2026-10-19T10:00" }),
     ]);
     expect(s).toMatchObject({ total: 4, merged: 1, open: 2, invalid: 1, awaitingReview: 1 });
@@ -360,6 +360,48 @@ describe("sampleErrors, sampleFromDraft and toWallClock", () => {
   });
 });
 
+describe("review instants and evidence", () => {
+  it("does not chase a reviewer when only the timestamp is missing", () => {
+    const s = reviewSummary([pr({ commentCount: 3, openAsOf: "2026-10-20T12:00" })]);
+    expect(s).toMatchObject({
+      awaitingReview: 0,
+      missingReviewTime: 1,
+      toFirstReview: { waiting: 0, reached: 0, untimed: 0 },
+      open: 1,
+    });
+  });
+  it("keeps the three elapsed times across both daylight saving changes in any import zone", () => {
+    const csv = [
+      "#460,Jo,2026-03-06T20:00Z,2026-03-09T19:00Z,1,1,100,Update,2026-03-09T18:00Z",
+      "#461,Jo,2026-10-30T19:00Z,2026-11-02T20:00Z,1,1,100,Update,2026-11-02T19:00Z",
+      "#462,Jo,2026-11-01T05:45Z,2026-11-01T06:15Z,1,1,100,Update,2026-11-01T06:00Z",
+    ].join("\n");
+    for (const localize of [true, false]) {
+      const r = parseReviewCsv(csv, { localize });
+      expect(r.errors).toEqual([]);
+      expect(r.samples.map((s) => reviewTimes(s).cycleH)).toEqual([71, 73, 0.5]);
+      expect(r.samples.map((s) => reviewTimes(s).toFirstReviewH)).toEqual([70, 72, 0.25]);
+    }
+  });
+  it("orders the repeated hour by offset and counts no Sunday office time", () => {
+    const p = pr({
+      openedAt: "2026-11-01T01:45-04:00",
+      firstReviewAt: "2026-11-01T01:00-0500",
+      mergedAt: "2026-11-01T01:15-05:00",
+    });
+    expect(reviewTimes(p)).toMatchObject({
+      status: "merged",
+      reviewOutOfOrder: false,
+      cycleH: 0.5,
+      cycleWorkingH: 0,
+      toFirstReviewH: 0.25,
+      toFirstReviewWorkingH: 0,
+    });
+    expect(elapsedHours(p.mergedAt!, p.openedAt)).toBeNull();
+    expect(elapsedHours("2026-11-01T01:00+04:99", p.openedAt)).toBeNull();
+  });
+});
+
 describe("parseReviewCsv", () => {
   const HEADER = "PR number,Author,Opened at,First review at,Merged at,Reviewers,Comments,Lines";
 
@@ -428,8 +470,8 @@ describe("parseReviewCsv", () => {
   it("judges the order after localising zone-suffixed times", () => {
     const csv = `Author,Opened at,Merged at,Reviewers,Comments,Lines\na,2026-10-20T09:00:00Z,2026-10-20T10:00:00Z,1,1,10`;
     const r = parseReviewCsv(csv, { localize: true });
-    expect(r.samples[0].openedAt).toBe(nowWallClock(new Date("2026-10-20T09:00:00Z")));
-    expect(r.samples[0].mergedAt).toBe(nowWallClock(new Date("2026-10-20T10:00:00Z")));
+    expect(toWallClock(r.samples[0].openedAt)).toBe(nowWallClock(new Date("2026-10-20T09:00:00Z")));
+    expect(toWallClock(r.samples[0].mergedAt)).toBe(nowWallClock(new Date("2026-10-20T10:00:00Z")));
   });
 
   it("reads at most REVIEW_IMPORT_MAX rows", () => {

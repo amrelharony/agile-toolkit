@@ -66,6 +66,7 @@ export const kanbanRoute: HandoffRoute = {
       .getState()
       .upsertKanbanBoard({ ...board, cards: board.cards.filter((c) => c.id !== id) });
   },
+  snapshot: (id) => currentBoard()?.cards.find((c) => c.id === id),
   exists: (id) => Boolean(currentBoard()?.cards.some((c) => c.id === id)),
   isDone: (id) => currentBoard()?.cards.find((c) => c.id === id)?.column === "done",
 };

@@ -571,6 +571,36 @@ export interface AgendaProblem {
   sessionIds: string[];
 }
 
+/** Occupied time includes the start but not the end. A missing
+ * duration runs to the next start, or one hour for the last slot,
+ * just like the live agenda. Untimed slots only block themselves. */
+function slotConflicts(slots: readonly OpenSpaceSlot[]) {
+  const starts = slots.map((s) => (s.start ? minutesOf(s.start) : null));
+  const times = slots.map((s, i) => {
+    const start = starts[i];
+    if (start === null) return null;
+    const following = Math.min(...starts.filter((t): t is number => t !== null && t > start));
+    const end = s.minutes ? start + s.minutes : Number.isFinite(following) ? following : start + 60;
+    return { start, end };
+  });
+  return new Map(
+    slots.map((s, i) => {
+      const a = times[i];
+      return [
+        s.id,
+        new Set(
+          slots
+            .filter((t, j) => {
+              const b = times[j];
+              return s.id === t.id || (a && b && a.start < b.end && b.start < a.end);
+            })
+            .map((t) => t.id)
+        ),
+      ] as const;
+    })
+  );
+}
+
 /**
  * What to look at on the agenda, as plain sentences: two sessions in one
  * cell (from an import or an older row), a convener in two sessions of one
@@ -612,6 +642,31 @@ export function agendaProblems(e: OpenSpaceEvent): AgendaProblem[] {
       });
     }
   }
+
+  const conflicts = slotConflicts(e.slots);
+  placed.forEach((a, i) => {
+    const first = cardCell(a, layout);
+    if (!first.row) return;
+    for (const b of placed.slice(i + 1)) {
+      const second = cardCell(b, layout);
+      if (!second.row || first.row === second.row || !conflicts.get(first.row)?.has(second.row))
+        continue;
+      const names = quotedList([a.text, b.text]);
+      const sessionIds = [a.id, b.id];
+      if (first.col === second.col)
+        out.push({
+          kind: "shared",
+          text: `${names} overlap in ${spaceOf(e, a)?.name}.`,
+          sessionIds,
+        });
+      if (lineKey(a.owner ?? "") && lineKey(a.owner ?? "") === lineKey(b.owner ?? ""))
+        out.push({
+          kind: "convener",
+          text: `${oneLine(a.owner ?? "")} convenes overlapping sessions, ${names}.`,
+          sessionIds,
+        });
+    }
+  });
 
   for (const s of placed) {
     const space = spaceOf(e, s);
@@ -676,17 +731,20 @@ export function suggestLayout(e: OpenSpaceEvent): LayoutSuggestion {
   }
   const taken = new Set<string>();
   const conveners = new Map<string, Set<string>>();
-  const holds = (slot: string, key: string) => {
-    const set = conveners.get(slot) ?? new Set<string>();
-    set.add(key);
-    conveners.set(slot, set);
+  const conflicts = slotConflicts(e.slots);
+  const reserve = (slot: string, space: string, owner: string) => {
+    conflicts.get(slot)?.forEach((id) => {
+      taken.add(cellKey({ col: space, row: id }));
+      if (!owner) return;
+      const set = conveners.get(id) ?? new Set<string>();
+      set.add(owner);
+      conveners.set(id, set);
+    });
   };
   for (const s of e.sessions) {
     const cell = cardCell(s, layout);
     if (cell.col === null) continue;
-    taken.add(cellKey(cell));
-    const key = lineKey(s.owner ?? "");
-    if (key && cell.row) holds(cell.row, key);
+    if (cell.row) reserve(cell.row, cell.col, lineKey(s.owner ?? ""));
   }
   const queue = [...waiting].sort((a, b) => goingOf(b) - goingOf(a) || a.id.localeCompare(b.id));
   const placements: LayoutPlacement[] = [];
@@ -713,8 +771,7 @@ export function suggestLayout(e: OpenSpaceEvent): LayoutSuggestion {
           `${quoted(s.text)} has ${going} going, and the biggest free space at ${slot.label}, ${pick.name}, seats ${pick.seats ?? 0}.`
         );
       }
-      taken.add(cellKey({ col: pick.id, row: slot.id }));
-      if (key) holds(slot.id, key);
+      reserve(slot.id, pick.id, key);
       placements.push({ sessionId: s.id, slot: slot.id, space: pick.id });
       return;
     }
@@ -732,7 +789,24 @@ export function applyLayout(
   const layout = layoutOf(e);
   let sessions = e.sessions;
   let placed = 0;
+  const conflicts = slotConflicts(e.slots);
   for (const p of placements) {
+    // A layout preview can outlive edits in a second tab.
+    const candidate = sessions.find((s) => s.id === p.sessionId);
+    if (!candidate || cardCell(candidate, layout).col !== null) continue;
+    const owner = lineKey(candidate.owner ?? "");
+    if (
+      sessions.some((other) => {
+        const cell = cardCell(other, layout);
+        return (
+          cell.col !== null &&
+          cell.row &&
+          conflicts.get(p.slot)?.has(cell.row) &&
+          (cell.col === p.space || Boolean(owner && owner === lineKey(other.owner ?? "")))
+        );
+      })
+    )
+      continue;
     const moved = moveCard(sessions, p.sessionId, { col: p.space, row: p.slot }, layout);
     if (moved.refused || moved.cards === sessions) continue;
     sessions = moved.cards;
@@ -743,22 +817,20 @@ export function applyLayout(
 
 /* ── Changing sessions ───────────────────────────────────────────── */
 
-/**
- * `fromId` merged into `intoId`: the higher Going stays, "(also: …)" with
- * the merged title, its convener and its own detail joins the detail (cut
- * to its cap), and the merged one's notes and actions follow while they
- * fit. Its convener becomes the convener when the kept one has none, and
- * is named in the detail when it differs. Null when either is missing.
- */
-export function mergeSessions(
-  e: OpenSpaceEvent,
-  intoId: string,
-  fromId: string
-): OpenSpaceSession[] | null {
-  const into = e.sessions.find((s) => s.id === intoId);
-  const from = e.sessions.find((s) => s.id === fromId);
-  if (!into || !from || into === from) return null;
-  const going = Math.max(goingOf(into), goingOf(from));
+/** Merging never drops a note, an assignment or a link. */
+export function mergeProblem(into: OpenSpaceSession, from: OpenSpaceSession): string | null {
+  const actions = [...(into.actions ?? []), ...(from.actions ?? [])];
+  if (actions.length > OPEN_SPACE_MAX.actions)
+    return `These sessions have ${actions.length} actions. One session can hold ${OPEN_SPACE_MAX.actions}. Move or remove actions before merging. Both sessions are unchanged.`;
+  if (new Set(actions.map((a) => a.id)).size !== actions.length)
+    return "These sessions have conflicting action IDs. Both sessions are unchanged.";
+  if ((into.notes?.length ?? 0) + (from.notes?.length ?? 0) > OPEN_SPACE_MAX.notes)
+    return `One session can hold ${OPEN_SPACE_MAX.notes} notes. Shorten the list before merging. Both sessions are unchanged.`;
+  if (mergedDetail(into, from).note.length > OPEN_SPACE_MAX.detail)
+    return `The combined details exceed ${OPEN_SPACE_MAX.detail} characters. Shorten them before merging. Both sessions are unchanged.`;
+  return null;
+}
+function mergedDetail(into: OpenSpaceSession, from: OpenSpaceSession) {
   const convener = oneLine(from.owner ?? "");
   const takesConvener = convener !== "" && lineKey(into.owner ?? "") === "";
   const namesConvener =
@@ -767,18 +839,22 @@ export function mergeSessions(
   const also = `(also: ${oneLine(from.text) || "Untitled session"}${
     namesConvener ? `, convened by ${convener}` : ""
   }${detail ? `: ${detail}` : ""})`;
-  const note = cutText(
-    [into.note?.trim(), also].filter(Boolean).join(" "),
-    OPEN_SPACE_MAX.detail
-  ).trimEnd();
-  const notes = [...(into.notes ?? []), ...(from.notes ?? [])].slice(0, OPEN_SPACE_MAX.notes);
-  const ids = new Set<string>();
-  const actions: OpenSpaceAction[] = [];
-  for (const a of [...(into.actions ?? []), ...(from.actions ?? [])]) {
-    if (ids.has(a.id) || actions.length >= OPEN_SPACE_MAX.actions) continue;
-    ids.add(a.id);
-    actions.push(a);
-  }
+  return { takesConvener, note: [into.note?.trim(), also].filter(Boolean).join(" ") };
+}
+
+/** Keep the higher interest, both sets of proceedings and the merged details. */
+export function mergeSessions(
+  e: OpenSpaceEvent,
+  intoId: string,
+  fromId: string
+): OpenSpaceSession[] | null {
+  const into = e.sessions.find((s) => s.id === intoId);
+  const from = e.sessions.find((s) => s.id === fromId);
+  if (!into || !from || into === from || mergeProblem(into, from)) return null;
+  const going = Math.max(goingOf(into), goingOf(from));
+  const { takesConvener, note } = mergedDetail(into, from);
+  const notes = [...(into.notes ?? []), ...(from.notes ?? [])];
+  const actions = [...(into.actions ?? []), ...(from.actions ?? [])];
   const merged: OpenSpaceSession = {
     ...into,
     note,

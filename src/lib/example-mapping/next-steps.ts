@@ -9,6 +9,7 @@
  * Pure: no store, no React, no "use client" module.
  */
 
+import { hasStoryPoints } from "@/lib/sprints/plan";
 import type { ExampleMap, Story } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -21,9 +22,6 @@ export interface ExampleMappingStepsInput {
 }
 
 const mapHref = (id: string) => `${EXAMPLE_MAPPING_PATH}?map=${encodeURIComponent(id)}`;
-
-const hasPoints = (s: Story) =>
-  typeof s.points === "number" && Number.isFinite(s.points) && s.points > 0;
 
 /** Example Mapping's next steps. */
 export function exampleMappingSteps(s: ExampleMappingStepsInput): NextStep[] {
@@ -62,7 +60,7 @@ export function exampleMappingSteps(s: ExampleMappingStepsInput): NextStep[] {
   const unsized = maps.find((m) => {
     if (!m.sentAt || !m.storyId) return false;
     const story = stories.get(m.storyId);
-    return Boolean(story && story.status !== "done" && !hasPoints(story));
+    return Boolean(story && story.status !== "done" && !hasStoryPoints(story));
   });
   if (unsized) {
     out.push({

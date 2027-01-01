@@ -42,9 +42,8 @@ export function backlogSource(card: StoryMapCard): HandoffSource {
 
 /**
  * What a send hands the backlog, as the card's link keeps it: the title and
- * the points the story gets (absent when the card has none to give: no
- * estimate, a custom one, or 0, which a backlog story never takes). The
- * card is "changed since sent" once it no longer matches.
+ * the points the story gets. Zero is an estimate. A blank or a custom label
+ * gives the story no points. The card changes when it no longer matches.
  */
 export function sentSnapshot(card: StoryMapCard): HandoffSentSnapshot {
   const { points } = buildBacklogStory(backlogSource(card), "");

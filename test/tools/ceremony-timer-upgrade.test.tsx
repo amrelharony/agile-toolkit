@@ -369,6 +369,29 @@ describe("a run's clock", () => {
     expect(report.segments.map((s) => s.actualSeconds)).toEqual([700, 100, 0, 0, 0]);
   });
 
+  it("agrees on the seconds spoken in the queue, finished report and export", () => {
+    for (const ms of [2600, 3600, 4600]) {
+      const run = advanceSegment(startRun("daily", T0), 1, T0 + ms, {
+        speaker: ANN,
+        shareSeconds: 300,
+      });
+      const report = runReport(run, daily(), T0 + ms);
+      expect(report.actualSeconds).toBe(Math.floor(ms / 1000));
+      expect(report.segments[0].turns[0].actualSeconds).toBe(report.actualSeconds);
+      expect(runView(run, daily(), [ANN, BO], T0 + ms).speakers?.slots[0].spentSeconds).toBe(
+        report.actualSeconds
+      );
+      expect(toMarkdown({ agenda: daily(), report, speakers: [] })).toContain(
+        `| 1 | Ann | 05:00 | 00:0${report.actualSeconds} |`
+      );
+    }
+    const first = endTurn(startRun("daily", T0), ANN, 300, false, T0 + 1600);
+    const final = advanceSegment(first, 1, T0 + 3200, { speaker: BO, shareSeconds: 300 });
+    expect(
+      runReport(final, daily(), T0 + 3200).segments[0].turns.map((t) => t.actualSeconds)
+    ).toEqual([1, 2]);
+  });
+
   it("counts a segment's overtime and the turns in it", () => {
     let run = startRun("daily", T0);
     run = endTurn(run, ANN, 300, false, T0 + 60_000);
@@ -694,6 +717,19 @@ describe("the agenda editor", () => {
       total: "",
       rows: [{ minutes: "" }],
     });
+  });
+
+  it("preserves the half minutes of 1-2-4-All, round-trips the original and honours the editor minimum", () => {
+    const base = resolveAgenda("one-two-four-all", null, 14);
+    const draft = draftOf(base);
+    const minutes = (d: AgendaDraft) => d.rows.map((r) => r.minutes);
+    const half = withTotal(draft, "6");
+    expect(minutes(half)).toEqual(["0.5", "1", "2", "2.5"]);
+    expect(minutes(withTotal(half, "12"))).toEqual(["1", "2", "4", "5"]);
+    expect(minutes(withTotal(half, "18"))).toEqual(["1.5", "3", "6", "7.5"]);
+    const short = withTotal(draft, "2.1");
+    expect(short.rows.every((r) => Number(r.minutes) >= 0.5)).toBe(true);
+    expect(short.rows.reduce((sum, r) => sum + Math.round(Number(r.minutes) * 60), 0)).toBe(126);
   });
 
   it("keeps the proportions while the total is typed one key at a time", () => {

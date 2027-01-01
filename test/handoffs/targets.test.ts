@@ -99,6 +99,24 @@ beforeEach(() => {
   });
 });
 
+import { buildImpediment } from "@/lib/handoffs/targets/impediment";
+describe("impediment due dates", () => {
+  it("preserves valid upcoming and overdue dates", () => {
+    const source = {
+      sourceRef: { tool: "retro", id: "a", doc: "retro:current" },
+      title: "Confirm stock",
+      owner: "Riley",
+    };
+    for (const due of ["2027-01-06", "2026-12-29"])
+      expect(buildImpediment({ ...source, due }, "b", "2027-01-02")).toMatchObject({
+        owner: "Riley",
+        dueDate: due,
+      });
+    for (const due of [undefined, "2027-02-31"])
+      expect(buildImpediment({ ...source, due }, "b", "2027-01-02")).not.toHaveProperty("dueDate");
+  });
+});
+
 describe("backlog-story", () => {
   it("adds a backlog story with no sprint, linked to its source", () => {
     const link = sendHandoff("backlog-story", src({ owner: " Priya " }), linkStore())!;
@@ -127,9 +145,10 @@ describe("backlog-story", () => {
     expect("notes" in buildBacklogStory(src({ description: undefined }))).toBe(false);
   });
 
-  it("keeps a positive estimate only, and caps the title", () => {
+  it("keeps a finite nonnegative estimate, including zero, and caps the title", () => {
     expect(buildBacklogStory(src({ points: 5 })).points).toBe(5);
-    expect(buildBacklogStory(src({ points: 0 })).points).toBeUndefined();
+    expect(buildBacklogStory(src({ points: 0 })).points).toBe(0);
+    expect(buildBacklogStory(src({ points: -1 })).points).toBeUndefined();
     expect(buildBacklogStory(src({ points: Number.NaN })).points).toBeUndefined();
     expect(buildBacklogStory(src({ title: "x".repeat(500) })).title).toHaveLength(STORY_TITLE_MAX);
   });

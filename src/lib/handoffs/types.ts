@@ -25,6 +25,7 @@ import type {
   HandoffRouteId,
   ImpedimentSeverity,
   InterruptKind,
+  StoryReadiness,
 } from "@/lib/stores/workspace-types";
 
 export type { HandoffLink, HandoffRef, HandoffRouteId };
@@ -45,6 +46,8 @@ export interface HandoffSource {
   mitigation?: string;
   /** An estimate a backlog story keeps (a Planning Poker result). */
   points?: number;
+  /** Checklist saved as part of the handoff from Refinement. */
+  readiness?: StoryReadiness;
   /** Which kind of retro column a topic belongs in: a concern (the
    *  default, e.g. a red health check), an appreciation (a kudos), or a
    *  question to talk over (a comic's question for the team), which is
@@ -83,7 +86,7 @@ export interface HandoffSource {
    */
   /** Tags a backlog story keeps: up to 5, trimmed, each at most 40 characters (a bug's "bug"). */
   tags?: string[];
-  /** When it is due, YYYY-MM-DD: a retro action keeps it as its due date. */
+  /** When it is due, YYYY-MM-DD: retro actions and impediments keep it as their due date. */
   due?: string;
   /** The product area it is in: the "bug" route keeps it. */
   area?: string;
@@ -112,6 +115,8 @@ export interface HandoffRoute {
   send: (src: HandoffSource) => string;
   /** Remove the target item (Undo). Unknown ids are ignored. */
   remove: (targetId: string) => void;
+  /** Immutable data the original Undo would discard. Read again before deleting. */
+  snapshot: (targetId: string) => unknown;
   /** Whether the target item still exists. A send whose target is gone
    *  (deleted, or lost to a concurrent edit) can be sent again. */
   exists: (targetId: string) => boolean;

@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { targetPercent, type BudgetStatus } from "@/lib/slo/budget";
+import { RECENT_DAYS, targetPercent, type BudgetStatus } from "@/lib/slo/budget";
 import { buildPreamble, formatTable } from "./prompt-utils";
 
 interface SloRow {
@@ -11,7 +11,7 @@ interface SloRow {
   remainingPct: number; // 0-100
   /** The page's label. */
   status: BudgetStatus["label"];
-  /** The last 7 days' burn rate in words, e.g. "2.3×". */
+  /** The last 7 days’ burn rate (or the shorter SLO window) in words, e.g. "2.3×". */
   burnRate?: string;
   /** What the budget does next at that pace, in a sentence. */
   outlook?: string | null;
@@ -37,7 +37,9 @@ export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[]
       "Consumed",
       "Remaining",
       "Status",
-      "Burn rate (7 d)",
+      "Burn rate",
+      "Rate period (days)",
+      "SLI",
       "Outlook",
       "Description",
     ],
@@ -50,6 +52,8 @@ export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[]
       `${s.remainingPct.toFixed(1)}%`,
       s.status,
       s.burnRate ?? "—",
+      Math.min(RECENT_DAYS, s.windowDays),
+      s.sliDescription,
       s.outlook ?? "—",
       (s.description ?? "—").slice(0, 80),
     ])

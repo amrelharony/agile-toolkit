@@ -58,6 +58,7 @@ import {
   bandRanges,
   bandsCitation,
   formatMetric,
+  measurement,
   type DoraBand,
   type DoraMetric,
 } from "@/lib/dora/bands";
@@ -139,7 +140,7 @@ const writeStore: SampleUpdate = (fn) => {
 function csvCell(s: DoraSample, m: DoraMetric): number | string {
   const v = measuredValue(s, m);
   if (v === null) return NOT_MEASURED;
-  return m === "changeFailRate" ? Math.round(v * 100 * 100) / 100 : v;
+  return m === "changeFailRate" ? measurement(v * 100) : v;
 }
 
 /** A quarter's numbers as the charts plot them: a metric not measured is a gap, never a 0. */
@@ -412,7 +413,7 @@ export function DoraScorecardClient() {
             rows: sorted.map((s) => [
               s.quarter,
               ...DORA_METRICS.map((m) => csvCell(s, m)),
-              s.reworkRate == null ? "" : Math.round(s.reworkRate * 100 * 100) / 100,
+              s.reworkRate == null ? "" : measurement(s.reworkRate * 100),
               s.source ?? "manual",
               s.description ?? "",
             ]),

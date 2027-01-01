@@ -157,6 +157,23 @@ describe("tool.slo_builder reads the rolling window, as the page does", () => {
   const run = (verb: string, params: Record<string, unknown>) =>
     registry.get(`tool.slo_builder.${verb}`)!.handler(params, ctx());
 
+  it("refuses more than a day of effective minutes and gives short periods their own rate", async () => {
+    useWorkspaceStore.setState({sloBuilders:[]});
+    const { id } = (await run("add_slo", {
+      name: "API",
+      sliDescription: "2xx",
+      target: 0.99,
+      windowDays: 1,
+    })) as { id: string };
+    const burn = (errorMinutes: number) => run("record_burn", { sloId: id, errorMinutes });
+    expect(await burn(1500)).toMatchObject({ added: false, reason: "daily_limit" });
+    expect(await burn(1440)).toMatchObject({ added: true });
+    expect(await burn(0.1)).toMatchObject({ added: false, reason: "daily_limit" });
+    expect(await run("list_state", {})).toMatchObject({
+      perSlo: [{ burnRate7d: null, recentDays: 1, recentBurnRate: 100 }],
+    });
+  });
+
   it("REGRESSION: burns older than the window no longer count", async () => {
     useWorkspaceStore.setState({
       sloBuilders: [

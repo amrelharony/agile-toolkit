@@ -45,6 +45,16 @@ describe("day line", () => {
 });
 
 describe("tiles", () => {
+  it("shows entered totals without rounding a quarter of a point to a tenth", () => {
+    const s = sprint({ pointsPlanned: 1.25 });
+    const series: SprintSeries = { id: "s", days: [{ day: 0, remaining: 0.25 }] };
+    const tiles = hubTiles(s, sprintStatus(s, series), { average: 1.2, count: 3 });
+    const tile = (id: string) => tiles.find((t) => t.id === id);
+    expect(tile("committed")?.value).toBe("1.25");
+    expect(tile("remaining")?.value).toBe("0.25");
+    expect(tile("done")?.value).toBe("1");
+    expect(tile("average")?.hint).toContain("0.05 over");
+  });
   it("don't call a sprint with nothing planned finished", () => {
     const finish = (pointsPlanned: number, remaining: number) => {
       const s = sprint({ pointsPlanned });

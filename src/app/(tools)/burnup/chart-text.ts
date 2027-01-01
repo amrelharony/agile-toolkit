@@ -41,14 +41,14 @@ export function burnupChartText(
   } else {
     const firstScope = scopes[0];
     const lastScope = scopes[scopes.length - 1];
-    const scopeClause = `scope ${move(firstScope, lastScope)} points`;
+    const scopeClause = `scope ${move(firstScope, lastScope, String)} points`;
     const last = done[done.length - 1];
     if (!last || (done.length === 1 && last.day === 0 && last.completed === 0)) {
       summary = `${board ? "Nothing done yet" : "No points logged yet"}; ${scopeClause}.`;
     } else {
       const scopeThen = isNum(last.scope) ? last.scope : lastScope;
       const pct = completionPct(last.completed, scopeThen);
-      summary = `${fmt(last.completed)} of ${fmt(scopeThen)} points done by day ${last.day}${
+      summary = `${last.completed} of ${scopeThen} points done by day ${last.day}${
         pct === null ? "" : ` (${pct}%)`
       }; ${scopeClause}.`;
     }
@@ -68,10 +68,10 @@ export function burnupChartText(
   ];
   const tableRows = rows.map((r) => [
     r.day,
-    cell(r.scope),
-    cell(r.completed),
+    r.scope ?? NO_VALUE,
+    r.completed ?? NO_VALUE,
     ...(hasMoves
-      ? [r.added ? `+${fmt(r.added)}` : NO_VALUE, r.removed ? `−${fmt(r.removed)}` : NO_VALUE]
+      ? [r.added ? `+${r.added}` : NO_VALUE, r.removed ? `−${r.removed}` : NO_VALUE]
       : []),
     ...(hasForecast
       ? [

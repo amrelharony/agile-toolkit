@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
@@ -59,6 +59,37 @@ export interface Placement {
   checks?: BugChecks;
 }
 
+interface Draft {
+  checks: BugChecks;
+  severity: BugSeverity | null;
+  priority: BugPriority | null;
+}
+
+const DraftContext = createContext<{
+  drafts: ReadonlyMap<string, Draft>;
+  save: (id: string, next: Draft) => void;
+} | null>(null);
+
+/** The queue and Details can both be open on the same bug. A draft lives
+ * until the bug leaves the queue. Editing an existing placement stays local. */
+export function TriageDrafts({
+  queue,
+  children,
+}: {
+  queue: readonly BugReport[];
+  children: ReactNode;
+}) {
+  const [drafts, setDrafts] = useState(() => new Map<string, Draft>());
+  useEffect(() => {
+    if (!drafts.size) return;
+    const active = new Set(queue.map((b) => b.id));
+    const kept = new Map(Array.from(drafts).filter(([id]) => active.has(id)));
+    if (kept.size !== drafts.size) setDrafts(kept);
+  }, [queue, drafts]);
+  const save = (id: string, next: Draft) => setDrafts((prev) => new Map(prev).set(id, next));
+  return <DraftContext.Provider value={{ drafts, save }}>{children}</DraftContext.Provider>;
+}
+
 /**
  * The quick checks, then where the bug goes: the answers suggest a
  * severity (`severityByRules`) and a priority (`priorityFor`), and both can
@@ -76,13 +107,20 @@ export function TriageForm({
   saveLabel?: string;
   onCancel?: () => void;
 }) {
-  const [checks, setChecks] = useState<BugChecks>(bug.checks ?? {});
-  const [severity, setSeverity] = useState<BugSeverity | null>(
-    bug.status === "triaged" ? (bug.severity ?? null) : null
-  );
-  const [priority, setPriority] = useState<BugPriority | null>(
-    bug.status === "triaged" ? (bug.priority ?? null) : null
-  );
+  const context = useContext(DraftContext);
+  const shared = bug.status === "new" ? context : null;
+  const [local, setLocal] = useState<Draft>(() => ({
+    checks: bug.checks ?? {},
+    severity: bug.status === "triaged" ? (bug.severity ?? null) : null,
+    priority: bug.status === "triaged" ? (bug.priority ?? null) : null,
+  }));
+  const draft = shared?.drafts.get(bug.id) ?? local;
+  const { checks, severity, priority } = draft;
+  const update = (patch: Partial<Draft>) => {
+    const next = { ...draft, ...patch };
+    if (shared) shared.save(bug.id, next);
+    else setLocal(next);
+  };
   const id = useId();
   const guess = severityByRules(bugWords(bug), checks);
   const shownSeverity = severity ?? guess.severity;
@@ -90,7 +128,7 @@ export function TriageForm({
   const check = mismatched(shownSeverity, shownPriority);
 
   const setCheck = (key: YesNoCheck, v: "yes" | "no") =>
-    setChecks((c) => ({ ...c, [key]: v === "yes" }));
+    update({ checks: { ...checks, [key]: v === "yes" } });
   const answer = (key: YesNoCheck) =>
     checks[key] === undefined ? null : checks[key] ? "yes" : "no";
 
@@ -119,7 +157,7 @@ export function TriageForm({
             size="sm"
             options={REACH_OPTIONS}
             value={checks.reach ?? null}
-            onValueChange={(reach) => setChecks((c) => ({ ...c, reach }))}
+            onValueChange={(reach) => update({ checks: { ...checks, reach } })}
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -149,7 +187,7 @@ export function TriageForm({
             size="sm"
             options={SEVERITY_OPTIONS}
             value={shownSeverity}
-            onValueChange={setSeverity}
+            onValueChange={(severity) => update({ severity })}
           />
         </div>
         <div className="space-y-1">
@@ -159,7 +197,7 @@ export function TriageForm({
             size="sm"
             options={PRIORITY_OPTIONS}
             value={shownPriority}
-            onValueChange={setPriority}
+            onValueChange={(priority) => update({ priority })}
           />
         </div>
         <p className="text-sm text-text">

@@ -16,7 +16,7 @@ import { percentile } from "@/lib/sprints/metrics";
 import { findRosterMember, nameKey } from "@/lib/team/names";
 
 export const STORAGE_KEY = "agile-toolkit:one-on-one";
-/** Each report's cadence in days, by the report's name key. */
+/** Days keyed by stable roster id, or the name key of a non-roster report. */
 export const CADENCE_KEY = "agile-toolkit:one-on-one:cadence";
 
 export type AgendaStatus = "open" | "discussed" | "action_required" | "done";
@@ -68,7 +68,7 @@ export interface Meeting {
 
 export type CadenceDays = 7 | 14 | 21 | 28;
 export const CADENCE_OPTIONS: readonly CadenceDays[] = [7, 14, 21, 28];
-/** Each report's cadence, by `nameKey(report)`. */
+/** Legacy values keyed by name continue to work when ownership is unambiguous. */
 export type OneOnOneCadence = Record<string, CadenceDays>;
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -142,18 +142,15 @@ export function normalizeCadence(raw: unknown): OneOnOneCadence {
 /** Who is in a 1:1: the names typed, and the member ids they had. */
 type Pair = Pick<Meeting, "manager" | "report" | "managerMemberId" | "reportMemberId">;
 
-/**
- * Whether two 1:1s are the same manager's with the same report. People are
- * matched as the cadence matches them: the roster member by the id on the
- * 1:1 (a rename on the Team page keeps the pair), else by name. With one of
- * the two not on the roster, the names as typed decide: a renamed report's
- * old name, typed from habit, is still theirs while nobody else has it.
- */
+/** Stamped ids outlive removal. A namesake is never a match for a removed member. */
 export function samePair(a: Pair, b: Pair, roster: readonly TeamMember[] = []): boolean {
   const same = (idA: string | undefined, nameA: string, idB: string | undefined, nameB: string) => {
+    if (idA && idB) return idA === idB;
     const memberA = memberFor(roster, idA, nameA);
     const memberB = memberFor(roster, idB, nameB);
-    return memberA && memberB ? memberA.id === memberB.id : nameKey(nameA) === nameKey(nameB);
+    if (memberA && memberB) return memberA.id === memberB.id;
+    if ((idA && !memberA) || (idB && !memberB)) return false;
+    return nameKey(nameA) === nameKey(nameB);
   };
   return (
     same(a.managerMemberId, a.manager, b.managerMemberId, b.manager) &&
@@ -189,7 +186,7 @@ export function carriedAgenda(prior: Meeting, newId: () => string): AgendaItem[]
     .map(
       (a): AgendaItem =>
         a.status === "open"
-          ? { id: newId(), text: a.text, status: "open", carriedFrom: a.id }
+          ? { id: newId(), text: a.text, status: "open", carriedFrom: a.carriedFrom ?? a.id }
           : {
               id: newId(),
               text: a.text,
@@ -197,7 +194,7 @@ export function carriedAgenda(prior: Meeting, newId: () => string): AgendaItem[]
               ...(a.action !== undefined ? { action: a.action } : {}),
               ...(a.owner !== undefined ? { owner: a.owner } : {}),
               ...(a.dueDate !== undefined ? { dueDate: a.dueDate } : {}),
-              carriedFrom: a.id,
+              carriedFrom: a.carriedFrom ?? a.id,
             }
     );
 }
@@ -224,11 +221,70 @@ export function daysBetween(from: string, to: string): number | null {
   return a === null || b === null ? null : b - a;
 }
 
-/** Items a later 1:1 carried over: their follow-up lives in the copy. */
+/**
+ * Earlier versions linked each copy to its immediate predecessor. A meeting
+ * inserted between two others can therefore create two branches. Resolve a
+ * family once, retaining only its most recent entry for totals. Never match
+ * unrelated items by the wording of a private note.
+ */
+function followUpFamilies(meetings: readonly Meeting[]) {
+  const items = new Map<string, { meeting: Meeting; item: AgendaItem }>();
+  for (const meeting of meetings)
+    for (const item of meeting.agenda) items.set(item.id, { meeting, item });
+  const roots = new Map<string, string>();
+  const latest = new Map<string, { id: string; date: string }>();
+  const superseded = new Set<string>();
+  items.forEach(({ meeting, item }) => {
+    let id = item.id;
+    const seen = new Set<string>();
+    while (!roots.has(id)) {
+      if (seen.has(id)) {
+        id = Array.from(seen).sort()[0];
+        break;
+      }
+      seen.add(id);
+      const parent = items.get(id)?.item.carriedFrom;
+      if (!parent) break;
+      const older = items.get(parent);
+      if (older && !samePair(older.meeting, meeting)) break;
+      id = parent;
+    }
+    const root = roots.get(id) ?? id;
+    seen.forEach((key) => roots.set(key, root));
+    const before = latest.get(root);
+    if (before && before.date > meeting.date) superseded.add(item.id);
+    else {
+      if (before) superseded.add(before.id);
+      latest.set(root, { id: item.id, date: meeting.date });
+    }
+  });
+  return { roots, superseded };
+}
+
 export function supersededIds(meetings: readonly Meeting[]): Set<string> {
-  const out = new Set<string>();
-  for (const m of meetings) for (const a of m.agenda) if (a.carriedFrom) out.add(a.carriedFrom);
-  return out;
+  return followUpFamilies(meetings).superseded;
+}
+
+/** An agenda title belongs to one meeting. Changes to the follow-up,
+ * including reopening it, belong to the same action everywhere it appears. */
+export function patchFollowUp(
+  meetings: readonly Meeting[],
+  meetingId: string,
+  itemId: string,
+  patch: Partial<AgendaItem>
+): Meeting[] {
+  const origin = meetings.find((m) => m.id === meetingId);
+  if (!origin?.agenda.some((a) => a.id === itemId)) return [...meetings];
+  const { roots } = followUpFamilies(meetings);
+  const root = roots.get(itemId);
+  return meetings.map((m) => {
+    const agenda = m.agenda.map((a) => {
+      if (m === origin && a.id === itemId) return { ...a, ...patch };
+      if ("text" in patch || roots.get(a.id) !== root || !samePair(origin, m)) return a;
+      return { ...a, ...patch };
+    });
+    return agenda.some((a, i) => a !== m.agenda[i]) ? { ...m, agenda } : m;
+  });
 }
 
 /** 1:1s dated in the month of `today`. */
@@ -275,7 +331,7 @@ export function addressedShare(meetings: readonly Meeting[]): number | null {
 
 /** One report's 1:1 rhythm. */
 export interface ReportCadence {
-  /** The report's name key (the roster's name when on it): the cadence's key too. */
+  /** The current storage key. A roster member keeps it across name changes. */
   key: string;
   /**
    * Other name keys their 1:1s were saved under (before a rename on the
@@ -313,8 +369,7 @@ export function memberFor(
   memberId: string | undefined,
   name: string
 ): TeamMember | undefined {
-  const byId = memberId ? roster.find((m) => m.id === memberId) : undefined;
-  return byId ?? findRosterMember(roster, name);
+  return memberId ? roster.find((m) => m.id === memberId) : findRosterMember(roster, name);
 }
 
 /**
@@ -333,6 +388,8 @@ export function cadenceByReport(
   today: string
 ): ReportCadence[] {
   const superseded = supersededIds(meetings);
+  const keyOf = (memberId: string | undefined, name: string) =>
+    memberId ? `member:${memberId}` : nameKey(name);
   const groups = new Map<
     string,
     { name: string; memberId?: string; names: Set<string>; list: Meeting[] }
@@ -343,9 +400,9 @@ export function cadenceByReport(
   for (const m of meetings) {
     const manager = memberFor(roster, m.managerMemberId, m.manager);
     if (manager) managerIds.add(manager.id);
-    if (nameKey(m.manager)) managers.add(nameKey(m.manager));
+    if (!m.managerMemberId && nameKey(m.manager)) managers.add(nameKey(m.manager));
     const member = memberFor(roster, m.reportMemberId, m.report);
-    const key = nameKey(member?.name ?? m.report);
+    const key = keyOf(m.reportMemberId ?? member?.id, m.report);
     if (!key) continue;
     const g = groups.get(key) ?? {
       name: member?.name.trim() ?? m.report.trim(),
@@ -360,13 +417,23 @@ export function cadenceByReport(
     g.list.push(m);
     groups.set(key, g);
   }
+  // Retain the name under which the meeting was recorded for old settings.
   for (const member of roster) {
-    const key = nameKey(member.name);
+    const key = keyOf(member.id, member.name);
     if (!key || groups.has(key) || grouped.has(member.id)) continue;
-    if (managers.has(key) || managerIds.has(member.id)) continue;
+    if (managers.has(nameKey(member.name)) || managerIds.has(member.id)) continue;
     groups.set(key, { name: member.name.trim(), memberId: member.id, names: new Set(), list: [] });
   }
 
+  // A legacy name can be a former name for one report and the current
+  // name of another. In that case neither may read or clear the other's setting.
+  const owners = new Map<string, string | null>();
+  groups.forEach((g, key) => {
+    g.names.add(nameKey(g.name));
+    g.names.forEach((alias) =>
+      owners.set(alias, owners.has(alias) && owners.get(alias) !== key ? null : key)
+    );
+  });
   const rows: ReportCadence[] = [];
   groups.forEach((g, key) => {
     const held = Array.from(
@@ -384,8 +451,8 @@ export function cadenceByReport(
     // 28) read as a usual gap of 7, so the report was overdue eight days
     // after their last 1:1 though they meet about every two weeks.
     const medianGapDays = gaps.length >= MIN_SAMPLE.average ? percentile(gaps, 50) : null;
-    // Set under their name now, else under a name their 1:1s were saved as.
-    const set = cadence[key] ?? cadenceUnder(cadence, g.names);
+    const aliases = Array.from(g.names).filter((n) => n && n !== key && owners.get(n) === key);
+    const set = cadence[key] ?? cadenceUnder(cadence, new Set(aliases));
     const targetDays = set ?? medianGapDays;
     const targetSource = set ? "set" : medianGapDays !== null ? "history" : null;
     const overdueBy =
@@ -400,8 +467,11 @@ export function cadenceByReport(
     }
     rows.push({
       key,
-      aliases: Array.from(g.names).filter((k) => k !== key),
-      name: g.name,
+      aliases,
+      name:
+        g.memberId && !roster.some((m) => m.id === g.memberId)
+          ? `${g.name} (former member)`
+          : g.name,
       ...(g.memberId ? { memberId: g.memberId } : {}),
       meetings: held.length,
       dates: held,

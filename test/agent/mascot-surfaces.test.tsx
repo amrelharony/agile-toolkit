@@ -202,7 +202,7 @@ describe("in the phone's sheet", () => {
     await openAmr();
     expectSheet();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open search" }));
+    fireEvent.click(screen.getByRole("button", { name: "Search tools" }));
     expectClosed();
     expect(await screen.findByRole("dialog", { name: "Search tools" })).toBeInTheDocument();
   });

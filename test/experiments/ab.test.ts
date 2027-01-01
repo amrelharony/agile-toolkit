@@ -136,6 +136,25 @@ describe("the z test", () => {
     expect(r.significant).toBe(false);
   });
 
+  it("withholds a sparse winner and shows uncertainty for zero and perfect rates", () => {
+    for (const conversions of [0, 4, 9996, 10000]) {
+      const a = { visitors: 10000, conversions: conversions > 5000 ? 10000 : 0 };
+      const b = { visitors: 10000, conversions };
+      const result = readResult(null, { a, b })!;
+      expect(result.held).toBe("sparse");
+      expect(result.analysis).toMatchObject({
+        significant: false,
+        outcome: "unclear",
+        sparse: true,
+      });
+      expect(result.verdict).toContain("Use an exact test");
+      expect(analysisPText(result.analysis)).toContain("Withheld");
+      expect(resultDigits(result.analysis)).toBeGreaterThanOrEqual(3);
+    }
+    const a = { visitors: 10000, conversions: 10 };
+    expect(readResult(null, { a, b: { ...a, conversions: 40 } })?.analysis.significant).toBe(true);
+  });
+
   it("reads z 0 and p 1 when nobody, or everybody, converted", () => {
     const none = analyzeConversion(
       { visitors: 50, conversions: 0 },
@@ -375,8 +394,8 @@ describe("low rates and small changes (132)", () => {
   it("uses one count of decimals for the rates, the difference and the intervals", () => {
     expect(resultDigits(read(150000, 450, 150000, 540))).toBe(2);
     expect(resultDigits(read(1000000, 210, 1000000, 340))).toBe(3);
-    // Rates of 10% that differ by 0.04 points: the difference decides.
-    expect(resultDigits(read(5000000, 500000, 5000000, 502000))).toBe(2);
+    // The lower bound is positive (0.00278 percentage points), not zero.
+    expect(resultDigits(read(5000000, 500000, 5000000, 502000))).toBe(4);
     // Nothing to add: usual rates, no difference, no conversions.
     expect(resultDigits(read(4020, 402, 3980, 477))).toBe(1);
     expect(resultDigits(read(1000, 100, 1000, 100))).toBe(1);

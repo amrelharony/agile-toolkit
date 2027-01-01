@@ -54,6 +54,7 @@ import {
   normalizeMeetings,
   overdueActions,
   priorMeeting,
+  patchFollowUp,
   type Meeting,
 } from "@/app/(tools)/one-on-one/model";
 
@@ -169,6 +170,31 @@ describe("Done, overdue and addressed", () => {
     expect(overdueActions(list, TODAY)).toBe(1);
   });
 
+  it("counts one follow-up after multiple backdates and synchronizes completion and reopening", () => {
+    const first = meeting("first", "Raj", 22, {
+      agenda: [{ id: "a", text: "Plan", status: "action_required", dueDate: ago(18) }],
+    });
+    const list = [first];
+    for (const days of [-7, 14, 17]) {
+      const m = meeting("meet" + days, "Raj", days);
+      m.agenda = carriedAgenda(priorMeeting(list, m)!, () => "a" + days);
+      list.push(m);
+      expect(overdueActions(list, TODAY)).toBe(1);
+      expect(cadenceByReport(list, {}, [], TODAY)[0].openActions).toBe(1);
+    }
+    const done = patchFollowUp(list, "meet17", "a17", { status: "done", doneAt: TODAY });
+    expect(overdueActions(done, TODAY)).toBe(0);
+    expect(done.every((m) => m.agenda[0].status === "done" && m.agenda[0].doneAt === TODAY)).toBe(
+      true
+    );
+    const again = patchFollowUp(done, "first", "a", {
+      status: "action_required",
+      doneAt: undefined,
+    });
+    expect(overdueActions(again, TODAY)).toBe(1);
+    expect(again.every((m) => m.agenda[0].status === "action_required")).toBe(true);
+  });
+
   it("reads Addressed over the items still standing, null with none", () => {
     expect(addressedShare([])).toBeNull();
     const list = [
@@ -246,9 +272,9 @@ describe("Done, overdue and addressed", () => {
     // Another Sam joins: the first one's topics aren't theirs to see.
     const both = [...team, { id: "m-sam2", name: "Sam" }];
     expect(priorMeeting(list, next({ reportMemberId: "m-sam2" }), both)).toBeUndefined();
-    // Removed and added again under the same name (a new id): still the same pair.
+    // Reusing a former report's name never transfers their private agenda.
     const again = [mia, { id: "m-new", name: "Sam" }];
-    expect(priorMeeting(list, next({ reportMemberId: "m-new" }), again)?.id).toBe("held");
+    expect(priorMeeting(list, next({ reportMemberId: "m-new" }), again)).toBeUndefined();
     // The old name typed from habit, with nobody of that name on the team now.
     expect(priorMeeting(list, next({ reportMemberId: undefined }), team)?.id).toBe("held");
     // A 1:1 from before the ids is found by name.
@@ -317,7 +343,7 @@ describe("cadence per report", () => {
     // The cadence was set under the old name; the manager was renamed too.
     const rows = cadenceByReport(list, { sam: 14 }, roster, TODAY);
     expect(rows.map((r) => [r.key, r.name, r.memberId, r.meetings, r.aliases])).toEqual([
-      ["samuel", "Samuel", "m-sam", 2, ["sam"]],
+      ["member:m-sam", "Samuel", "m-sam", 2, ["sam", "samuel"]],
     ]);
     expect(rows[0]).toMatchObject({ targetDays: 14, targetSource: "set", overdueBy: 4 });
     expect(cadenceVerdict(rows)).toBe("1 of 1 report is past their cadence: Samuel (18 days).");
@@ -674,7 +700,61 @@ describe("1:1 page", () => {
     fireEvent.change(select, { target: { value: "" } });
     expect(storedCadence()).toEqual({});
     fireEvent.change(select, { target: { value: "7" } });
-    expect(storedCadence()).toEqual({ samuel: 7 });
+    expect(storedCadence()).toEqual({ "member:m-sam": 7 });
+  });
+
+  it("separates a former report from a new namesake through a details save and a future meeting", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "manager", name: "Mia" },
+        { id: "new", name: "Ari" },
+      ],
+    });
+    seed(
+      [
+        meeting("old", "Ari", 9, {
+          managerMemberId: "manager",
+          reportMemberId: "former",
+          agenda: [
+            { id: "a", text: "Private coaching", status: "action_required", dueDate: ago(2) },
+          ],
+        }),
+      ],
+      { "member:former": 7 }
+    );
+    renderPage();
+    expect(screen.getByLabelText("Cadence for Ari (former member)")).toHaveValue("7");
+    expect(screen.getByLabelText("Cadence for Ari")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: `Open 1:1 from ${ago(9)}` }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(stored()[0].reportMemberId).toBe("former");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.change(screen.getByLabelText(/^Manager/), { target: { value: "Mia" } });
+    fireEvent.change(screen.getByLabelText(/^Report/), { target: { value: "Ari" } });
+    fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: ago(-7) } });
+    fireEvent.click(screen.getByRole("button", { name: "Start meeting" }));
+    expect(stored()[1]).toMatchObject({ reportMemberId: "new", agenda: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByRole("list", { name: "Past and upcoming meetings" })).toHaveTextContent(
+      "Upcoming"
+    );
+  });
+
+  it("keeps independent cadence settings for a renamed report and a new owner of the old name", () => {
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "a", name: "Dan Jones" },
+        { id: "b", name: "Dan Smith" },
+      ],
+    });
+    seed([meeting("m1", "Dan Smith", 18, { reportMemberId: "a" })], { "member:a": 7 });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Cadence for Dan Smith"), { target: { value: "14" } });
+    expect(screen.getByLabelText("Cadence for Dan Jones")).toHaveValue("7");
+    fireEvent.change(screen.getByLabelText("Cadence for Dan Jones"), { target: { value: "21" } });
+    expect(screen.getByLabelText("Cadence for Dan Smith")).toHaveValue("14");
+    expect(storedCadence()).toEqual({ "member:a": 21, "member:b": 14 });
   });
 
   it("edits an agenda item's text in place, and an emptied text reverts", () => {

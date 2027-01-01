@@ -227,11 +227,8 @@ export async function createShareToken(
 export async function resolveShareToken(token: string): Promise<ShareToken | null> {
   const client = getAuthBrowserClient();
   if (client) {
-    // BUG-S14: lookup goes through the SECURITY DEFINER RPC, not a
-    // direct SELECT. The old policy permitted enumerating every valid
-    // bearer in the database via `SELECT *`. The RPC requires the
-    // caller to supply the token (single-row equality match) and
-    // returns nothing for revoked / expired rows.
+    // The public RPC accepts one exact link. Its private reader can see
+    // only active links and cannot read the issuer's identity.
     const { data, error } = await client.rpc("lookup_share_token", { p_token: token });
     const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
     if (!error && row) {

@@ -652,7 +652,9 @@ export function TestPyramidClient() {
                               {dayLabel(compared.takenOn)}
                             </th>
                             <th className="px-2 py-1.5 text-right font-medium">Now</th>
-                            <th className="px-2 py-1.5 text-right font-medium">Change</th>
+                            <th className="px-2 py-1.5 text-right font-medium">
+                              Test count change
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
@@ -681,7 +683,11 @@ export function TestPyramidClient() {
 
               {points.length >= CHART_MIN_SNAPSHOTS ? (
                 <ChartFigure
-                  label="Layer shares across snapshots"
+                  label={
+                    weighting === "runtime"
+                      ? "Share of run time across snapshots"
+                      : "Layer shares across snapshots"
+                  }
                   summary={chart.summary}
                   table={chart.table}
                   plotClassName="h-[220px]"

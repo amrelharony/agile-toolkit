@@ -11,6 +11,7 @@
  * and shown as a custom estimate, never summed.
  */
 
+import { addPoints } from "@/lib/sprints/plan";
 import type { StoryMapCard, StoryMapSlice, StoryMapStep } from "@/lib/stores/workspace-types";
 
 /** A card's estimate as points, else undefined (no estimate, or a custom one). */
@@ -56,11 +57,10 @@ export function sliceTotals(slice: StoryMapSlice, steps: readonly StoryMapStep[]
     totals.cards++;
     const kind = estimateKind(card.estimate);
     if (kind === "points") {
-      totals.points += estimatePoints(card.estimate) as number;
+      totals.points = addPoints(totals.points, estimatePoints(card.estimate) as number);
       totals.estimated++;
     } else if (kind === "custom") totals.custom++;
     else totals.unestimated++;
   }
-  totals.points = Math.round(totals.points * 10) / 10;
   return totals;
 }

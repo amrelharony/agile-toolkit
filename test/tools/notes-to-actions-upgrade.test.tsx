@@ -428,6 +428,33 @@ describe("finding and keeping", () => {
 describe("sending", () => {
   beforeEach(() => seed([note({ items: FIVE })]));
 
+  it("reopens changed kinds without losing prior handoffs or overwriting later answers on Undo", () => {
+    seed([note({ items: [item("a1"), item("q1", { kind: "question", status: "answered" })] })]);
+    renderPage();
+    sendVia(/^Send to… Item a1/, "Send to Retro Actions");
+    const undoSend = lastUndo();
+    const changeKind = (id: string, kind: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Edit Item " + id }));
+      fireEvent.change(screen.getByLabelText(/^Kind/), { target: { value: kind } });
+      fireEvent.click(screen.getByRole("button", { name: "Save item" }));
+    };
+    changeKind("a1", "question");
+    changeKind("q1", "bug");
+    expect(storedItem("a1")).toMatchObject({
+      kind: "question",
+      status: "open",
+      sentTo: [{ route: "retro-action" }],
+    });
+    expect(storedItem("q1")).toMatchObject({ kind: "bug", status: "open" });
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(
+      /open .previously sent to Retro Actions/
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Answered" }));
+    undoSend();
+    expect(storedItem("a1")?.status).toBe("answered");
+    expect(storedItem("q1")?.status).toBe("open");
+  });
+
   it("sends an action to Retro Actions with its owner and due day, with Undo", () => {
     renderPage();
     expect(screen.getByText("No retro is open: sending starts one.")).toBeInTheDocument();

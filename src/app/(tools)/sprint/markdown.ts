@@ -138,9 +138,7 @@ export function cockpitMarkdown({
         "|---:|---|---:|---:|",
         ...read.map(
           (r) =>
-            `| ${r.day} | ${shortDate(dayDate(sprint, r.day))} | ${fmt(r.ideal)} | ${fmt(
-              r.actual as number
-            )} |`
+            `| ${r.day} | ${shortDate(dayDate(sprint, r.day))} | ${fmt(r.ideal)} | ${r.actual} |`
         )
       );
     }
@@ -160,10 +158,8 @@ export function cockpitMarkdown({
             .filter((s) => s.trim())
             .join(": ");
           return `| ${d.day} | ${shortDate(dayDate(sprint, d.day))} | ${
-            remaining === null ? "—" : fmt(remaining)
-          } | ${done === null ? "—" : fmt(done)} | ${fmt(scopeAt(sprint, series, d.day))} | ${cell(
-            note
-          )} |`;
+            remaining === null ? "—" : remaining
+          } | ${done === null ? "—" : done} | ${scopeAt(sprint, series, d.day)} | ${cell(note)} |`;
         })
       );
     }
@@ -175,7 +171,7 @@ export function cockpitMarkdown({
     lines.push("No stories planned into this sprint.");
   } else {
     lines.push(
-      `${progress.doneCount} of ${progress.count} stories done · ${fmt(progress.done)} of ${points(
+      `${progress.doneCount} of ${progress.count} stories done · ${progress.done} of ${points(
         progress.scope
       )}.`,
       "",
@@ -183,7 +179,7 @@ export function cockpitMarkdown({
       "|---|---:|---|---|",
       ...stories.map(
         (s) =>
-          `| ${cell(s.title)} | ${typeof s.points === "number" ? fmt(s.points) : "—"} | ${
+          `| ${cell(s.title)} | ${typeof s.points === "number" ? s.points : "—"} | ${
             STORY_STATUS[s.status] ?? cell(s.status)
           }${s.blocked && s.status !== "done" ? " · blocked" : ""} | ${cell(s.owner ?? "")} |`
       )

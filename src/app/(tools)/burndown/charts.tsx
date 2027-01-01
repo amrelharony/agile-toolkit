@@ -204,11 +204,10 @@ export function scopeMarks(
   moves: readonly ScopeMove[] | undefined,
   flaggedDays: readonly number[]
 ): ScopeMark[] {
-  const fmt = (n: number) => String(Math.round(n * 10) / 10);
   return moves?.length
     ? moves.map((m) => ({
         day: m.day,
-        label: [m.added > 0 ? `+${fmt(m.added)}` : "", m.removed > 0 ? `−${fmt(m.removed)}` : ""]
+        label: [m.added > 0 ? `+${m.added}` : "", m.removed > 0 ? `−${m.removed}` : ""]
           .filter(Boolean)
           .join(" "),
         color: m.added > 0 ? colors.amber : colors.purple,

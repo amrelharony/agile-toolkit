@@ -57,6 +57,7 @@ export const opportunityRoute: HandoffRoute = {
     if (!nodes || !nodes.some((n) => n.id === id)) return;
     save(withoutNode(nodes, id));
   },
+  snapshot: findNode,
   exists: (id) => Boolean(findNode(id)),
   // No isDone: an opportunity is pursued or dropped, never "finished".
 };

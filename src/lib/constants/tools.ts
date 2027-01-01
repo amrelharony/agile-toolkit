@@ -360,7 +360,7 @@ export const tools: ToolDefinition[] = [
     code: "LB2",
     name: "The book",
     description:
-      "The printed book: 26 workplace stories about working better together, and the page each one is on",
+      "Agile at Work, Volumes 1 and 2. Look up stories in the printed book or download Volume 2 as PDF or EPUB.",
     category: "Library",
     path: "/book",
     icon: Book,

@@ -1549,6 +1549,7 @@ export interface ReleaseShip {
   rolledBackAt?: string;
   /** The gates that applied, frozen at ship. */
   gateIds?: string[];
+  gateSnapshot?: ReleaseGateDef[];
   gates?: Record<string, boolean>;
   gatesOpenAtShip?: number;
   /** When the release was reopened after this ship (ISO time): notes saved before it were written for this ship. */
@@ -1568,6 +1569,8 @@ export interface Release {
   description?: string;
   /** The gates that applied, frozen at ship (absent: the built-in `RELEASE_GATE_IDS`). */
   gateIds?: string[];
+  /** Definitions at shipment. An id alone cannot preserve a renamed gate. */
+  gateSnapshot?: ReleaseGateDef[];
   /** When it was rolled back (YYYY-MM-DD). */
   rolledBackAt?: string;
   /** Earlier ships, oldest first, kept when a shipped release is reopened. */
@@ -2676,6 +2679,7 @@ export interface SosEntry {
 /** One member's async daily standup update. */
 export interface AsyncUpdate {
   id: string;
+  teamMemberId?: string;
   member: string;
   /** YYYY-MM-DD (local). */
   date: ISODateString;
@@ -2695,6 +2699,7 @@ export type StandupMode = "live" | "async";
  */
 export interface StandupEntry {
   id: string;
+  teamMemberId?: string;
   member: string;
   /** YYYY-MM-DD (local). */
   date: ISODateString;
@@ -3512,6 +3517,9 @@ export type SkillsMatrixGrid = Record<string, Record<string, SkillProficiency>>;
 
 /** One cross-training pair: who learns a skill, from whom, up to which level. */
 export interface SkillsTrainingPair {
+  /** Last recorded names for a plan that outlives its roster links. */
+  formerLearnerName?: string;
+  formerMentorName?: string;
   id: string;
   skillId: string;
   /** Column id of the learner. */
@@ -5432,6 +5440,8 @@ export interface TeamTimeSlot {
 
 /** One person's answers to a poll, by slot id. */
 export interface TeamTimePollAnswer {
+  /** Team Time row id. Absent on older rows or answers from outside the list. */
+  personId?: string;
   /** At most "short". */
   name: string;
   picks: Record<string, TeamTimeAnswer>;

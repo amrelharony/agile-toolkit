@@ -66,6 +66,7 @@ import {
   suggestCrossTraining,
   targetPeopleError,
   trainingDoneError,
+  trainingPeople,
   trainingError,
   trainingReached,
   withRating,
@@ -199,9 +200,10 @@ function summarize(
       skillId: p.skillId,
       skill: skillName(p.skillId),
       learnerId: p.learnerId,
-      learner: nameOf(p.learnerId),
+      learner: trainingPeople(p, columns).learner,
       mentorId: p.mentorId ?? null,
-      mentor: nameOf(p.mentorId),
+      mentor: p.mentorId ? trainingPeople(p, columns).mentor : null,
+      ...(trainingPeople(p, columns).missing && !p.doneAt ? { needsReassignment: true } : {}),
       toLevel: p.toLevel,
       createdAt: p.createdAt,
       due: p.due ?? null,
@@ -549,6 +551,15 @@ async function completeTraining(store: SkillsStore, p: z.infer<typeof CompletePa
         result: { done: false as const, reopened: true },
       };
     }
+    if (trainingPeople(pair, columns).missing)
+      return {
+        result: {
+          done: false as const,
+          reason: "needs_reassignment" as const,
+          message:
+            "A participant has left the matrix. Reassign the training before marking it done.",
+        },
+      };
     const on = p.on ?? today;
     const error = trainingDoneError(on, today);
     if (error) {

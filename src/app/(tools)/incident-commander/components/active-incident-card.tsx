@@ -69,7 +69,8 @@ export function ActiveIncidentCard({
   // Typed here, saved on leaving the field; null shows the saved start.
   const [startDraft, setStartDraft] = useState<string | null>(null);
   const start = startDraft ?? toLocalInput(incident.openedAt);
-  const badStart = startDraft === null ? null : startError(startDraft, now + 60_000, over);
+  const badStart =
+    startDraft === null ? null : startError(startDraft, now, over, incident.timeline);
   const saveStart = () => {
     if (startDraft === null || badStart) return;
     if (startDraft !== toLocalInput(incident.openedAt)) {

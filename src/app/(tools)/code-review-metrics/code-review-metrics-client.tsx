@@ -40,6 +40,7 @@ import {
   isOpen,
   newSampleId,
   nowWallClock,
+  withLocalOffset,
   openFor,
   prKey,
   reviewSummary,
@@ -279,7 +280,10 @@ export function CodeReviewMetricsClient() {
 
   function save(s: PrSample, draft: SampleDraftText) {
     // Saving an open PR as it is says it is still open now (openAsOf).
-    const next = sampleFromDraft(draft, s.id, { now: nowWallClock() });
+    const now = nowWallClock();
+    const next = sampleFromDraft(draft, s.id, {
+      now: draft.openedAt.length > 16 ? withLocalOffset(now) : now,
+    });
     const keys = [...Object.keys(s), ...Object.keys(next)] as (keyof PrSample)[];
     const fields = keys.filter((k, i) => keys.indexOf(k) === i && next[k] !== s[k]);
     closeEditor(s.id);

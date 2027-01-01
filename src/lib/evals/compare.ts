@@ -72,6 +72,8 @@ export interface EvalEntry {
   cases: number | undefined;
   range: EvalRange | null;
   lastRunAt: string;
+  /** The specific run for binary paired comparisons, distinct from a mean. */
+  pairedRun?: { score: number; cases: number | undefined };
   /** The runs' own variance; null under MIN_RUNS. */
   runVariance: number | null;
 }
@@ -111,6 +113,9 @@ export function evalEntries(evals: readonly LLMEval[], dataset: string): EvalEnt
       cases,
       range: scoreRange(score, cases),
       lastRunAt: recordedAt,
+      ...(runs.length > 1
+        ? { pairedRun: { score: runs[0].score, cases: validCases(runs[0].cases) } }
+        : {}),
       runVariance:
         runs.length < MIN_RUNS
           ? null
@@ -251,6 +256,25 @@ export function caseByCaseText(
   onlyFrom: number,
   onlyTo: number
 ): string {
+  const first = from.pairedRun ?? from,
+    second = to.pairedRun ?? to;
+  const nCases = first.cases;
+  if (!nCases || !second.cases)
+    return "Add the test case count to both runs before comparing them case by case.";
+  if (nCases !== second.cases)
+    return "The two runs have different case counts. Compare runs on the same set of cases.";
+  if (
+    ![onlyFrom, onlyTo].every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    onlyFrom + onlyTo > nCases
+  )
+    return `The disagreements must add up to at most ${nCases}, the number of test cases.`;
+  const left = first.score * nCases,
+    right = second.score * nCases;
+  if ([left, right].some((n) => Math.abs(n - Math.round(n)) > 1e-6))
+    return "The recorded scores do not give whole numbers of correct cases. Check the scores and case counts for these binary runs.";
+  const both = Math.round(left) - onlyFrom;
+  if (both < 0 || both !== Math.round(right) - onlyTo || both + onlyFrom + onlyTo > nCases)
+    return `These counts do not match the scores. ${from.label} had ${Math.round(left)} correct and ${to.label} had ${Math.round(right)} out of ${nCases}. Check the cases only one got right.`;
   const r = compareCaseByCase(onlyFrom, onlyTo);
   if (!r) return "They agree on every case, so neither is better on this dataset.";
   const n = onlyFrom + onlyTo;

@@ -329,8 +329,15 @@ export function flakySummary(tests: readonly FlakyTest[], today: string): FlakyS
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-/** A rate as a percent with one decimal, without a trailing ".0". */
-export const ratePercent = (rate: number) => `${(rate * 100).toFixed(1).replace(/\.0$/, "")}%`;
+/** Use extra digits when rounding would make an intermittent result look certain. */
+export function failurePercent(rate: number) {
+  const pct = rate * 100;
+  const small = Math.min(pct, 100 - pct);
+  if (small >= 0.1 || rate === 0 || rate === 1) return Number(pct.toFixed(1));
+  const detailed = Number(pct.toFixed(4));
+  return detailed === 0 || detailed === 100 ? pct : detailed;
+}
+export const ratePercent = (rate: number) => `${failurePercent(rate)}%`;
 
 /**
  * The verdict, e.g. "5 open flaky tests fail 7.4% of 1,240 runs (2 more

@@ -255,6 +255,7 @@ export function WeekView({
   cards,
   openRead,
   onKeep,
+  actions,
 }: {
   notes: readonly NotebookEntry[];
   today: string;
@@ -262,6 +263,7 @@ export function WeekView({
   /** Where the page keeps a read that is still open while the other tab shows. */
   openRead: OpenReadRef;
   onKeep: (kept: KeptSummary) => void;
+  actions: (entries: readonly NotebookEntry[], week: string) => React.ReactNode;
 }) {
   const thisWeek = weekStartOf(today);
   const [review, setReview] = useState(() => openRead.current?.review ?? null);
@@ -400,6 +402,7 @@ export function WeekView({
           </Button>
         </div>
       </div>
+      {!presenting && actions([...week.notes, ...week.summaries], weekStart)}
 
       {week.notes.length > 0 && (tags.length > 0 || events.length > 0) && (
         <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-3 sm:grid-cols-2">

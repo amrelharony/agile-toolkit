@@ -14,6 +14,8 @@ export interface DayInputProps {
   value: string;
   /** Called with a day `validate` accepted, once the edit ends. */
   onCommit: (day: string) => void;
+  /** A rejected complete day can be retried together with a related date edit. */
+  onRejectedDay?: (day?: string) => void;
   /** Why a day can't be saved, or null. An emptied field arrives as "". */
   validate: (day: string) => string | null;
   /** The date picker's bounds; `validate` still checks a typed day. */
@@ -42,6 +44,7 @@ export function DayInput({
   label,
   value,
   onCommit,
+  onRejectedDay,
   validate,
   min,
   max,
@@ -70,6 +73,7 @@ export function DayInput({
     }
     const why = validate(draft);
     setError(why);
+    onRejectedDay?.(why ? draft : undefined);
     if (!why) onCommit(draft);
   };
 
@@ -91,6 +95,7 @@ export function DayInput({
           className={inputClassName}
           value={draft}
           onChange={(e) => {
+            onRejectedDay?.();
             setDraft(e.target.value);
             // Once refused, the message follows the typing, so a fixed day clears it.
             if (error) setError(e.target.value === value ? null : validate(e.target.value));
@@ -104,6 +109,7 @@ export function DayInput({
               e.preventDefault();
               // A half-typed day over an empty one leaves the draft at "": React sees no
               // change, so the box is put back by hand.
+              onRejectedDay?.();
               e.currentTarget.value = value;
               setDraft(value);
               setError(null);

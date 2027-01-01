@@ -1,12 +1,13 @@
 import type { Sprint, Story } from "@/lib/stores/workspace-types";
 import { normalSprintText, type NormalSprint } from "@/lib/sprints/capacity";
-import { storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
+import { hasStoryPoints, storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
 import { gwtCell } from "@/lib/stories/fields";
 import {
   actionMeta,
   hasImprovements,
   improvementsHeading,
   isReady,
+  isClosed,
   placeText,
   type Improvements,
   leftoverTitle,
@@ -75,14 +76,22 @@ export function planToMarkdown({
   /** The last retro's open actions and the open impediments (lib/retro/improvement). */
   improvements?: Improvements;
 }): string {
+  const committed = isClosed(sprint)
+    ? `${sprint.pointsPlanned} points recorded at close`
+    : `${totalStoryPoints(stories)} points in ${stories.length} ${stories.length === 1 ? "story" : "stories"}`;
   const lines = [`# ${cell(sprint.name) || "Sprint"} — plan`, ""];
   lines.push(`**Goal:** ${sprint.goal?.trim() ? cell(sprint.goal) : "not set yet"}  `);
   lines.push(
     `**Dates:** ${sprint.startDate.slice(0, 10)} → ${sprint.endDate.slice(0, 10)}  `,
-    `**Commitment:** ${totalStoryPoints(stories)} points in ${stories.length} ${
-      stories.length === 1 ? "story" : "stories"
-    }${targetPoints !== null ? ` (capacity target ${targetPoints})` : ""}  `
+    `**Commitment:** ${committed}${targetPoints !== null ? ` (capacity target ${targetPoints})` : ""}  `
   );
+  if (isClosed(sprint)) {
+    if (sprint.pointsCompleted !== undefined)
+      lines.push(`**Completed:** ${sprint.pointsCompleted} points  `);
+    lines.push(
+      `**Still assigned:** ${totalStoryPoints(stories)} points across ${stories.length} ${stories.length === 1 ? "story" : "stories"} after carry-over.  `
+    );
+  }
   if (capacityHours !== null) {
     lines.push(
       `**Team capacity:** ${capacityHours} hours${
@@ -106,7 +115,7 @@ export function planToMarkdown({
       "|---|---:|---|---|---|",
       ...stories.map(
         (s) =>
-          `| ${cell(s.title)} | ${storyPoints(s) > 0 ? storyPoints(s) : "—"} | ${STATUS(s)} | ${cell(
+          `| ${cell(s.title)} | ${hasStoryPoints(s) ? storyPoints(s) : "—"} | ${STATUS(s)} | ${cell(
             s.owner ?? ""
           )} | ${s.status === "done" ? "" : isReady(s) ? "Ready" : "Not refined"} |`
       )
@@ -123,7 +132,7 @@ export function planToMarkdown({
       "",
       ...group.stories.map(
         (s) =>
-          `- ${cell(s.title)} (${storyPoints(s) > 0 ? `${storyPoints(s)} points` : "not estimated"}, ${STATUS(s)})`
+          `- ${cell(s.title)} (${hasStoryPoints(s) ? `${storyPoints(s)} points` : "not estimated"}, ${STATUS(s)})`
       )
     );
   }
@@ -191,7 +200,7 @@ export function planCsv(stories: readonly Story[]): {
     ],
     rows: stories.map((s) => [
       s.title,
-      storyPoints(s) > 0 ? storyPoints(s) : "",
+      hasStoryPoints(s) ? storyPoints(s) : "",
       s.status.replace("_", " "),
       s.owner ?? "",
       s.ticketKey ?? "",

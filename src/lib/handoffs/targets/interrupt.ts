@@ -81,6 +81,7 @@ export const interruptRoute: HandoffRoute = {
   remove: (id) => {
     if (find(id)) useWorkspaceStore.getState().removeInterruptItem(id);
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => Boolean(find(id)?.resolvedAt),
 };

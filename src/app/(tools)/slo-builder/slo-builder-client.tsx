@@ -27,6 +27,8 @@ import {
 import { useDraftDay, useToday } from "@/hooks/use-today";
 import { Plus, Pencil, Trash2, Target, AlertTriangle } from "lucide-react";
 import {
+  fitsDailyBudget,
+  MINUTES_IN_DAY,
   budgetHistory,
   budgetMinutes,
   budgetState,
@@ -52,6 +54,7 @@ import { formatDate, todayLocalISO } from "@/lib/utils/formatters";
 import { editedOver } from "@/lib/utils/edited-over";
 import { focusSoon } from "@/lib/utils/focus-soon";
 import { hasErrors, type FormErrors as FieldErrors } from "@/lib/utils/form";
+import { toast } from "@/lib/utils/toast";
 import { sameStored } from "@/lib/utils/put-back";
 import { removeFocusedRow } from "@/lib/utils/remove-focused-row";
 import { typedNumber, typedUpTo } from "@/lib/utils/typed-number";
@@ -74,6 +77,23 @@ interface SloState {
 }
 
 const DEFAULT_STATE: SloState = { slos: [], burns: [] };
+/** Keep short labels for distinct names. A repeated name must identify the
+ * indicator throughout selection, charts, event history and removal. */
+function objectiveNames(slos: readonly SloDefinition[]) {
+  const counts = new Map<string, number>();
+  const key = (s: SloDefinition) => s.name.trim().toLowerCase();
+  for (const s of slos) counts.set(key(s), (counts.get(key(s)) ?? 0) + 1);
+  const names = new Map<string, string>();
+  slos.forEach((s, i) => {
+    names.set(
+      s.id,
+      counts.get(key(s)) === 1
+        ? s.name
+        : `${s.name} · ${s.sliDescription} · ${targetPercent(s.target)}% · ${windowOf(s)} d (#${i + 1})`
+    );
+  });
+  return names;
+}
 
 /** How each tone of an SLO's label looks (lib/slo/budget budgetStatus). */
 const TONE_LOOK: Record<BudgetStatus["tone"], { card: string; value: string; bar: string }> = {
@@ -206,9 +226,9 @@ function draftWindowDays(d: SloDraft): number | null {
  * a 0-minute burn (`Number("") === 0`); invalid values were dropped silently.
  * One in the future, or in the year 0202, stayed in the log and never counted.
  */
-function burnDraftErrors(d: BurnDraft, today: string): string[] {
+function burnDraftErrors(d: BurnDraft, today: string, state: SloState): string[] {
   const errors: string[] = [];
-  if (!d.sloId) errors.push("Pick an SLO.");
+  if (!state.slos.some((s) => s.id === d.sloId)) errors.push("Pick an SLO.");
   if (!d.date) errors.push("Pick a date.");
   else if (d.date > today) errors.push("That day hasn't happened yet.");
   else if (d.date < "2000") errors.push("Check the year.");
@@ -220,6 +240,16 @@ function burnDraftErrors(d: BurnDraft, today: string): string[] {
   if (!d.sharePct.trim() || !Number.isFinite(share) || share <= 0 || share > 100) {
     errors.push("Share failing must be a percentage above 0, up to 100.");
   }
+  if (minutes > MINUTES_IN_DAY)
+    errors.push("Split multi-day incidents by date. A day has 1,440 minutes.");
+  else if (
+    !errors.length &&
+    !fitsDailyBudget({ ...d, errorMinutes: draftBurnMinutes(d) }, state.burns)
+  ) {
+    errors.push(
+      "This SLO would exceed 1,440 effective minutes on that date. Check for overlapping outages or split the incident by date."
+    );
+  }
   return errors;
 }
 
@@ -229,7 +259,7 @@ function burnDraftErrors(d: BurnDraft, today: string): string[] {
  * what users lost.
  */
 const draftBurnMinutes = (d: BurnDraft) =>
-  Math.round(typedNumber(d.errorMinutes) * typedPct(d.sharePct) * 10) / 1000;
+  Number(((typedNumber(d.errorMinutes) * typedPct(d.sharePct)) / 100).toPrecision(12));
 
 /**
  * The usual starting pair, offered as a preset that sets both fields, so
@@ -275,6 +305,7 @@ const BURN_LOG_ROWS = 10;
 
 export function SloBuilderClient() {
   const [state, setState] = useSloBuilder();
+  const names = useMemo(() => objectiveNames(state.slos), [state.slos]);
   const [sloDraft, setSloDraft] = useState<SloDraft>(makeSloDraft);
   // Target and Window commit on blur. Until then this holds the text typed
   // in them, so the budget line follows each keystroke instead of showing
@@ -297,7 +328,7 @@ export function SloBuilderClient() {
   const sloErrors = sloTried ? sloDraftErrors({ ...sloDraft, ...typing }) : [];
   const { log } = useHistoryLogger("slo-builder");
   const today = useToday();
-  const burnErrors = burnTried ? burnDraftErrors(burnDraft, today) : [];
+  const burnErrors = burnTried ? burnDraftErrors(burnDraft, today, state) : [];
   useDraftDay(
     { draft: burnDraft, update: (patch) => setBurnDraft((b) => ({ ...b, ...patch })) },
     "date",
@@ -316,7 +347,8 @@ export function SloBuilderClient() {
         return b.sloId === "" ? b : { ...b, sloId: "" };
       }
       if (state.slos.some((s) => s.id === b.sloId)) return b;
-      return { ...b, sloId: state.slos[0].id };
+      // Do not silently transfer an unsubmitted incident to a different service.
+      return { ...b, sloId: b.errorMinutes.trim() ? "" : state.slos[0].id };
     });
   }, [state.slos]);
 
@@ -373,7 +405,7 @@ export function SloBuilderClient() {
     const removed = state.slos[index];
     const burns = state.burns.filter((b) => b.sloId === id);
     undoable({
-      label: `Deleted “${removed.name}”`,
+      label: `Deleted “${names.get(id)}”`,
       ...(burns.length > 0
         ? {
             description: `With its ${burns.length} burn ${burns.length === 1 ? "event" : "events"}.`,
@@ -400,14 +432,27 @@ export function SloBuilderClient() {
   const removeBurn = (burn: SloBurn, sloName: string) => {
     removeWithUndo<SloBurn>({
       label: `Deleted ${minutesText(burn.errorMinutes)} from “${sloName}”`,
-      update: (fn) => setState((s) => ({ ...s, burns: fn(s.burns) })),
+      update: (fn) =>
+        setState((s) => {
+          const burns = fn(s.burns);
+          if (
+            burns.length > s.burns.length &&
+            (!s.slos.some((o) => o.id === burn.sloId) || !fitsDailyBudget(burn, s.burns))
+          ) {
+            toast(
+              "This event could not be restored. Check the SLO and the minutes already logged for that day."
+            );
+            return s;
+          }
+          return { ...s, burns };
+        }),
       match: (b) => b.id === burn.id,
     });
     log(SLO_ACTIONS.BURN_REMOVED, { burnId: burn.id, sloId: burn.sloId, sloName });
   };
 
   const addBurn = () => {
-    if (burnDraftErrors(burnDraft, today).length > 0) {
+    if (burnDraftErrors(burnDraft, today, state).length > 0) {
       setBurnTried(true);
       return;
     }
@@ -418,12 +463,21 @@ export function SloBuilderClient() {
       date: burnDraft.date,
       errorMinutes: minutes,
     };
-    setState((s) => ({ ...s, burns: [...s.burns, burn] }));
+    let added = false;
+    setState((s) => {
+      if (!s.slos.some((o) => o.id === burn.sloId) || !fitsDailyBudget(burn, s.burns)) return s;
+      added = true;
+      return { ...s, burns: [...s.burns, burn] };
+    });
+    if (!added) {
+      setBurnTried(true);
+      return;
+    }
     const slo = state.slos.find((s) => s.id === burn.sloId);
     log(SLO_ACTIONS.BURN_LOGGED, {
       burnId: burn.id,
       sloId: burn.sloId,
-      sloName: slo?.name,
+      sloName: slo && names.get(slo.id),
       date: burn.date,
       errorMinutes: burn.errorMinutes,
     });
@@ -456,16 +510,17 @@ export function SloBuilderClient() {
     () => budgetHistory(state.slos, state.burns, today),
     [state.slos, state.burns, today]
   );
-  const chartedSlos = state.slos.filter((s) => budgetMinutes(s) > 0);
+  const chartedSlos = state.slos
+    .filter((s) => budgetMinutes(s) > 0)
+    .map((s) => ({ ...s, name: names.get(s.id) ?? s.name }));
   const chartText = budgetChartText(history, chartedSlos, formatDate);
 
   const burnLog = useMemo(() => {
-    const names = new Map(state.slos.map((s) => [s.id, s.name]));
     return state.burns
       .filter((b) => names.has(b.sloId))
       .map((burn) => ({ burn, sloName: names.get(burn.sloId) as string }))
       .sort((a, b) => b.burn.date.localeCompare(a.burn.date));
-  }, [state.slos, state.burns]);
+  }, [names, state.burns]);
   const burnRows = allBurns ? burnLog : burnLog.slice(0, BURN_LOG_ROWS);
 
   const budgetPreview = draftBudgetWords({ ...sloDraft, ...typing });
@@ -475,7 +530,7 @@ export function SloBuilderClient() {
       toolName: "SLO & Error Budget Builder",
       prompts: generateSloPrompts({
         slos: sloRows.map(({ slo, budget, consumed, remainingPct, state: b, ...r }) => ({
-          name: slo.name,
+          name: names.get(slo.id) ?? slo.name,
           target: slo.target,
           windowDays: windowOf(slo),
           errorBudgetMinutes: budget,
@@ -489,7 +544,7 @@ export function SloBuilderClient() {
         })),
       }),
     }),
-    [sloRows]
+    [sloRows, names]
   );
 
   const alerts = sloRows.filter((r) => r.status.alert);
@@ -515,7 +570,9 @@ export function SloBuilderClient() {
               "Consumed (min)",
               "Remaining %",
               "Description",
-              "Burn rate (last 7 days)",
+              "Burn rate",
+              "Rate period (days)",
+              "Capped dates",
               "Runs out on",
             ],
             rows: sloRows.map(({ slo, budget, consumed, remainingPct, state: b }) => [
@@ -530,6 +587,8 @@ export function SloBuilderClient() {
               remainingPct.toFixed(2),
               slo.description ?? "",
               b.recent.rate === null ? "" : b.recent.rate.toFixed(2),
+              b.recent.days,
+              b.cappedDays.join(", "),
               b.runsOutOn ?? "",
             ]),
           }}
@@ -548,10 +607,10 @@ export function SloBuilderClient() {
             {alerts
               .map(({ slo, remainingPct, state: b }) =>
                 b.burned
-                  ? `${slo.name} (BURNED)`
+                  ? `${names.get(slo.id)} (BURNED)`
                   : b.runsOutOn
-                    ? `${slo.name} (${remainingPct.toFixed(0)}% left, runs out around ${formatDate(b.runsOutOn)})`
-                    : `${slo.name} (no error budget)`
+                    ? `${names.get(slo.id)} (${remainingPct.toFixed(0)}% left, runs out around ${formatDate(b.runsOutOn)})`
+                    : `${names.get(slo.id)} (no error budget)`
               )
               .join(", ")}
           </AmrBeside>
@@ -673,7 +732,7 @@ export function SloBuilderClient() {
                   <SelectContent>
                     {state.slos.map((slo) => (
                       <SelectItem key={slo.id} value={slo.id}>
-                        {slo.name}
+                        {names.get(slo.id)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -711,7 +770,7 @@ export function SloBuilderClient() {
                 placeholder="100"
               />
               <p className="text-xs text-sub" aria-live="polite">
-                {burnDraftErrors(burnDraft, today).length === 0 &&
+                {burnDraftErrors(burnDraft, today, state).length === 0 &&
                 typedPct(burnDraft.sharePct) < 100
                   ? `Counts as ${minutesText(draftBurnMinutes(burnDraft))} of the budget.`
                   : "100% is a full outage. If only some requests failed, enter that share."}
@@ -743,6 +802,7 @@ export function SloBuilderClient() {
                   <SloEditor
                     key={slo.id}
                     slo={slo}
+                    label={names.get(slo.id) ?? slo.name}
                     onSave={(settings) => saveSlo(slo, settings)}
                     onCancel={() => closeEditor(slo.id)}
                   />
@@ -752,7 +812,16 @@ export function SloBuilderClient() {
                 <div key={slo.id} className={`rounded-lg border p-3 ${look.card}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-text break-words">{slo.name}</div>
+                      <div className="text-sm font-medium text-text break-words">
+                        {names.get(slo.id)}
+                      </div>
+                      {row.state.cappedDays.length > 0 && (
+                        <p className="text-xs text-warning">
+                          Logged downtime exceeded 1,440 minutes on{" "}
+                          {row.state.cappedDays.join(", ")}. The daily totals were capped. Check the
+                          burn log for overlapping or multi-day outages.
+                        </p>
+                      )}
                       <div className="text-xs text-sub mt-0.5 break-words">
                         SLI: {slo.sliDescription}
                       </div>
@@ -768,7 +837,7 @@ export function SloBuilderClient() {
                         variant="ghost"
                         size="sm"
                         onClick={() => setEditing(slo.id)}
-                        aria-label={`Edit ${slo.name}`}
+                        aria-label={`Edit ${names.get(slo.id)}`}
                         className="h-7 w-7 p-0 text-sub hover:text-text min-touch-coarse"
                       >
                         <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
@@ -783,7 +852,7 @@ export function SloBuilderClient() {
                             document.getElementById("slo-name")
                           );
                         }}
-                        aria-label={`Remove ${slo.name}`}
+                        aria-label={`Remove ${names.get(slo.id)}`}
                         className="h-7 w-7 p-0 text-sub hover:text-danger min-touch-coarse"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -922,10 +991,12 @@ const editButtonId = (sloId: string) => `slo-edit-${sloId}`;
 /** An SLO's settings edited in place of its card: the boxes and checks of "Define an SLO". */
 function SloEditor({
   slo,
+  label,
   onSave,
   onCancel,
 }: {
   slo: SloDefinition;
+  label: string;
   onSave: (settings: SloSettings) => void;
   onCancel: () => void;
 }) {
@@ -946,7 +1017,7 @@ function SloEditor({
   return (
     <div
       role="group"
-      aria-label={`Edit ${slo.name}`}
+      aria-label={`Edit ${label}`}
       className="rounded-lg border border-accent/40 bg-card p-3"
     >
       <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>

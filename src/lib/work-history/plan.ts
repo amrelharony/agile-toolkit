@@ -927,6 +927,16 @@ export function historyRecords(
       ...(item.workType ? { workType: item.workType } : {}),
       ...(item.startedAt && item.state !== "waiting" ? { startedAt: item.startedAt } : {}),
       ...(item.doneAt ? { doneAt: item.doneAt } : {}),
+      // Date-only exports often give both transitions the same timestamp.
+      // Preserve the explicit start so it isn't read as a jump from To do.
+      ...(item.startedAt && item.doneAt && item.startedAt === item.doneAt && item.state === "done"
+        ? {
+            statusHistory: [
+              { status: "in_progress" as const, from: "todo" as const, at: item.startedAt },
+              { status: "done" as const, from: "in_progress" as const, at: item.doneAt },
+            ],
+          }
+        : {}),
       ...(id ? { sprintId: id } : {}),
       ...(moves.length > 0 ? { sprintHistory: moves } : {}),
       ...(key ? { ticketKey: key, sourceRef: { tool: tracker, id: key } } : {}),

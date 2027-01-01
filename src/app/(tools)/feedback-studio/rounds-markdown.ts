@@ -53,6 +53,16 @@ export function feedbackRoundsMarkdown(
         }).trimEnd(),
         ""
       );
+      if (others.source === "count")
+        blocks.push(
+          "Separate statement counts cannot show exactly how many people took part. Some people may have skipped statements.",
+          ""
+        );
+      if (others.responses > ask.invited)
+        blocks.push(
+          `More answers were counted than the ${ask.invited} people invited. Check for duplicate responses.`,
+          ""
+        );
       if (own) {
         const mine = scoreRound(inst, own);
         blocks.push(

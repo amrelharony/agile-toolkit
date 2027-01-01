@@ -486,6 +486,10 @@ describe("typed points", () => {
     });
     expect(checkStoryPoints("-1", 0)).toEqual({
       ok: false,
+      error: "Points are 0 or more. Still counting 0 points.",
+    });
+    expect(checkStoryPoints("-1", undefined)).toEqual({
+      ok: false,
       error: "Points are 0 or more. Still not sized.",
     });
   });
@@ -954,14 +958,14 @@ describe("Sprint Planning page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows a 0 saved with Enter as no points, and never puts it over points set elsewhere", () => {
+  it("shows an explicit zero saved with Enter, and never puts it over points set elsewhere", () => {
     renderPlanning();
     const input = screen.getByLabelText("Points for Remove a saved card");
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "0" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(story("b1")?.points).toBe(0);
-    expect(input).toHaveValue(null);
+    expect(input).toHaveValue(0);
     act(() => state().upsertStory({ ...story("b1")!, points: 8 }));
     expect(input).toHaveValue(8);
     act(() => input.blur());

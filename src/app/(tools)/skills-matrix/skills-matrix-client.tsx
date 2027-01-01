@@ -48,6 +48,7 @@ import {
   matrixColumns,
   newSkill,
   newTrainingPair,
+  trainingPeople,
   normalizeSkillsMatrix,
   proficiencyName,
   ratingOf,
@@ -318,6 +319,10 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
     );
 
   const setDone = (pair: SkillsTrainingPair, done: boolean) => {
+    if (done && trainingPeople(pair, columns).missing) {
+      announce("Reassign this plan before marking it done.");
+      return;
+    }
     const before = pair.doneAt ?? null;
     const what = `${personName(pair.learnerId)} learns ${skillName(pair.skillId)}`;
     undoable({
@@ -339,7 +344,7 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
 
   const removePair = (pair: SkillsTrainingPair) => {
     const index = (doc.training ?? []).findIndex((p) => p.id === pair.id);
-    const what = `${personName(pair.learnerId)} learns ${skillName(pair.skillId)}`;
+    const what = `${trainingPeople(pair, columns).learner} learns ${skillName(pair.skillId)}`;
     undoable({
       label: `Deleted the pair: ${what}`,
       apply: () => write((d) => withoutTraining(d, pair.id)),

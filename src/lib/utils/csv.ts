@@ -72,7 +72,11 @@ const DELIMITERS: readonly CsvDelimiter[] = [",", "\t", ";"];
  * empty line, a trailing newline, ",,") is dropped; its line still counts,
  * so later rows keep their line numbers.
  */
-export function parseCsvRows(input: string, delimiter: CsvDelimiter = ","): CsvRow[] {
+export function parseCsvRows(
+  input: string,
+  delimiter: CsvDelimiter = ",",
+  onUnclosedQuote?: (line: number) => void
+): CsvRow[] {
   if (typeof input !== "string" || input.length === 0) return [];
   const s = input.replace(/^﻿/, "");
   const rows: CsvRow[] = [];
@@ -85,6 +89,7 @@ export function parseCsvRows(input: string, delimiter: CsvDelimiter = ","): CsvR
   let atCellStart = true;
   let line = 1;
   let rowLine = 1;
+  let quoteLine = 1;
   const endRow = () => {
     row.push(cell);
     if (row.some((c) => c.trim().length > 0)) rows.push({ line: rowLine, cells: row });
@@ -113,6 +118,7 @@ export function parseCsvRows(input: string, delimiter: CsvDelimiter = ","): CsvR
       continue;
     }
     if (ch === '"' && atCellStart) {
+      quoteLine = line;
       inQuotes = true;
       atCellStart = false;
       i += 1;
@@ -136,6 +142,7 @@ export function parseCsvRows(input: string, delimiter: CsvDelimiter = ","): CsvR
     atCellStart = false;
     i += 1;
   }
+  if (inQuotes) onUnclosedQuote?.(quoteLine);
   if (cell.length > 0 || row.length > 0) endRow();
   return rows;
 }

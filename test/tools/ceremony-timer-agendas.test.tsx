@@ -607,6 +607,36 @@ describe("editing the agenda on the page", () => {
     expect(screen.queryByRole("button", { name: "Save agenda" })).toBeNull();
   }, 15_000);
 
+  it("keeps the finished name and times after editing the saved agenda and restoring the session", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    renderTimer();
+    pick(/^Daily Scrum/);
+    fireEvent.click(screen.getByRole("button", { name: "Save as new agenda" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^New agenda name/ }), {
+      target: { value: "Morning team" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save as new agenda" }));
+    key(" ");
+    tick(10);
+    key("N", { shiftKey: true });
+    const report = exported.markdown;
+    expect(report).toContain("**Morning team:** 15:00 time-box");
+    expect(report).toContain("| 15:00 | 00:10 |");
+    fireEvent.click(screen.getByRole("button", { name: "Edit agenda" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Agenda name/ }), {
+      target: { value: "Other meeting" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Minutes/), { target: { value: "25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save agenda" }));
+    expect(useTimerSettings.getState().named[0].name).toBe("Other meeting");
+    expect(exported.markdown).toBe(report);
+    const restored = normalizeSession(JSON.parse(JSON.stringify(useTimerSession.getState())));
+    expect(restored.run?.completedPlan?.label).toBe("Morning team");
+    act(() => useTimerSession.setState(restored));
+    expect(exported.markdown).toBe(report);
+  });
+
   it("saves an agenda under a new name, opens it, renames it and deletes it with Undo", () => {
     renderTimer();
     pick(/^Sprint Retrospective/);

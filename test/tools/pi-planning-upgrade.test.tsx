@@ -20,7 +20,13 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+const exportedPi = vi.hoisted(() => ({ items: [] as PiItem[] }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ jsonData }: { jsonData: PiState }) => {
+    exportedPi.items = jsonData.items;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
 }));
@@ -714,6 +720,30 @@ describe("PI Planning, after review", () => {
   };
   const editorOf = (button: string) =>
     screen.getByRole("button", { name: button }).closest("form")!;
+
+  it("exports the supplier name currently on the map without touching the team or saving an edit", () => {
+    const original = linked("d1", "Refund API");
+    seedBoard(board({ items: [original] }));
+    const graph = map();
+    useWorkspaceStore.setState({
+      dependencyMaps: [
+        {
+          ...graph,
+          nodes: graph.nodes.map((n) =>
+            n.label === "Payments" ? { ...n, label: "Suppliers" } : n
+          ),
+        },
+      ],
+    });
+    renderBoard();
+    expect(screen.getByText("Waits on Suppliers")).toBeVisible();
+    expect(exportedPi.items[0]).toMatchObject({
+      id: "d1",
+      dependsOn: "Suppliers",
+      edgeId: original.edgeId,
+    });
+    expect(stored().teams[1].name).toBe("Payments");
+  });
 
   it("won't move a dependency into the team it waits on", () => {
     seedBoard(board({ items: [linked("d1", "Refund API")] }));

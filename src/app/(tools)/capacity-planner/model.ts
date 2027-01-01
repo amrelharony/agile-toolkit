@@ -267,6 +267,44 @@ export function daysOffRule(sprintDays: number): NumberRule {
   return { name: "number of days off", min: 0, max: sprintDays, unit: " days", one: " day" };
 }
 
+/** Retain intentional split assignments. Warn before counting the same
+ * linked person above full availability. Also check an exact unlinked
+ * duplicate name when only one roster identity uses it. */
+export function allocationWarnings(members: readonly CapacityMember[]): string[] {
+  const names = new Map<string, Set<string>>();
+  const keyOf = (m: CapacityMember) => m.name.trim().toLowerCase();
+  for (const m of members)
+    if (m.teamMemberId) {
+      const ids = names.get(keyOf(m)) ?? new Set<string>();
+      ids.add(m.teamMemberId);
+      names.set(keyOf(m), ids);
+    }
+  const rows = new Map<string, { label: string; total: number; count: number; linked: boolean }>();
+  for (const m of members) {
+    const key = keyOf(m);
+    const ids = names.get(key);
+    const id = m.teamMemberId || (key && ids?.size === 1 ? Array.from(ids)[0] : undefined);
+    if (!id && !key) continue;
+    const group = id ? `id:${id}` : `name:${key}`;
+    const row = rows.get(group) ?? {
+      label: m.name.trim() || "Unnamed member",
+      total: 0,
+      count: 0,
+      linked: true,
+    };
+    row.count++;
+    row.linked &&= Boolean(m.teamMemberId);
+    row.total += m.availability;
+    rows.set(group, row);
+  }
+  return Array.from(rows.values())
+    .filter((r) => r.count > 1 && r.total > 100 + 1e-8)
+    .map(
+      (r) =>
+        `${r.label} has ${Math.round(r.total * 100) / 100}% availability across ${r.count} rows. ${r.linked ? "Reduce the combined allocation to 100% or less." : "Check whether these rows are for the same person."} The total includes every row.`
+    );
+}
+
 export type MemberValues = Pick<CapacityMember, "name" | "role" | "availability" | "daysOff">;
 
 /** A new member needs a name, and numbers in range; nothing is added until it has them. */

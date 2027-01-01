@@ -565,7 +565,12 @@ describe("done and remaining come from the board", () => {
     expect(rows[0].actual).toBe(2000);
     expect(rows[1].actual).toBe(1000);
     const zero: Story[] = [{ id: "z", title: "Z", points: 0, status: "done", sprintId: "s2" }];
-    expect(cockpitBurndown(S2, undefined, zero, TODAY).source).toBe("none");
+    expect(cockpitBurndown(S2, undefined, zero, TODAY)).toMatchObject({
+      source: "stories",
+      remaining: { source: "stories", remaining: 0 },
+      progress: { unestimated: 0, doneCount: 1 },
+    });
+    expect(cockpitBurndown(S2, undefined, zero.map(unpointed), TODAY).source).toBe("none");
   });
 
   it("puts the board's numbers in the tiles", () => {
@@ -900,7 +905,8 @@ describe("the chart in words, off the board", () => {
       { id: "n", title: "N", status: "done", sprintId: "s2" },
       { id: "o", title: "O", status: "todo", sprintId: "s1" },
     ];
-    expect(openUnpointed(zero, "s2")).toBe(1);
+    expect(openUnpointed(zero, "s2")).toBe(0);
+    expect(openUnpointed([{ ...zero[0], points: undefined }], "s2")).toBe(1);
     expect(openUnpointed([], "s2")).toBe(0);
     // Only the board's numbers carry it; a typed log is the whole picture.
     expect(cockpitBurndown(S2, SERIES2, BOARD.map(unpointed), TODAY).unpointedOpen).toBe(0);
@@ -992,6 +998,18 @@ describe("the verdict", () => {
   const verdict = (over: Partial<CockpitSources> = {}, today = TODAY) =>
     cockpitVerdict(gatherCockpitData(sources({ ...over, today })), today);
 
+  it("does not call an unfinished zero-point story done", () => {
+    const stories: Story[] = [
+      { ...BOARD[0], points: 3 },
+      { id: "b", title: "Check", sprintId: "s2", points: 0, status: "todo" },
+    ];
+    const data = gatherCockpitData(sources({ stories }));
+    expect(verdict({ stories })).toContain("1 zero-point story is still open");
+    expect(cockpitTiles(data, [S2], TODAY).find((t) => t.id === "finish")).toMatchObject({
+      value: "Can't tell yet",
+      hint: "1 zero-point story is still open",
+    });
+  });
   it("reads the board mid-sprint", () => {
     expect(verdict()).toBe(
       "Day 7 of 10: 13 of 30 points done, behind by 8 points (not counting 1 story without points), and 5 blockers are open."
@@ -1094,6 +1112,20 @@ describe("the Markdown export", () => {
   const md = (data: CockpitData, series?: SprintSeries) =>
     cockpitMarkdown({ data, series, sprints: [S1, S2], today: TODAY });
 
+  it("keeps exact fractional totals and story estimates in the export", () => {
+    const data = gatherCockpitData(
+      sources({
+        sprint: { ...S2, pointsPlanned: 1.25 },
+        stories: [
+          { ...BOARD[0], points: 0.25 },
+          { id: "b", title: "Remaining", points: 1, status: "todo", sprintId: "s2" },
+        ],
+      })
+    );
+    const out = md(data);
+    expect(out).toContain("0.25 of 1.25 points done");
+    expect(out).toContain("| Save a card | 0.25 |");
+  });
   it("leads with the verdict and the board's numbers", () => {
     const data = gatherCockpitData(
       sources({

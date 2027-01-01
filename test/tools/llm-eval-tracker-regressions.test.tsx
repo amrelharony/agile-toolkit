@@ -86,6 +86,25 @@ describe("LLM Eval Tracker: Detected regressions", () => {
     useWorkspaceStore.setState({ llmEvals: [] });
   });
 
+  it.each([
+    ["Support|EN", "v1", "EN", "v1|Support"],
+    ["Billing", undefined, "Billing", "default"],
+    ["Billing", undefined, "Billing", "No version"],
+  ] as const)(
+    "keeps unrelated version and dataset pairs separate (%s, %s)",
+    (first, v1, second, v2) => {
+      const runs = evals([0.92, 0.92, 0.92, 0.2, 0.2, 0.2]).map((e, i) => ({
+        ...e,
+        dataset: i < 3 ? first : second,
+        promptVersion: i < 3 ? v1 : v2,
+      }));
+      useWorkspaceStore.setState({ llmEvals: runs });
+      render(<LLMEvalTrackerClient />);
+      expect(screen.queryByText("Detected regressions")).toBeNull();
+      expect(regressionSignals()).toHaveLength(0);
+    }
+  );
+
   it("flags a collapse between constant windows as an exact drop", () => {
     useWorkspaceStore.setState({ llmEvals: evals([1, 1, 1, 0, 0, 0]) });
     render(<LLMEvalTrackerClient />);

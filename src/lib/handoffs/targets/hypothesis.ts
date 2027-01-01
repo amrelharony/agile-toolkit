@@ -79,6 +79,7 @@ export const hypothesisRoute: HandoffRoute = {
     if (!find(id)) return;
     updateTracker((list) => list.filter((h) => h.id !== id));
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   // Tested either way: validated, invalidated or inconclusive.
   isDone: (id) => isResolved(find(id)?.status),

@@ -11,6 +11,7 @@
 import type { Sprint, Story } from "@/lib/stores/workspace-types";
 import type { NextStep } from "@/lib/tools/next-steps";
 import { isExampleId } from "@/lib/utils/example-id";
+import { hasStoryPoints } from "@/lib/sprints/plan";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "./unsized";
 
 /** What the rule reads from the workspace. */
@@ -20,12 +21,7 @@ export interface RelativeSizingStepsInput {
 }
 
 const sized = (s: Story) =>
-  !s.sprintId &&
-  s.status === "backlog" &&
-  typeof s.points === "number" &&
-  Number.isFinite(s.points) &&
-  s.points > 0 &&
-  !isExampleId(s.id);
+  !s.sprintId && s.status === "backlog" && hasStoryPoints(s) && !isExampleId(s.id);
 
 /** Relative Sizing's next steps. */
 export function relativeSizingSteps(s: RelativeSizingStepsInput): NextStep[] {

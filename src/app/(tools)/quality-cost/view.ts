@@ -12,6 +12,7 @@ import {
   COST_CATEGORY_LABEL,
   FAILURE_CATEGORIES,
   costBreakdown,
+  qualityPercent,
   type CostBreakdown,
   type CostCategory,
   type CostFigures,
@@ -24,8 +25,8 @@ export function money(n: number): string {
   return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
-/** A share (0..1) as whole percent, "42%". */
-export const sharePct = (share: number) => `${Math.round(share * 100)}%`;
+/** A share (0..1) as a percentage, "42%". */
+export const sharePct = (share: number) => `${qualityPercent(share)}%`;
 
 /** An entered amount, or "Not entered" (never $0) for a category left out. */
 export const amountText = (costs: CostFigures, c: CostCategory) =>
@@ -79,8 +80,8 @@ export function failureShareChartText(trend: FailureShareTrend): ChartText {
   const last = scored[scored.length - 1];
   let summary = "No quarter has a failure share yet.";
   if (first && last && first !== last) {
-    const a = Math.round((first.share as number) * 100);
-    const b = Math.round((last.share as number) * 100);
+    const a = qualityPercent(first.share as number);
+    const b = qualityPercent(last.share as number);
     summary =
       a === b
         ? `The failure share stayed at ${b}% from ${first.period} to ${last.period}.`

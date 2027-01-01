@@ -79,14 +79,19 @@ export function toMarkdown(
   now: Date = new Date()
 ): string {
   const title = `# Ceremony Timer — ${mdDate(now)}`;
-  const total = agenda ? agendaSeconds(agenda) : 0;
+  const total = report?.plannedSeconds ?? (agenda ? agendaSeconds(agenda) : 0);
   const across = sharesSection(shares, exportNames);
   if (!agenda || (total <= 0 && !report)) {
     return `${title}\n\nNo ceremony set up yet.\n${across ? `\n${across}\n` : ""}`;
   }
 
   const segs = agenda.segments;
-  const lines = [title, "", `**${cell(agenda.label)}:** ${clock(total)} time-box`, ""];
+  const lines = [
+    title,
+    "",
+    `**${cell(report?.label ?? agenda.label)}:** ${clock(total)} time-box`,
+    "",
+  ];
 
   if (segs.length > 1 || report) {
     lines.push("## Agenda", "");
@@ -119,18 +124,18 @@ export function toMarkdown(
 
   const rounds = segs
     .map((s, i) => ({ s, i, offset: segs.slice(0, i).reduce((sum, x) => sum + x.seconds, 0) }))
-    .filter(({ s }) => s.speakers);
+    .filter(({ s, i }) => s.speakers || Boolean(report?.segments[i]?.turns.length));
   if (rounds.length === 0) {
     lines.push(
       segs.length > 1
         ? "No round of speakers in this agenda."
         : "One shared time-box, no speaker rotation."
     );
-  } else if (speakers.length === 0) {
+  } else if (speakers.length === 0 && !report?.finished) {
     lines.push("No speakers added yet.");
   }
 
-  for (const { s, i, offset } of speakers.length > 0 ? rounds : []) {
+  for (const { s, i, offset } of speakers.length > 0 || report?.finished ? rounds : []) {
     const turns = report?.segments[i]?.turns ?? [];
     const name = segs.length > 1 ? `: ${cell(s.label)}` : "";
     if (turns.length > 0) {
@@ -147,6 +152,10 @@ export function toMarkdown(
         ),
         ""
       );
+      continue;
+    }
+    if (report?.finished) {
+      lines.push(`## Turns${name}`, "", "No turns recorded.", "");
       continue;
     }
     const slots = plannedSlots(s.seconds, speakers, offset);

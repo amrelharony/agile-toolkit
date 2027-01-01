@@ -37,7 +37,13 @@ vi.stubGlobal(
 import { OncallRosterClient } from "@/app/(tools)/oncall-roster/oncall-roster-client";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
-type Shift = { id: string; person: string; startDate: string; endDate: string };
+type Shift = {
+  id: string;
+  person: string;
+  startDate: string;
+  endDate: string;
+  description?: string;
+};
 const ALPHA: Shift = {
   id: "alpha",
   person: "Alpha",
@@ -75,6 +81,44 @@ afterEach(() => {
 });
 
 describe("On-call: Log a page with more than one shift on call", () => {
+  it("distinguishes same-person rotations and credits the one selected", () => {
+    seed([
+      { ...ALPHA, person: "Kim", description: "Primary" },
+      { ...BRAVO, person: "Kim", description: "Secondary" },
+    ]);
+    render(<OncallRosterClient />);
+    expect(options()).toEqual([
+      "Kim (2026-12-15 → 2026-12-15) — Primary",
+      "Kim (2026-12-15 → 2026-12-15) — Secondary",
+    ]);
+    fireEvent.change(picker(), { target: { value: "bravo" } });
+    logPage();
+    expect(pages()[0].shiftId).toBe("bravo");
+  });
+
+  it("uses the exact click for the timestamp and automatic assignment across a missed midnight tick", () => {
+    vi.setSystemTime(new Date(2026, 11, 15, 23, 59, 39));
+    seed([ALPHA, { ...BRAVO, startDate: "2026-12-16", endDate: "2026-12-16" }]);
+    render(<OncallRosterClient />);
+    const midnight = new Date(2026, 11, 16).getTime();
+    const clicks = [-11000, -2000, 3195, 7222, 43000].map((n) => midnight + n);
+    for (const at of clicks) {
+      vi.setSystemTime(at);
+      logPage();
+    }
+    expect(pages().map((p) => p.shiftId)).toEqual(["alpha", "alpha", "bravo", "bravo", "bravo"]);
+    expect(pages().map((p) => Date.parse(p.ts))).toEqual(clicks);
+  });
+
+  it("does not log against yesterday when no shift covers the new day", () => {
+    seed([ALPHA]);
+    render(<OncallRosterClient />);
+    vi.setSystemTime(new Date(2026, 11, 16, 0, 0, 1));
+    logPage();
+    expect(pages()).toHaveLength(0);
+    expect(screen.getByText(/No active shift covers/)).toBeInTheDocument();
+  });
+
   it("asks who took the page when shifts started the same day, and credits the one picked", () => {
     seed([ALPHA, BRAVO]);
     render(<OncallRosterClient />);

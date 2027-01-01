@@ -491,6 +491,39 @@ describe("the fields Phase 43 adds to existing records", () => {
     expect(unstamped((await update(toolId, slice, doc))!)).toEqual(unstamped(doc));
   });
 
+  it("preserves roster identity when updating either form of standup", async () => {
+    const teamMemberId = "member_137";
+    const post = { ...STANDUP_PPP, teamMemberId };
+    const asyncPost = {
+      id: "async_00000001",
+      member: post.member,
+      date: post.date,
+      yesterday: post.yesterday,
+      today: post.today,
+      teamMemberId,
+    };
+    for (const [tool, slice, doc] of [
+      ["workspace.standup_entry", "standupEntries", post],
+      ["workspace.async_update", "asyncUpdates", asyncPost],
+    ] as const) {
+      const patch = { today: "Review the change" };
+      expect(await update(tool, slice, doc, patch)).toMatchObject({ teamMemberId, ...patch });
+      expect(await updateOverMcp(tool, doc, patch)).toMatchObject({ teamMemberId, ...patch });
+    }
+  });
+
+  it("retains shipped and reopened gate wording when a release is updated", async () => {
+    const [release] = RELEASES_WITH_NOTES.releases;
+    const gateSnapshot = [{ id: "review", label: "Review", description: "Original check" }];
+    const previousShips = [{ shippedDate: "2026-11-10", gateSnapshot }];
+    const doc = {
+      ...RELEASES_WITH_NOTES,
+      releases: [{ ...release, gateSnapshot, previousShips }],
+    };
+    const updated = await update("workspace.release_readiness", "releaseReadinesses", doc);
+    expect(updated).toMatchObject({ releases: [{ gateSnapshot, previousShips }] });
+  });
+
   it("cap a release's notes", () => {
     const [release] = RELEASES_WITH_NOTES.releases;
     const withNotes = (releaseNotes: unknown) => ({

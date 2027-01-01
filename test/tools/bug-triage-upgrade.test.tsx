@@ -283,6 +283,34 @@ describe("the triage queue", () => {
     );
   });
 
+  it("keeps one triage draft when switching between the queue and Details", async () => {
+    seed([bug({ id: "a", title: "Orders filter" })]);
+    renderPage();
+    await screen.findByText("The grid");
+    const row = within(queueItem("a"));
+    fireEvent.click(
+      within(row.getByRole("radiogroup", { name: "Does it lose, damage or leak data?" })).getByRole(
+        "radio",
+        { name: "Yes" }
+      )
+    );
+    fireEvent.click(row.getByRole("radio", { name: /Everyone/i }));
+    fireEvent.click(row.getByRole("button", { name: "Details" }));
+    const detail = within(document.querySelector<HTMLElement>("[data-bug-detail]")!);
+    expect(detail.getByTestId("triage-suggestion")).toHaveTextContent("Critical × Now");
+    fireEvent.click(detail.getByRole("radio", { name: "Next" }));
+    expect(row.getByRole("radio", { name: "Next" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(row.getByRole("radio", { name: "Now" }));
+    fireEvent.click(detail.getByRole("button", { name: "Place it" }));
+    expect(stored("a")).toMatchObject({
+      status: "triaged",
+      severity: "critical",
+      priority: "now",
+      checks: { reach: "all" },
+    });
+    expect(Object.values(stored("a")!.checks!)).toContain(true);
+  });
+
   it("places a bug with a changed priority, then cheers once the queue is empty", async () => {
     seed([
       bug({ id: "a", createdAt: ago(2) }),
@@ -529,6 +557,23 @@ describe("sending a bug on", () => {
     expect(within(list).getByRole("link", { name: "Open Sprint Planning" })).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "Log as an interrupt" })).toBeNull();
     expect(within(list).queryByText(/No sprint is running/)).toBeNull();
+  });
+
+  it("leaves a newly estimated backlog story and its link intact on Undo", async () => {
+    seed([placed({ priority: "later" })]);
+    renderPage();
+    await screen.findByText("The grid");
+    fireEvent.click(cellButton(/^Major × Later/));
+    press(
+      within(screen.getByTestId("cell-bugs")).getByRole("button", { name: "Add to the backlog" })
+    );
+    const story = ws().stories[0];
+    act(() => ws().upsertStory({ ...story, points: 5, sprintId: "sprint-a" }));
+    undoLast();
+    expect(ws().stories).toContainEqual(
+      expect.objectContaining({ id: story.id, points: 5, sprintId: "sprint-a" })
+    );
+    expect(stored("bug_a")?.sentTo).toContainEqual(expect.objectContaining({ targetId: story.id }));
   });
 
   it("plans next or later as a backlog story tagged bug, then offers Close as fixed once it's done", async () => {

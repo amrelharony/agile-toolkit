@@ -37,6 +37,7 @@ export const decisionRoute: HandoffRoute = {
   remove: (id) => {
     removeDecisionRecord(id);
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   // Decided: accepted (or since deprecated or replaced).
   isDone: (id) => isDecided(find(id)?.status),

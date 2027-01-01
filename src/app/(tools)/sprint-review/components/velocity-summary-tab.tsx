@@ -15,7 +15,6 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { SAY_DO_GRADE_LABEL, completionPct, type SayDoGrade } from "@/lib/sprints/metrics";
 import { storyPoints } from "@/lib/sprints/plan";
-import { fmt } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { STORY_STATUS_LABEL } from "../markdown";
@@ -122,7 +121,7 @@ export function VelocitySummaryTab({
                       style={{ width: `${Math.round((b.value / max) * 100)}%` }}
                     />
                   </span>
-                  <span className="text-right font-mono text-text">{fmt(b.value)}</span>
+                  <span className="text-right font-mono text-text">{b.value}</span>
                 </li>
               ))}
             </ul>
@@ -159,14 +158,14 @@ export function VelocitySummaryTab({
             id={`${uid}-committed`}
             label="Committed points"
             value={doc.committed}
-            placeholder={own.committed !== null ? fmt(own.committed) : "Not recorded"}
+            placeholder={own.committed !== null ? String(own.committed) : "Not recorded"}
             onCommit={(v) => setTyped("committed", v)}
           />
           <NumberField
             id={`${uid}-completed`}
             label="Completed points"
             value={doc.completed}
-            placeholder={own.completed !== null ? fmt(own.completed) : "Not recorded"}
+            placeholder={own.completed !== null ? String(own.completed) : "Not recorded"}
             onCommit={(v) => setTyped("completed", v)}
           />
         </SectionCard>
@@ -203,7 +202,7 @@ export function VelocitySummaryTab({
       {backlog && backlog.total > 0 ? (
         <SectionCard title="Product backlog" icon={Layers} iconClassName="text-accent-green">
           <p className="mb-2 text-sm text-text">
-            {fmt(backlog.done)} of {fmt(backlog.total)} points done across all stories
+            {backlog.done} of {backlog.total} points done across all stories
             {backlogPct !== null && ` (${backlogPct}%)`}.
           </p>
           <Progress

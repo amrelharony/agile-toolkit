@@ -184,6 +184,133 @@ describe("YourDataDialog: restoring a backup", () => {
 
   const storedTeam = () => JSON.parse(localStorage.getItem(WS) ?? "null")?.state?.teamName;
 
+  it("counts the toolkit's saved text even when the browser quota API omits localStorage", async () => {
+    h.auth = null;
+    localStorage.setItem(WS, "a".repeat(4096));
+    localStorage.setItem("unrelated", "x".repeat(9999));
+    localStorage.setItem("agile-toolkit:llm", "x".repeat(9999));
+    render(<YourDataDialog open onOpenChange={() => {}} />);
+    expect(await screen.findByText("4 KB")).toBeInTheDocument();
+  });
+
+  it("requires review when the preview changes after a storage event", async () => {
+    h.auth = null;
+    const confirm = await pickBackup();
+    const restore = within(confirm).getByRole("button", { name: "Restore backup" });
+    const next = JSON.stringify({
+      state: { teamName: "Later", sprints: [{ id: "one" }, { id: "two" }] },
+      version: 1,
+    });
+    localStorage.setItem(WS, next);
+    fireEvent(window, new StorageEvent("storage", { key: WS, newValue: next }));
+    expect(await within(confirm).findByRole("alert")).toHaveTextContent(/changed/i);
+    expect(within(confirm).getByText("2")).toBeInTheDocument();
+    expect(restore).toBeDisabled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "I reviewed the changes" }));
+    expect(restore).toBeEnabled();
+    fireEvent.click(restore);
+    expect(storedTeam()).toBe("Backup team");
+  });
+
+  it.each([null, OWNER])(
+    "checks values at the last instant, even for a same-count edit (%j)",
+    async (who) => {
+      h.auth = who;
+      const confirm = await pickBackup();
+      localStorage.setItem(
+        WS,
+        JSON.stringify({ state: { teamName: "Changed since preview" }, version: 1 })
+      );
+      fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+      expect(storedTeam()).toBe("Changed since preview");
+      expect(h.toAccount).not.toHaveBeenCalled();
+      expect(h.announced).not.toHaveBeenCalled();
+      expect(await within(confirm).findByRole("alert")).toHaveTextContent(/changed/i);
+    }
+  );
+
+  function slowPick() {
+    h.auth = null;
+    const dialog = render(<YourDataDialog open onOpenChange={() => {}} />);
+    let finish!: (text: string) => void;
+    let fail!: (err: Error) => void;
+    const reading = new Promise<string>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+    const choose = (file: File) =>
+      fireEvent.change(document.getElementById("restore-backup-file")!, {
+        target: { files: [file] },
+      });
+    const older = new File([], "earlier.json");
+    vi.spyOn(older, "text").mockReturnValue(reading);
+    choose(older);
+    return { dialog, choose, finish, fail };
+  }
+
+  it("keeps the latest backup choice when the earlier file finishes reading last", async () => {
+    const { choose, finish } = slowPick();
+    choose(new File([BACKUP.replace("Backup team", "Latest team")], "latest.json"));
+    const confirm = await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+    await act(async () => finish(BACKUP));
+    expect(confirm).toHaveTextContent("latest.json");
+    expect(confirm).not.toHaveTextContent("earlier.json");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("Latest team");
+    expect(h.announced).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the first new selection after reopening even if an old read finishes", async () => {
+    const { dialog, choose, finish } = slowPick();
+    dialog.rerender(<YourDataDialog open={false} onOpenChange={() => {}} />);
+    dialog.rerender(<YourDataDialog open onOpenChange={() => {}} />);
+    choose(new File([BACKUP.replace("Backup team", "New team")], "earlier.json"));
+    await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+    await act(async () => finish(BACKUP));
+    const confirm = screen.getByRole("dialog", { name: "Replace this browser's data?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("New team");
+    expect(h.announced).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open an old backup when the latest choice is unreadable", async () => {
+    const { choose, finish } = slowPick();
+    choose(new File(["unreadable"], "bad.json"));
+    await screen.findByRole("alert");
+    await act(async () => finish(BACKUP));
+    expect(
+      screen.queryByRole("dialog", { name: "Replace this browser's data?" })
+    ).not.toBeInTheDocument();
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  it.each(["read", "error"])(
+    "ignores a pending file %s after closing and reopening the dialog",
+    async (result) => {
+      const { dialog, finish, fail } = slowPick();
+      dialog.rerender(<YourDataDialog open={false} onOpenChange={() => {}} />);
+      dialog.rerender(<YourDataDialog open onOpenChange={() => {}} />);
+      await act(async () => {
+        if (result === "read") finish(BACKUP);
+        else fail(new Error("Read failed"));
+      });
+      expect(
+        screen.queryByRole("dialog", { name: "Replace this browser's data?" })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(storedTeam()).toBe("Current team");
+    }
+  );
+
+  it("does not invalidate a confirmation just because a backup was downloaded", async () => {
+    h.auth = null;
+    const confirm = await pickBackup();
+    localStorage.setItem("agile-toolkit:backup:last", new Date().toISOString());
+    fireEvent(window, new Event("focus"));
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("Backup team");
+  });
+
   it("shows Amr once: keeping it safe, then with what doesn't fit while a file is refused", async () => {
     h.auth = { status: "anonymous", user: null };
     openAndChoose("not a backup");

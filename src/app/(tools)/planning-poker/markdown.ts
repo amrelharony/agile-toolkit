@@ -24,9 +24,9 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** The votes behind a story: the revealed round on the table, else its last recorded one. */
+/** Accepted estimates keep their recorded votes. A revealed comparison is temporary. */
 function votesFor(session: Session, story: Story, idx: number): string[] {
-  if (session.revealed && idx === session.currentStoryIdx) {
+  if (story.finalEstimate === null && session.revealed && idx === session.currentStoryIdx) {
     const live = castVotes(session.participants);
     if (live.length > 0) return sortVotes(live, session.scale);
   }

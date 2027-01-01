@@ -97,9 +97,17 @@ export const isResolved = (i: Pick<Impediment, "resolvedAt">) => Boolean(i.resol
 export function withImpedimentStatus(
   i: Impediment,
   status: ImpedimentStatus,
-  day: string
+  day: string,
+  today?: string
 ): Impediment {
   if (impedimentStatus(i) === status) return i;
+  // A stamp from a different time zone may still read as tomorrow.
+  const before = (stamp?: string) => {
+    const at = dayOf(stamp);
+    return at !== null && day < (today && at > today ? today : at);
+  };
+  if (status !== "open" && (before(i.raisedAt) || (status === "resolved" && before(i.escalatedAt))))
+    return i;
   const { resolvedAt, escalatedAt, ...rest } = i;
   void resolvedAt;
   if (status === "open") return rest;

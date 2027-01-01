@@ -228,6 +228,11 @@ describe("deleting a story", () => {
     renderPlanning();
     const closed = row("Stories in Sprint 2", "Pay with a saved card");
     expect(within(closed).queryByRole("button", { name: /Remove|Delete/ })).toBeNull();
+    const field = within(closed).getByLabelText("Points for Pay with a saved card");
+    expect(field).toHaveAttribute("readonly");
+    fireEvent.change(field, { target: { value: "13" } });
+    fireEvent.blur(field);
+    expect(story("in-1")?.points).toBe(8);
   });
 
   it("gives the bin a 44px target on touch that stands clear of the pencil's", () => {

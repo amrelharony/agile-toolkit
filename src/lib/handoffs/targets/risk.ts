@@ -91,6 +91,7 @@ export const riskRoute: HandoffRoute = {
   remove: (id) => {
     if (find(id)) removeRiskRecord(id);
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => {
     const r = find(id);

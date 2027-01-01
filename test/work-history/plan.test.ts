@@ -72,6 +72,35 @@ describe("sprint dates the file doesn't have", () => {
 });
 
 describe("planWorkHistory", () => {
+  it("counts every explicit same-day start across the shared flow reports", () => {
+    const rows = readWorkHistory(
+      [
+        "Issue key,Title,Started,Done,Points,Sprint",
+        ...[14, 14, 13, 9, 7].map(
+          (d, i) =>
+            `QA-${i + 1},Story ${i},2026-12-${String(d).padStart(2, "0")},2026-12-14,1,Winter`
+        ),
+      ].join("\n"),
+      { now }
+    );
+    const records = historyRecords(planWorkHistory(rows, CHOICES, EMPTY), "jira", ids(), [], AT);
+    const days = (stories: Story[]) =>
+      finishedItems(storyItems(stories))
+        .map((x) => x.days)
+        .sort((a, b) => a - b);
+    expect(days(records.stories)).toEqual([1, 1, 2, 6, 8]);
+    expect(days(records.stories.map((s) => ({ ...s, statusHistory: undefined })))).toEqual([
+      1, 1, 2, 6, 8,
+    ]);
+    const unseen = {
+      ...records.stories[0],
+      statusHistory: undefined,
+      sprintHistory: undefined,
+      sourceRef: undefined,
+      importedPoints: undefined,
+    };
+    expect(days([unseen])).toEqual([]);
+  });
   it("fills velocity from past sprints and leaves the unknown commitment unknown", () => {
     const plan = planWorkHistory(file(...THREE), CHOICES, EMPTY);
     expect(plan.sprints.map((s) => [s.name, s.start, s.finished, s.points, s.dates])).toEqual([

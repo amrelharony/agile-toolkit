@@ -68,6 +68,15 @@ describe("searchGuide", () => {
     expect(searchGuide(sections, "Daily Scrum")[0].sectionId).toBe("daily-scrum");
   });
 
+  it.each(["15", "10", "2010", "each day"])(
+    "finds literal numbers and timebox language for %s",
+    (q) => {
+      const results = searchGuide(guideSearchSections(GUIDE_2020), q);
+      expect(results.some((m) => m.snippet.toLowerCase().includes(q))).toBe(true);
+      if (q === "15") expect(results.map((r) => r.sectionId)).toContain("daily-scrum");
+    }
+  );
+
   it("keeps to eight matches with short snippets, and finds nothing in stop words", () => {
     const sections = guideSearchSections(GUIDE_2020);
     const many = searchGuide(sections, "Scrum Team");

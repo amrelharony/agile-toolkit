@@ -41,7 +41,7 @@ import {
 } from "../constants";
 import { feedbackStoryTitle, isFeedbackCategory, shortName } from "../doc";
 import { byData, focusSoon } from "../focus";
-import { STORY_STATUS_LABEL, dayLabel } from "../markdown";
+import { STORY_STATUS_LABEL, reviewDateWarning, dayLabel } from "../markdown";
 import type { FeedbackItem, ReviewSource } from "../types";
 import { ReviewDateField } from "./form-fields";
 import { FeedbackAddForm, FeedbackEditor, type FeedbackValues } from "./feedback-form";
@@ -149,7 +149,7 @@ export function FeedbackTab({
     sprint && !hasSyntheticDates(sprint)
       ? `${sprint.name} ends ${dayLabel(sprint.endDate) ?? "on its last day"}. Backdate it if the review has already happened.`
       : "Backdate it if the review has already happened.";
-
+  const warning = reviewDateWarning(doc.meetingDate, sprint);
   return (
     <div className="space-y-6">
       <SectionCard title="Feedback" icon={MessageSquare} contentClassName="space-y-5">
@@ -160,6 +160,11 @@ export function FeedbackTab({
           value={doc.meetingDate}
           onCommit={setMeetingDate}
         />
+        {warning && (
+          <p role="alert" className="text-sm text-warning">
+            {warning}
+          </p>
+        )}
 
         {items.length === 0 ? (
           <p className="text-sm text-sub">

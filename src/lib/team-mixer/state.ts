@@ -32,6 +32,7 @@ import {
 export interface MixerPersonRow {
   id: string;
   name: string;
+  teamMemberId?: string;
 }
 
 export interface MixerRule {
@@ -201,7 +202,8 @@ export function normalizePeople(v: unknown): MixerPersonRow[] {
     if (!id || !key || seen.has(key) || ids.has(id)) continue;
     seen.add(key);
     ids.add(id);
-    out.push({ id, name });
+    const teamMemberId = idOf(r?.teamMemberId);
+    out.push({ id, name, ...(teamMemberId ? { teamMemberId } : {}) });
     if (out.length >= MIXER_LIMITS.people) break;
   }
   return out;
