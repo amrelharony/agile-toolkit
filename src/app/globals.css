@@ -1939,23 +1939,27 @@ body:has(dialog[open]) [data-sonner-toaster] {
    SCROLL BAR
    ═══════════════════════════════════════════════════════════════════════════════ */
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* A custom bar takes space from the visual viewport on touch WebKit
+   while the layout keeps its full width. Use the native overlay there. */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: var(--rule);
-  border-radius: 3px;
-}
+  ::-webkit-scrollbar-thumb {
+    background: var(--rule);
+    border-radius: 3px;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--sub);
-  opacity: 0.3;
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--sub);
+    opacity: 0.3;
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
