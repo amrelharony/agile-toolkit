@@ -978,10 +978,16 @@ describe("the ROTI and Log a session", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Scrum basics" });
     fireEvent.click(screen.getByRole("button", { name: "Ask the room for a ROTI" }));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     const panel = (await screen.findByRole("heading", { name: "ROTI for “Scrum basics”" })).closest(
       ".rounded-xl, section, div"
     ) as HTMLElement;
     const card = panel.parentElement?.parentElement ?? document.body;
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     const counts = [0, 1, 2, 1, 0];
     const labels = [
       "0: A waste of my time",
@@ -1036,6 +1042,11 @@ describe("the ROTI and Log a session", () => {
     fireEvent.change(within(form).getByLabelText("3: More than I gave"), {
       target: { value: "4" },
     });
+    fireEvent.change(within(form).getByLabelText("How many came"), { target: { value: "1" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Log the session" }));
+    expect(within(form).getByText(/4 answers for 1 attendee/)).toBeVisible();
+    expect(stored().deliveries ?? []).toHaveLength(0);
+    fireEvent.change(within(form).getByLabelText("How many came"), { target: { value: "12" } });
     fireEvent.click(within(form).getByLabelText("Module a"));
     fireEvent.click(within(form).getByRole("button", { name: "Log the session" }));
     expect(stored().deliveries).toEqual([

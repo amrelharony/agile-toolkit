@@ -158,7 +158,9 @@ async function listState(store: Store) {
           id: d.id,
           date: d.date,
           people: d.people ?? null,
-          roti: d.roti ? { responses: rotiResponses(d.roti), average: rotiAverage(d.roti) } : null,
+          roti: d.roti
+            ? { responses: rotiResponses(d.roti), average: rotiAverage(d.roti, d.people) }
+            : null,
           source: d.source,
           change: d.change ?? null,
         })),
@@ -425,12 +427,21 @@ const LogDeliveryParams = z.object({
 
 async function logDelivery(store: Store, params: z.infer<typeof LogDeliveryParams>) {
   const refuse = (
-    reason: "not_found" | "example" | "full" | "future" | "unknown_module" | "too_big"
+    reason:
+      | "not_found"
+      | "example"
+      | "full"
+      | "future"
+      | "unknown_module"
+      | "too_big"
+      | "excess_responses"
   ) => ({ logged: false as const, reason });
   const found = await writable(store, params.planId);
   if (!("plan" in found)) return refuse(found.reason);
   const plan = found.plan;
   if (params.date > latestToday()) return refuse("future");
+  if (params.people !== undefined && rotiResponses(params.roti) > params.people)
+    return refuse("excess_responses");
   if ((plan.deliveries ?? []).length >= TOOL_LIST_MAX.trainingDeliveries) return refuse("full");
   const moduleIds = new Set(plan.modules.map((m) => m.id));
   const ran = Array.from(new Set(params.moduleIds ?? []));
@@ -462,7 +473,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log a session of a training plan that ran (source 'typed'): the day, how many came, the ROTI's five counts and what to change next time. Returns {logged: true, deliveryId}, or {logged: false, reason: 'not_found' | 'example' | 'full' (24 sessions at most) | 'future' (a session is logged on the day it ran, today or before) | 'unknown_module' | 'too_big'}.",
+    "Log a session of a training plan that ran (source 'typed'): the day, how many came, the ROTI's five counts and what to change next time. Returns {logged: true, deliveryId}, or {logged: false, reason: 'not_found' | 'example' | 'full' (24 sessions at most) | 'future' (a session is logged on the day it ran, today or before) | 'unknown_module' | 'excess_responses' (more ROTI responses than attendees) | 'too_big'}.",
   paramsSchema: LogDeliveryParams,
   handler: (params) => logDelivery(browserStore, params),
   mcpHandler: (params, ctx) => logDelivery(serverStore(ctx.userId), params),

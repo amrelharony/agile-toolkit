@@ -320,6 +320,13 @@ describe("log_delivery", () => {
   const log = (params: Record<string, unknown>) =>
     run("tool.training_planner.log_delivery", { planId: "tplan_a", date: "2026-11-19", ...params });
 
+  it("does not log a session with more evaluations than attendees", async () => {
+    expect(await log({ people: 2, roti: [5, 0, 0, 0, 10] })).toEqual({
+      logged: false,
+      reason: "excess_responses",
+    });
+  });
+
   it("logs a typed session", async () => {
     const out = await log({
       people: 12,

@@ -750,9 +750,9 @@ export const rotiResponses = (roti: readonly number[] | undefined): number =>
   (roti ?? []).reduce((n, c) => n + c, 0);
 
 /** A ROTI's average on its 0–4 scale, to one decimal; null under ROTI_MIN_ANSWERS answers. */
-export function rotiAverage(roti: readonly number[] | undefined): number | null {
+export function rotiAverage(roti: readonly number[] | undefined, people?: number): number | null {
   const n = rotiResponses(roti);
-  if (!roti || n < ROTI_MIN_ANSWERS) return null;
+  if (!roti || n < ROTI_MIN_ANSWERS || (people !== undefined && n > people)) return null;
   const sum = roti.reduce((s, c, i) => s + c * i, 0);
   return Math.round((sum / n) * 10) / 10;
 }
@@ -826,6 +826,8 @@ export function validateDelivery(
       counts.some((n) => !Number.isInteger(n) || n < 0 || n > ROTI_COUNT_MAX)
     ) {
       errors.roti = `Each ROTI count is a whole number from 0 to ${ROTI_COUNT_MAX}.`;
+    } else if (people !== undefined && rotiResponses(counts) > people) {
+      errors.roti = `ROTI has ${rotiResponses(counts)} answers for ${people} ${people === 1 ? "attendee" : "attendees"}. Check the counts or attendance.`;
     } else if (counts.some((n) => n > 0)) roti = counts;
   }
   const change = draft.change.trim();
