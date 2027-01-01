@@ -142,6 +142,29 @@ beforeEach(() => {
 });
 
 describe("Planning Poker toMarkdown", () => {
+  it("keeps accepted votes separate from a revealed comparison even if the estimate has no recorded votes", () => {
+    const state = session({
+      stories: [{ id: "s", title: "Report", rounds: [["5", "13"]], finalEstimate: "8" }],
+      participants: [
+        { id: "me", name: "A", vote: "21" },
+        { id: "you", name: "B", vote: "1" },
+      ],
+    });
+    for (const revealed of [false, true]) {
+      const md = toMarkdown({ ...state, revealed }, NOW);
+      expect(md).toContain("| Report | 8 | 5, 13 |");
+      expect(md).not.toContain("1, 21");
+    }
+    expect(
+      toMarkdown({ ...state, revealed: true, stories: [{ ...state.stories[0], rounds: [] }] }, NOW)
+    ).not.toContain("1, 21");
+    expect(
+      toMarkdown(
+        { ...state, revealed: true, stories: [{ ...state.stories[0], finalEstimate: null }] },
+        NOW
+      )
+    ).toContain("1, 21");
+  });
   it("lists every story with its estimate and votes, then the total", () => {
     const lines = toMarkdown(buildExample("me"), NOW).split("\n");
     expect(lines[0]).toBe("# Planning Poker — 18 Oct 2026 (Checkout app: Sprint 14 refinement)");
