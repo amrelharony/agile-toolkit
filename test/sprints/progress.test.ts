@@ -113,6 +113,17 @@ describe("remainingToday", () => {
     ).toEqual({ remaining: 10.5, source: "stories" });
   });
 
+  it("uses an explicit zero even when an older log has a positive balance", () => {
+    expect(
+      remainingToday({
+        sprint: SPRINT,
+        stories: [st("z", "todo", 0)],
+        series: SERIES,
+        today: "2026-10-08",
+      })
+    ).toEqual({ source: "stories", remaining: 0 });
+  });
+
   it("falls back to the latest logged reading on or before today", () => {
     const unpointed = [st("e", "todo")];
     expect(

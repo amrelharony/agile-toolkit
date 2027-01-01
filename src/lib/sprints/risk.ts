@@ -100,7 +100,7 @@ export interface SprintRiskFacts {
     | "unpointedOpen"
   >;
   status: Pick<BurnStatus, "gap" | "projectedFinishDay" | "willFinishOnTime" | "cantTell"> &
-    Partial<Pick<BurnStatus, "noProjection" | "closeCall" | "headedLate">>;
+    Partial<Pick<BurnStatus, "noProjection" | "closeCall" | "headedLate" | "openAtZero">>;
   /** Open stories in the sprint flagged as blocked. */
   blockedStories: number;
   impediments: ImpedimentCounts;
@@ -183,6 +183,13 @@ function reasonsFor(f: SprintRiskFacts): RiskReason[] {
           "Point the stories and move them on the sprint board, or log the points left each day.",
       });
     }
+  } else if (status.openAtZero) {
+    out.push({
+      id: "cant-tell",
+      level: "watch",
+      text: `The board has no points left, but ${status.openAtZero}.`,
+      tryThis: "Check the open stories before closing the sprint.",
+    });
   } else if (status.cantTell) {
     out.push({
       id: "cant-tell",

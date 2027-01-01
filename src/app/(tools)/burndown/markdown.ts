@@ -117,7 +117,7 @@ export function burndownMarkdown(
     lines.push(
       `**Projected finish:** ${
         status.cantTell
-          ? "Can't tell yet (open stories have no points)"
+          ? (status.openAtZero ?? "Can't tell yet (open stories have no points)")
           : status.projectedFinishDay === null
             ? noDay(burn, status)
             : `${dayAndDate(sprint, status.projectedFinishDay)}${

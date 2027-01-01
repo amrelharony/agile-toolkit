@@ -133,7 +133,9 @@ export function MiniBurndown({
   ) : board ? (
     <p className="text-sm text-sub">
       {remaining.remaining === 0
-        ? "Every pointed story on the sprint board is done."
+        ? burndown.burnStatus?.openAtZero
+          ? `${burndown.burnStatus.openAtZero}.`
+          : "Every pointed story on the sprint board is done."
         : `${points(remaining.remaining ?? 0)} left on the sprint board today.`}{" "}
       <Link
         href={boardHref}

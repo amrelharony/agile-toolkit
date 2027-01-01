@@ -134,6 +134,13 @@ beforeEach(() => {
 });
 
 describe("closing a sprint", () => {
+  it("uses the explicit zero from the sprint board for the completion suggestion", () => {
+    useWorkspaceStore.setState({ stories: [story("zero", "Review", 0)] });
+    render(<Harness />);
+    expect(pointsField().value).toBe("0");
+    close();
+    expect(sprint().pointsCompleted).toBe(0);
+  });
   it("follows a board update while the dialog is open and preserves a typed override", () => {
     render(<Harness />);
     expect(pointsField().value).toBe("21");

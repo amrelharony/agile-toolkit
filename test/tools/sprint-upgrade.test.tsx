@@ -565,7 +565,12 @@ describe("done and remaining come from the board", () => {
     expect(rows[0].actual).toBe(2000);
     expect(rows[1].actual).toBe(1000);
     const zero: Story[] = [{ id: "z", title: "Z", points: 0, status: "done", sprintId: "s2" }];
-    expect(cockpitBurndown(S2, undefined, zero, TODAY).source).toBe("none");
+    expect(cockpitBurndown(S2, undefined, zero, TODAY)).toMatchObject({
+      source: "stories",
+      remaining: { source: "stories", remaining: 0 },
+      progress: { unestimated: 0, doneCount: 1 },
+    });
+    expect(cockpitBurndown(S2, undefined, zero.map(unpointed), TODAY).source).toBe("none");
   });
 
   it("puts the board's numbers in the tiles", () => {
@@ -993,6 +998,18 @@ describe("the verdict", () => {
   const verdict = (over: Partial<CockpitSources> = {}, today = TODAY) =>
     cockpitVerdict(gatherCockpitData(sources({ ...over, today })), today);
 
+  it("does not call an unfinished zero-point story done", () => {
+    const stories: Story[] = [
+      { ...BOARD[0], points: 3 },
+      { id: "b", title: "Check", sprintId: "s2", points: 0, status: "todo" },
+    ];
+    const data = gatherCockpitData(sources({ stories }));
+    expect(verdict({ stories })).toContain("1 zero-point story is still open");
+    expect(cockpitTiles(data, [S2], TODAY).find((t) => t.id === "finish")).toMatchObject({
+      value: "Can't tell yet",
+      hint: "1 zero-point story is still open",
+    });
+  });
   it("reads the board mid-sprint", () => {
     expect(verdict()).toBe(
       "Day 7 of 10: 13 of 30 points done, behind by 8 points (not counting 1 story without points), and 5 blockers are open."

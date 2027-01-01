@@ -40,7 +40,7 @@ import {
   sprintDates,
   suggestedCompletedPoints,
 } from "@/lib/sprints/hub-view";
-import { carryOver, storyProgress } from "@/lib/sprints/progress";
+import { carryOver, hasBoardEstimates, storyProgress } from "@/lib/sprints/progress";
 import { addPoints, storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { AMR_SPRINT_CLOSED } from "@/lib/mascot/pictures/sprint-closed";
@@ -398,7 +398,7 @@ export function CloseSprintDialog({
   );
 
   // The board's done points when it has pointed stories, else the log's.
-  const fromBoard = progress !== null && progress.scope > 0;
+  const fromBoard = progress !== null && hasBoardEstimates(progress);
   const logged = suggestedCompletedPoints(sprint, series);
   /** The points to suggest once the ticked stories are sent back. */
   const suggestionWithout = (sendBack: readonly string[]) =>

@@ -48,7 +48,7 @@ export function burnupMarkdown(
     `**Scope:** ${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${burn.initialScope} → ${burn.scopeNow})`,
     `**Projected done:** ${
       status.cantTell
-        ? "Can't tell yet (open stories have no points)"
+        ? (status.openAtZero ?? "Can't tell yet (open stories have no points)")
         : status.projectedMeetDay === null
           ? noDay(burn, status)
           : `${dayAndDate(sprint, status.projectedMeetDay)}${

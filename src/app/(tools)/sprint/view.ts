@@ -779,8 +779,14 @@ function finishTile(sprint: Sprint, burndown: CockpitBurndown): Tile {
   const board = burn.source === "stories";
   const left = burndown.remaining.remaining ?? 0;
   if (left <= 0) {
-    return n > 0
-      ? { ...tile, value: "Can't tell yet", hint: noPointsLine(n), tone: "default", empty: true }
+    return n > 0 || status.openAtZero
+      ? {
+          ...tile,
+          value: "Can't tell yet",
+          hint: status.openAtZero ?? noPointsLine(n),
+          tone: "default",
+          empty: true,
+        }
       : {
           ...tile,
           value: "Finished",
@@ -883,12 +889,12 @@ function boardTiles(
     const at = Math.min(day, burndown.length);
     const g = status.gap;
     tiles.gap =
-      n > 0 && p.remaining <= 0
+      (n > 0 || status.openAtZero) && p.remaining <= 0
         ? {
             id: "gap",
             label: "Pace vs ideal",
             value: "Can't tell yet",
-            hint: noPointsLine(n),
+            hint: status.openAtZero ?? noPointsLine(n),
             tone: "default",
             empty: true,
           }

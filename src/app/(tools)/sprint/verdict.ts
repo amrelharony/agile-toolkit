@@ -80,6 +80,8 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
 
   const lead = `Day ${day} of ${length}`;
   if (board) {
+    if (burndown.burnStatus.openAtZero)
+      return `${lead}: ${burndown.burnStatus.openAtZero}, and ${inTheWay}.`;
     if (progress.remaining <= 0) {
       return unpointed > 0
         ? `${lead}: every pointed story is done, but ${noPointsLine(unpointed)} yet, and ${inTheWay}.`

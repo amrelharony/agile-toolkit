@@ -101,6 +101,14 @@ describe("reviewFacts", () => {
     },
   ];
 
+  it("reads an explicit zero from the board while the sprint is open", () => {
+    expect(reviewFacts(sprint, [story("z", "done", 0)], goals)).toMatchObject({
+      fromStories: true,
+      scope: 0,
+      completed: 0,
+      unestimatedDone: 0,
+    });
+  });
   it("reads the goal, its outcome, the done stories and their points", () => {
     const facts = reviewFacts(
       sprint,

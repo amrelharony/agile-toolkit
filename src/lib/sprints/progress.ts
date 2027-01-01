@@ -85,6 +85,12 @@ export function carryOver(sprint: Pick<Sprint, "id">, stories: readonly Story[])
   };
 }
 
+/** An explicitly sized zero is still a board estimate. Fall back to a typed
+ * log only when no story on this sprint has an estimate. */
+export function hasBoardEstimates(p: Pick<StoryProgress, "count" | "unestimated">): boolean {
+  return p.count > p.unestimated;
+}
+
 export interface RemainingToday {
   /** Points left, or null when neither the stories nor the log say. */
   remaining: number | null;
@@ -114,7 +120,7 @@ export function remainingToday({
   today = todayIso(),
 }: RemainingTodayInput): RemainingToday {
   const progress = storyProgress(stories, sprint.id);
-  if (progress.scope > 0) return { remaining: progress.remaining, source: "stories" };
+  if (hasBoardEstimates(progress)) return { remaining: progress.remaining, source: "stories" };
   const limit = dayForDate(sprint, today) ?? Number.POSITIVE_INFINITY;
   const days = sortedDays(series);
   for (let i = days.length - 1; i >= 0; i--) {
