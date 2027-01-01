@@ -839,7 +839,7 @@ function mergedDetail(into: OpenSpaceSession, from: OpenSpaceSession) {
   const also = `(also: ${oneLine(from.text) || "Untitled session"}${
     namesConvener ? `, convened by ${convener}` : ""
   }${detail ? `: ${detail}` : ""})`;
-  return { convener, takesConvener, note: [into.note?.trim(), also].filter(Boolean).join(" ") };
+  return { takesConvener, note: [into.note?.trim(), also].filter(Boolean).join(" ") };
 }
 
 /** Keep the higher interest, both sets of proceedings and the merged details. */
@@ -852,7 +852,7 @@ export function mergeSessions(
   const from = e.sessions.find((s) => s.id === fromId);
   if (!into || !from || into === from || mergeProblem(into, from)) return null;
   const going = Math.max(goingOf(into), goingOf(from));
-  const { convener, takesConvener, note } = mergedDetail(into, from);
+  const { takesConvener, note } = mergedDetail(into, from);
   const notes = [...(into.notes ?? []), ...(from.notes ?? [])];
   const actions = [...(into.actions ?? []), ...(from.actions ?? [])];
   const merged: OpenSpaceSession = {
