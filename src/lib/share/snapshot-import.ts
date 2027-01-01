@@ -38,6 +38,9 @@ import {
 } from "@/app/(tools)/retro/archive";
 import { STORY_MAP_ID } from "@/lib/stores/workspace-types";
 import { RETRO_COLUMN_PALETTE } from "@/lib/constants/retro-formats";
+import { SNAPSHOT_MAX_DECODED_BYTES } from "./snapshot";
+import { sameJson } from "@/lib/sync/merge-changes";
+import { undoNote } from "@/lib/utils/undo-note";
 import { isRetroVotes } from "@/lib/retro/board";
 import { isCardDay } from "@/lib/retro/seismograph-format";
 import { TEAM_NAME_MAX, readTeams } from "@/lib/retro/overall-format";
@@ -58,6 +61,9 @@ export interface SnapshotImporter {
 }
 
 const isStr = (v: unknown, max = 2000): v is string => typeof v === "string" && v.length <= max;
+// The editor accepts long notes. The decoder already limits the whole
+// document to 1 MiB, including these fields, before we inspect any text.
+const isNote = (v: unknown): v is string => isStr(v, SNAPSHOT_MAX_DECODED_BYTES);
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isArr = (v: unknown, max = 500): v is unknown[] => Array.isArray(v) && v.length <= max;
 const obj = (v: unknown): Record<string, unknown> | null =>
@@ -91,7 +97,7 @@ export function readRetro(state: unknown): RetroBoard | null {
   const cards: RetroCard[] = [];
   for (const raw of s.cards) {
     const c = obj(raw);
-    if (!c || !isStr(c.id, 64) || !isStr(c.columnKey, 64) || !isStr(c.text) || !isNum(c.votes))
+    if (!c || !isStr(c.id, 64) || !isStr(c.columnKey, 64) || !isNote(c.text) || !isNum(c.votes))
       return null;
     cards.push({
       id: c.id,
@@ -157,7 +163,7 @@ function readRows(
       id: `${framework}-${nanoid(8)}`,
       framework,
       title: r.title,
-      ...(isStr(r.description) ? { description: r.description } : {}),
+      ...(isNote(r.description) ? { description: r.description } : {}),
       ...(isNum(r.score) ? { score: r.score } : {}),
       fields,
       updatedAt: now,
@@ -224,7 +230,7 @@ function readOkrs(state: unknown): Okr[] | null {
         current: kr.current,
         ...(isStr(kr.unit, 40) ? { unit: kr.unit } : {}),
         ...(isConfidence(kr.confidence) ? { confidence: kr.confidence } : {}),
-        ...(isStr(kr.description) ? { description: kr.description } : {}),
+        ...(isNote(kr.description) ? { description: kr.description } : {}),
         // Phase 8: without these a "decrease" key result (baseline 22 →
         // target 15) would import as an "increase" from 0.
         ...(isNum(kr.baseline) ? { baseline: kr.baseline } : {}),
@@ -244,7 +250,7 @@ function readOkrs(state: unknown): Okr[] | null {
       objective: o.objective,
       quarter: o.quarter,
       keyResults: krs,
-      ...(isStr(o.description) ? { description: o.description } : {}),
+      ...(isNote(o.description) ? { description: o.description } : {}),
       ...(isStr(o.owner, 200) ? { owner: o.owner } : {}),
     });
   }
@@ -276,7 +282,7 @@ function readStoryMap(state: unknown): StoryMap | null {
         cards[stepId].push({
           id: c.id,
           title: c.title,
-          description: isStr(c.description) ? c.description : "",
+          description: isNote(c.description) ? c.description : "",
           color: isStr(c.color, 32) ? c.color : "blue",
           ...(isStr(c.estimate, 16) ? { estimate: c.estimate } : {}),
         });
@@ -295,6 +301,26 @@ function readStoryMap(state: unknown): StoryMap | null {
 
 const ws = () => useWorkspaceStore.getState();
 
+function undoCopies<T extends { id: string }>(
+  rows: readonly T[],
+  all: () => readonly T[],
+  remove: (id: string) => void
+) {
+  const ids = new Set(rows.map((r) => r.id));
+  const saved = all().filter((r) => ids.has(r.id));
+  return () => {
+    const byId = new Map(all().map((r) => [r.id, r]));
+    let kept = false;
+    for (const row of saved) {
+      const current = byId.get(row.id);
+      if (!current) continue;
+      if (sameJson(current, row)) remove(row.id);
+      else kept = true;
+    }
+    if (kept) undoNote("Kept items edited after the import.");
+  };
+}
+
 export const SNAPSHOT_IMPORTERS: Record<string, SnapshotImporter> = {
   retro: {
     describe: `Adds this retro to Past retros in your browser (with ${RETRO_ARCHIVE_LIMIT} there already, the oldest makes room). Your current board isn't touched.`,
@@ -310,6 +336,19 @@ export const SNAPSHOT_IMPORTERS: Record<string, SnapshotImporter> = {
       const copy = archivedRetroCopy(board);
       ws().upsertRetroBoard(copy);
       return () => {
+        const current = ws().retroBoards ?? [];
+        if (
+          !sameJson(
+            current.find((b) => b.id === copy.id),
+            copy
+          ) ||
+          pruned.some((old) => current.some((b) => b.id === old.id)) ||
+          (pruned.length &&
+            current.filter((b) => b.archivedAt).length - 1 + pruned.length > RETRO_ARCHIVE_LIMIT)
+        ) {
+          undoNote("Kept changes made to Past retros since the import.");
+          return;
+        }
         ws().removeRetroBoard(copy.id);
         for (const b of pruned) ws().upsertRetroBoard(b);
       };
@@ -322,7 +361,11 @@ export const SNAPSHOT_IMPORTERS: Record<string, SnapshotImporter> = {
       const rows = readRows(state, "wsjf");
       if (!rows) return null;
       rows.forEach((r) => ws().upsertPrioritization(r));
-      return () => rows.forEach((r) => ws().removePrioritization(r.id));
+      return undoCopies(
+        rows,
+        () => ws().prioritizations ?? [],
+        (id) => ws().removePrioritization(id)
+      );
     },
   },
   "rice-scoring": {
@@ -332,7 +375,11 @@ export const SNAPSHOT_IMPORTERS: Record<string, SnapshotImporter> = {
       const rows = readRows(state, "rice");
       if (!rows) return null;
       rows.forEach((r) => ws().upsertPrioritization(r));
-      return () => rows.forEach((r) => ws().removePrioritization(r.id));
+      return undoCopies(
+        rows,
+        () => ws().prioritizations ?? [],
+        (id) => ws().removePrioritization(id)
+      );
     },
   },
   okrs: {
@@ -342,7 +389,11 @@ export const SNAPSHOT_IMPORTERS: Record<string, SnapshotImporter> = {
       const okrs = readOkrs(state);
       if (!okrs) return null;
       okrs.forEach((o) => ws().upsertOkr(o));
-      return () => okrs.forEach((o) => ws().removeOkr(o.id));
+      return undoCopies(
+        okrs,
+        () => ws().okrs ?? [],
+        (id) => ws().removeOkr(id)
+      );
     },
   },
   "story-mapper": {
@@ -354,7 +405,12 @@ export const SNAPSHOT_IMPORTERS: Record<string, SnapshotImporter> = {
       if (!map) return null;
       const before = currentStoryMap();
       ws().upsertStoryMap(map);
-      return () => (before ? ws().upsertStoryMap(before) : ws().removeStoryMap(STORY_MAP_ID));
+      return () => {
+        if (!sameJson(currentStoryMap(), map))
+          return undoNote("Kept your newer changes to the story map.");
+        if (before) ws().upsertStoryMap(before);
+        else ws().removeStoryMap(STORY_MAP_ID);
+      };
     },
   },
 };

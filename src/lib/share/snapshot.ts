@@ -108,6 +108,12 @@ export async function encodeSnapshot<T>(
     data: envelope.data,
   };
   const json = new TextEncoder().encode(JSON.stringify(full));
+  // Highly repetitive boards can fit in a URL but exceed the reader's
+  // decoded limit. Don't give the author a link that can't be opened.
+  if (json.byteLength > SNAPSHOT_MAX_DECODED_BYTES)
+    throw new SnapshotError(
+      "This board is too big to share as a link. Export it as a file instead."
+    );
   const compressed = await pipe(json, new CompressionStream("deflate-raw"));
   const payload = PREFIX + toBase64Url(compressed);
   if (payload.length > SNAPSHOT_MAX_CHARS) {

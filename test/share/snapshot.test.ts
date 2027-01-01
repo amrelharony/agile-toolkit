@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   SNAPSHOT_MAX_CHARS,
@@ -48,11 +49,11 @@ describe("snapshot links", () => {
 
   it("stops decompression bombs", async () => {
     // ~2 MB of one character compresses to a few KB.
-    const payload = await encodeSnapshot({
-      tool: "retro",
-      schema: 1,
-      data: { cards: ["x".repeat(2 * 1024 * 1024)] },
-    });
+    const board = { tool: "retro", schema: 1, data: { cards: ["x".repeat(2 * 1024 * 1024)] } };
+    await expect(encodeSnapshot(board)).rejects.toThrow(/too big to share/);
+    // Older links may still contain an over-limit document.
+    const payload =
+      "s1." + deflateRawSync(JSON.stringify({ ...board, v: 1 })).toString("base64url");
     await expect(decodeSnapshot(payload, isBoard)).rejects.toThrow(/too large/);
   });
 
