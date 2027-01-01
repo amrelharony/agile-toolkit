@@ -185,6 +185,9 @@ describe("one blocker said on three days", () => {
       button: 0,
       ctrlKey: false,
     });
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     fireEvent.click(await screen.findByRole("menuitem", { name: /impediment/i }));
     expect(useWorkspaceStore.getState().impediments).toMatchObject([
       { title: "Waiting for the test keys", owner: "Bo" },
@@ -209,6 +212,9 @@ describe("one blocker said on three days", () => {
     fireEvent.pointerDown(within(card()).getByRole("button", { name: /^Send to…/ }), {
       button: 0,
       ctrlKey: false,
+    });
+    await act(async () => {
+      await vi.dynamicImportSettled();
     });
     fireEvent.click(await screen.findByRole("menuitem", { name: /impediment/i }));
     const [impediment] = useWorkspaceStore.getState().impediments;
@@ -330,6 +336,9 @@ describe("one blocker said on three days", () => {
     fireEvent.pointerDown(within(list).getByRole("button", { name: /^Send to…/ }), {
       button: 0,
       ctrlKey: false,
+    });
+    await act(async () => {
+      await vi.dynamicImportSettled();
     });
     fireEvent.click(await screen.findByRole("menuitem", { name: /impediment/i }));
     expect(useWorkspaceStore.getState().impediments).toHaveLength(1);

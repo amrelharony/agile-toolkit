@@ -61,7 +61,7 @@ import { EntryForm, useEntryForm, type HandoffOffer, type YesterdaySuggestion } 
 import { EXAMPLE_MEMBERS, buildExample, buildExampleBoard } from "./example";
 import { HandoversPanel, handoverRows } from "./handovers";
 import type { SummarySource } from "./digest-summary";
-import { toMarkdown, weeklyMarkdown } from "./markdown";
+import { allEntriesMarkdown, weeklyMarkdown } from "./markdown";
 import {
   CSV_HEADERS,
   NOT_SHUFFLED,
@@ -577,10 +577,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
   /* -- Read-outs ---------------------------------------------------------- */
 
   const verdict = standupVerdict({ entries, expected, today });
-  const markdown = useMemo(
-    () => toMarkdown(entries, new Date(), { notPosted: notYet }),
-    [entries, notYet]
-  );
+  const markdown = useMemo(() => allEntriesMarkdown(entries), [entries]);
   const weekly = useMemo(() => weeklyMarkdown(entries), [entries]);
   const csvData = useMemo(() => ({ headers: CSV_HEADERS, rows: csvRows(entries) }), [entries]);
   const openCount = openBlockers(entries).length;

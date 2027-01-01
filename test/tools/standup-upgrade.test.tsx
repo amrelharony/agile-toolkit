@@ -1588,6 +1588,28 @@ describe("async mode: Post for, old duplicates and Undo", () => {
     await waitFor(() => expect(away("Cy")).toHaveFocus());
   });
 
+  it("exports every recorded date from the header with or without a post today", () => {
+    const past = [
+      entry("old", "Alice", { today: "Rebuild pipeline" }, day(-20)),
+      entry("recent", "Alice", { today: "Review docs", mode: "async" }, day(-1)),
+    ];
+    useWorkspaceStore.setState({ standupEntries: past });
+    renderStandup("async");
+    const header = () => exported.byName.get("standup-all")!;
+    expect(header()).toContain("Rebuild pipeline");
+    expect(header()).toContain("Review docs");
+    expect(header()).not.toContain("No standup updates");
+    act(() =>
+      useWorkspaceStore.setState({
+        standupEntries: [...past, entry("now", "Alice", { today: "Finish review" })],
+      })
+    );
+    expect(header().match(/^# Standup/gm)).toHaveLength(3);
+    expect(header()).toContain("Finish review");
+    expect(header()).toContain("Review docs");
+    expect(header()).toContain("Rebuild pipeline");
+  });
+
   it("names each Export menu by what it exports", () => {
     useWorkspaceStore.setState({ standupEntries: [entry("e1", "Alice")] });
     renderStandup("async");
