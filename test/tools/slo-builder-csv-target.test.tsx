@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -61,6 +62,35 @@ beforeEach(() => {
 });
 
 describe("SLO builder CSV target (E08)", () => {
+  it("distinguishes same-name SLOs and exports each rate with its period", () => {
+    const slos = [1, 3, 7].map((windowDays, i) => ({
+      id: "s" + i,
+      name: "API",
+      sliDescription: ["Search", "Catalog", "Profile"][i],
+      target: 0.99,
+      windowDays,
+    }));
+    const burns = slos.map((s) => ({
+      id: "b" + s.id,
+      sloId: s.id,
+      date: todayLocalISO(),
+      errorMinutes: 14.4,
+    }));
+    useWorkspaceStore.setState({ sloBuilders: [{ id: "sloBuilder:current", slos, burns }] });
+    render(<SloBuilderClient />);
+    const { headers, rows } = exported.csv!;
+    expect(rows.map((r) => r[headers.indexOf("Rate period (days)")])).toEqual([1, 3, 7]);
+    expect(rows.map((r) => r[headers.indexOf("Burn rate")])).toEqual(["1.00", "0.33", "0.14"]);
+    for (const s of slos) {
+      expect(
+        screen.getByRole("button", { name: new RegExp("Delete .*from API .*" + s.sliDescription) })
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: new RegExp("Remove API .*" + s.sliDescription) })
+      ).toBeVisible();
+    }
+  });
+
   it("exports Target as a labelled percentage", () => {
     render(<SloBuilderClient />);
     const { headers, rows } = exported.csv!;

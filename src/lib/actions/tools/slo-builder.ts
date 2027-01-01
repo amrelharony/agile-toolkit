@@ -23,6 +23,7 @@ import { countWords, detailLine, percentWords, quotedWords } from "../confirm-wo
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import {
+  fitsDailyBudget,
   budgetMinutes,
   budgetState,
   budgetStatus,
@@ -73,7 +74,10 @@ function summarize(doc: SloBuilder | null) {
       // page reads "Budget burned"); it read 0 here, i.e. nothing burned.
       budgetBurnedPct: s.budget > 0 ? round2(s.used / s.budget) : s.burned ? 1 : 0,
       burnedMinutesAllTime: round2(s.usedAllTime),
-      burnRate7d: s.recent.rate === null ? null : round2(s.recent.rate),
+      burnRate7d: s.recent.days === 7 && s.recent.rate !== null ? round2(s.recent.rate) : null,
+      recentBurnRate: s.recent.rate === null ? null : round2(s.recent.rate),
+      recentDays: s.recent.days,
+      cappedDays: s.cappedDays,
       burnRateWindow: s.average.rate === null ? null : round2(s.average.rate),
       runsOutOn: s.runsOutOn,
       recoversOn: s.recoversOn,
@@ -101,7 +105,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct, burnedMinutesAllTime, burnRate7d, burnRateWindow, runsOutOn, recoversOn, status, largestIncident}[]}. burnedMinutes counts the SLO's rolling window only (the last windowDays days), as the page does; burnedMinutesAllTime counts everything. A burn rate of 1 uses the whole budget in one window; runsOutOn is the date the budget runs out at the last 7 days' pace (null when it lasts), recoversOn the date a burned budget has room again with no new errors. status is the page's label ('At risk' only when the budget runs out at that pace); largestIncident is the biggest single entry in the window with its share of the budget in %; its review is true when the page asks to review it (20% or more). budgetBurnedPct is burnedMinutes / budgetMinutes as a fraction (0.5 = half, above 1 = overspent); with a zero budget (target 1) it is 1 once any minute is burned, else 0.",
+    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct, burnedMinutesAllTime, burnRate7d (null for windows under 7 days), recentBurnRate, recentDays, cappedDays (dates capped at 1440 min), burnRateWindow, runsOutOn, recoversOn, status, largestIncident}[]}. burnedMinutes counts the SLO's rolling window only (the last windowDays days), as the page does; burnedMinutesAllTime counts everything. A burn rate of 1 uses the whole budget in one window; runsOutOn is the date the budget runs out at the pace over recentDays (null when it lasts), recoversOn the date a burned budget has room again with no new errors. status is the page's label ('At risk' only when the budget runs out at that pace); largestIncident is the biggest single entry in the window with its share of the budget in %; its review is true when the page asks to review it (20% or more). budgetBurnedPct is burnedMinutes / budgetMinutes as a fraction (0.5 = half, above 1 = overspent); with a zero budget (target 1) it is 1 once any minute is burned, else 0.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -196,7 +200,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record error-minutes against an existing SLO (date defaults to today, never in the future). For a partial outage, send minutes × the share of requests that failed: 30 minutes at 20% is 6. Returns {added: false} when the sloId is unknown, {added: false, reason: 'future_date'} for a day still to come, else {added: true, id}.",
+    "Record error-minutes against an existing SLO (date defaults to today, never in the future). For a partial outage, send minutes × the share of requests that failed: 30 minutes at 20% is 6. Returns {added: false} when the sloId is unknown, {added: false, reason: 'future_date'} for a day still to come, {added: false, reason: 'daily_limit'} for more than 1440 effective minutes per day, else {added: true, id}.",
   paramsSchema: z.object({
     sloId: z.string(),
     errorMinutes: z.number().min(0),
@@ -211,6 +215,7 @@ registry.register({
     if (!base || !base.slos.some((s) => s.id === params.sloId)) return { added: false };
     if (isFuture(params.date, todayLocalISO(), false)) return FUTURE;
     const burn = newBurn(params);
+    if (!fitsDailyBudget(burn, base.burns)) return { added: false, reason: "daily_limit" };
     ws().upsertSloBuilder({ ...base, id: SB_ID, burns: [...base.burns, burn] });
     return { added: true, id: burn.id };
   },
@@ -220,6 +225,7 @@ registry.register({
     // The server's (UTC) day: an MCP agent has no locale. Its own may be a day on.
     if (isFuture(params.date, new Date().toISOString().slice(0, 10), true)) return FUTURE;
     const burn = newBurn(params);
+    if (!fitsDailyBudget(burn, base.burns)) return { added: false, reason: "daily_limit" };
     await serverUpsertEntity<SloBuilder>(ctx.userId, KIND_SLO, {
       ...base,
       id: SB_ID,

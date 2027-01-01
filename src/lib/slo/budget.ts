@@ -28,6 +28,23 @@ import type { SloBurn, SloDefinition } from "@/lib/stores/workspace-types";
 
 /** The recent stretch a burn rate is read over, in days (a shorter window reads all of it). */
 export const RECENT_DAYS = 7;
+export const MINUTES_IN_DAY = 24 * 60;
+export function fitsDailyBudget(
+  burn: Pick<SloBurn, "date" | "sloId" | "errorMinutes">,
+  burns: readonly SloBurn[]
+) {
+  let total = burn.errorMinutes;
+  if (!Number.isFinite(total) || total < 0 || total > MINUTES_IN_DAY) return false;
+  for (const entry of burns) {
+    if (
+      entry.sloId === burn.sloId &&
+      entry.date.slice(0, 10) === burn.date.slice(0, 10) &&
+      entry.errorMinutes > 0
+    )
+      total += entry.errorMinutes;
+  }
+  return total <= MINUTES_IN_DAY + 1e-9;
+}
 /**
  * The share of a budget, in %, from which one incident is worth a review of
  * its own, whatever the pace: Google's error budget policy asks for one when
@@ -69,14 +86,23 @@ const usedUp = (used: number, budget: number) => used >= budget * (1 - 1e-9);
  * Error minutes by day number, up to today. One dated tomorrow counts as
  * today's (another time zone's "today"); later dates are typos and left out.
  */
-function minutesByDay(sloId: string, burns: readonly SloBurn[], today: number) {
+function minutesByDay(
+  sloId: string,
+  burns: readonly SloBurn[],
+  today: number,
+  excess?: Set<number>
+) {
   const days = new Map<number, number>();
   for (const b of burns) {
     if (b.sloId !== sloId || !(b.errorMinutes > 0) || !Number.isFinite(b.errorMinutes)) continue;
     const day = isoDayNumber(b.date?.slice(0, 10));
     if (day === null || day > today + 1) continue;
     const at = Math.min(day, today);
-    days.set(at, (days.get(at) ?? 0) + b.errorMinutes);
+    // An older log may contain overlapping or multi-day events. Retain
+    // the original entries for correction, but never charge a 25th hour.
+    const sum = (days.get(at) ?? 0) + b.errorMinutes;
+    if (sum > MINUTES_IN_DAY + 1e-9) excess?.add(at);
+    days.set(at, Math.min(sum, MINUTES_IN_DAY));
   }
   return days;
 }
@@ -99,6 +125,7 @@ export interface BurnPace {
 }
 
 export interface BudgetState {
+  cappedDays: string[];
   budget: number;
   /** Error minutes in the window. */
   used: number;
@@ -135,7 +162,8 @@ export function budgetState(
   const now = isoDayNumber(today) ?? 0;
   const length = windowOf(slo);
   const budget = budgetMinutes(slo);
-  const days = minutesByDay(slo.id, burns, now);
+  const capped = new Set<number>();
+  const days = minutesByDay(slo.id, burns, now, capped);
   const used = sumTo(days, now, length);
   let usedAllTime = 0;
   days.forEach((m) => (usedAllTime += m));
@@ -189,6 +217,7 @@ export function budgetState(
   }
 
   return {
+    cappedDays: Array.from(capped).map(isoFromDayNumber).sort(),
     budget,
     used,
     usedAllTime,
