@@ -248,6 +248,11 @@ export function littlesLawWorking(law: LittlesLaw): string {
   )}), + 1 day: a same-day item counts as 1`;
 }
 
+/** A positive throughput must not look like a stalled workflow. */
+export function throughputText(n: number): string {
+  return n > 0 && n < 0.01 ? String(Number(n.toPrecision(3))) : fmt(n, 2);
+}
+
 /** "1 day", "4.5 days": the word that goes with the number as shown. */
 export function daysText(n: number): string {
   const shown = fmt(n);

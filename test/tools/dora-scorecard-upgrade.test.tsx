@@ -208,7 +208,11 @@ describe("bands from the 2023 report", () => {
     expect(formatMetric("leadTimeHours", 36)).toBe("36 h");
     expect(formatMetric("leadTimeHours", 72)).toBe("3 days");
     expect(formatMetric("leadTimeHours", 24 * 21)).toBe("3 weeks");
-    expect(formatMetric("changeFailRate", 0.0577)).toBe("5.8%");
+    expect(formatMetric("changeFailRate", 0.0577)).toBe("5.77%");
+    expect(formatMetric("changeFailRate", 0.0501)).toBe("5.01%");
+    expect(formatMetric("leadTimeHours", 24.01)).toBe("24.01 h");
+    expect(formatMetric("mttrHours", 1.001)).toBe("1.001 h");
+    expect(formatMetric("deployFreqPerWeek", 6.999)).toBe("6.999 a week");
     expect(formatMetric("deployFreqPerWeek", 1e9)).toBe("1000000000 a week");
   });
 });

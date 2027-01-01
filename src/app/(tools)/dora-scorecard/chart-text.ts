@@ -3,11 +3,12 @@
  * series as a table, both built from the rows the chart draws.
  */
 
-import { NO_VALUE, cell, fmt, listAnd, move, type ChartText } from "@/lib/charts/chart-text";
+import { NO_VALUE, listAnd, move, type ChartText } from "@/lib/charts/chart-text";
 import {
   DORA_METRIC_LABEL,
   doraBand,
   formatMetric,
+  measurement,
   type DoraBand,
   type DoraMetric,
 } from "@/lib/dora/bands";
@@ -104,6 +105,14 @@ export function metricTrendText(metric: DoraMetric, rows: readonly DoraTrendRow[
   } else {
     const a = measured[0];
     const b = measured[measured.length - 1];
+    // At long durations the human-friendly unit (days or weeks) may
+    // conceal a small movement. Give both exact hours in that case.
+    const describe =
+      a.v !== b.v &&
+      show(a.v) === show(b.v) &&
+      (metric === "leadTimeHours" || metric === "mttrHours")
+        ? hours
+        : show;
     const where = b.band ? `; ${b.quarter} is ${b.band}` : "";
     const missing =
       (gaps.length > 0 ? `; not measured in ${gapText(gaps)}` : "") +
@@ -115,7 +124,7 @@ export function metricTrendText(metric: DoraMetric, rows: readonly DoraTrendRow[
     summary =
       measured.length === 1
         ? `${b.quarter}: ${label.toLowerCase()} ${show(b.v)}${where}${missing}.`
-        : `From ${a.quarter} to ${b.quarter}, ${label.toLowerCase()} ${move(a.v, b.v, show)}${where}${missing}.`;
+        : `From ${a.quarter} to ${b.quarter}, ${label.toLowerCase()} ${move(a.v, b.v, describe)}${where}${missing}.`;
   }
   return {
     summary,
@@ -124,19 +133,16 @@ export function metricTrendText(metric: DoraMetric, rows: readonly DoraTrendRow[
       columns: ["Quarter", `${label} (${METRIC_UNIT[metric]})`, "Band"],
       rows: rows.map((r) => {
         const v = plotted(r, metric);
-        return [
-          r.quarter,
-          cell(v, metric === "deployFreqPerWeek" ? 2 : 1),
-          bandOf(r, metric) ?? NO_VALUE,
-        ];
+        return [r.quarter, v === null ? NO_VALUE : measurement(v), bandOf(r, metric) ?? NO_VALUE];
       }),
     },
   };
 }
 
-const perWeek = (v: number) => fmt(v, 2);
-const hours = (v: number) => `${fmt(v)} hours`;
-const pct = (v: number) => `${fmt(v)}%`;
+const metricCell = (v: number | null) => (v === null ? NO_VALUE : measurement(v));
+const perWeek = (v: number) => String(measurement(v));
+const hours = (v: number) => `${measurement(v)} hours`;
+const pct = (v: number) => `${measurement(v)}%`;
 
 /**
  * How one metric moved between the first and last quarters, or which of
@@ -190,10 +196,10 @@ export function doraTrendText(rows: readonly DoraTrendRow[]): ChartText {
       columns: ["Quarter", "Deploys a week", "Lead time (h)", "Change failure (%)", "MTTR (h)"],
       rows: rows.map((r) => [
         r.quarter,
-        cell(r.deployFreqPerWeek, 2),
-        cell(r.leadTimeHours),
-        cell(r.changeFailRatePct),
-        cell(r.mttrHours),
+        metricCell(r.deployFreqPerWeek),
+        metricCell(r.leadTimeHours),
+        metricCell(r.changeFailRatePct),
+        metricCell(r.mttrHours),
       ]),
     },
   };

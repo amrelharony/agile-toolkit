@@ -1,5 +1,5 @@
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { fmt, plural } from "@/lib/charts/chart-text";
+import { plural } from "@/lib/charts/chart-text";
 import type { FlowStage } from "@/lib/flow";
 import {
   DEFAULT_CALENDAR,
@@ -9,7 +9,7 @@ import {
 } from "@/lib/sprints/calendar";
 import { percentile } from "@/lib/sprints/metrics";
 import type { CfdMetrics, CfdView } from "./view";
-import { dayTotals, daysText } from "./view";
+import { dayTotals, daysText, throughputText } from "./view";
 
 /** How far back the verdict looks first for a widening band: what's piling up now. */
 export const VERDICT_WINDOW = 8;
@@ -261,12 +261,12 @@ export function cfdVerdict(
   // (c) Steady flow.
   if (metrics.littles) {
     const { throughputPerDay, leadTimeDays } = metrics.littles;
-    return `About ${fmt(throughputPerDay, 2)} ${itemNoun(view)} finished a day; at that pace an item takes ≈ ${daysText(
+    return `About ${throughputText(throughputPerDay)} ${itemNoun(view)} finished a day; at that pace an item takes ≈ ${daysText(
       leadTimeDays
     )} from start to done (Little's Law).`;
   }
   if (metrics.throughputPerDay !== null && metrics.throughputPerDay > 0) {
-    return `About ${fmt(metrics.throughputPerDay, 2)} ${itemNoun(view)} finished a day.`;
+    return `About ${throughputText(metrics.throughputPerDay)} ${itemNoun(view)} finished a day.`;
   }
   return `Nothing finished in these ${pointName(view, days.length)} yet, so there's no throughput to read.`;
 }

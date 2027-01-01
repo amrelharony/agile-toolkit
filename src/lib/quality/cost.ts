@@ -333,20 +333,27 @@ export function failureShareTrend(periods: readonly QualityCostPeriod[]): Failur
   };
 }
 
-const pct = (share: number) => Math.round(share * 100);
+/** Keep complementary percentages consistent and never round away a
+ * crossing of the failure threshold, or a very small nonzero share. */
+export function qualityPercent(share: number) {
+  const raw = Number((share * 100).toPrecision(14));
+  const smaller = Math.min(raw, 100 - raw);
+  const hundredths = Math.round(smaller * 100 + 1e-10);
+  const rounded = raw > 50 ? 100 - hundredths / 100 : hundredths / 100;
+  const shown = Number(rounded.toFixed(2));
+  return [0, 30, 70, 100].includes(shown) ? raw : shown;
+}
 
 /**
  * Whether a failure share reads as high, for the verdict and every colour:
- * the whole percent shown is what counts, so 30.4% (shown as 30%) is never
- * "above the 30% mark".
+ * use the measured share before formatting it.
  */
-export const isHighShare = (share: number | null) =>
-  share !== null && pct(share) > pct(FAILURE_SHARE_HIGH);
+export const isHighShare = (share: number | null) => share !== null && share > FAILURE_SHARE_HIGH;
 
 /**
  * The verdict on the latest quarter, e.g. "Failure costs were 42% of
  * quality spend in 2026-Q3, up 8 points on 2026-Q2. That is above the 30%
- * mark." The move is in whole points of the rounded shares, as they are
+ * mark." The move is in percentage points of the shares as they are
  * shown. With one quarter it states the share only; null with none.
  */
 export function failureShareVerdict(trend: FailureShareTrend): string | null {
@@ -354,7 +361,9 @@ export function failureShareVerdict(trend: FailureShareTrend): string | null {
   if (!latest || latest.share === null) return null;
   let move = "";
   if (previous && previous.share !== null) {
-    const points = pct(latest.share) - pct(previous.share);
+    const points = Number(
+      (qualityPercent(latest.share) - qualityPercent(previous.share)).toPrecision(11)
+    );
     const n = Math.abs(points);
     move =
       points === 0
@@ -362,9 +371,9 @@ export function failureShareVerdict(trend: FailureShareTrend): string | null {
         : `, ${points > 0 ? "up" : "down"} ${n} point${n === 1 ? "" : "s"} on ${previous.period}`;
   }
   const high = isHighShare(latest.share)
-    ? ` That is above the ${pct(FAILURE_SHARE_HIGH)}% mark.`
+    ? ` That is above the ${qualityPercent(FAILURE_SHARE_HIGH)}% mark.`
     : "";
-  return `Failure costs were ${pct(latest.share)}% of quality spend in ${latest.period}${move}.${high}`;
+  return `Failure costs were ${qualityPercent(latest.share)}% of quality spend in ${latest.period}${move}.${high}`;
 }
 
 /** A new period's id. */

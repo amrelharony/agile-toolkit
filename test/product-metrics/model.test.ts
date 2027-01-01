@@ -278,6 +278,31 @@ describe("the funnel", () => {
     expect(pointsText(by.activation.change)).toBe("up 1 point");
   });
 
+  it("rejects increases from zero and excludes invalid comparison periods", () => {
+    const history = (stage: AarrrStage, old: number, latest: number) =>
+      metric({
+        id: stage,
+        aarrr: stage,
+        readings: [r("2026-11-01", old), r("2026-11-02", latest)],
+      });
+    for (const [a, b, c] of [
+      [0, 10, 2],
+      [100, 0, 20],
+      [1, 10, 2],
+    ]) {
+      const rows = [
+        history("acquisition", a, 10),
+        history("activation", b, 10),
+        history("retention", c, 2),
+      ];
+      const invalid = funnelView(rows.map((m) => ({ ...m, readings: m.readings.slice(0, 1) })));
+      expect(invalid).toMatchObject({ nested: false, leakiest: null });
+      const valid = funnelView(rows);
+      expect(valid.nested).toBe(true);
+      expect(valid.stages.every((s) => s.change === null)).toBe(true);
+    }
+  });
+
   it("flags counts that don't nest and names no leakiest stage", () => {
     const rows = example().map((m) =>
       m.aarrr === "retention"

@@ -502,14 +502,14 @@ describe("what the scorecard says about them", () => {
   });
 
   it("doesn't rank a rate one release decided", () => {
-    // It said "change failure rate is the weakest (Low, 16.7%)".
+    // It said "change failure rate is the weakest (Low, 16.67%)".
     const s = sample({});
     expect(weakestMetrics(s)).toEqual({ metrics: ["deployFreqPerWeek"], band: "Medium" });
     expect(doraVerdict([s])).toBe(
       "2026-Q3: deploy frequency is the weakest (Medium, 0.46 a week); lead time and time to restore are High or better; change failure rate has no band (1 of 6 releases failed, and one fewer would make it Elite)."
     );
     expect(doraVerdict([sample({ derivedFrom: undefined, source: "manual" })])).toContain(
-      "change failure rate is the weakest (Low, 16.7%)"
+      "change failure rate is the weakest (Low, 16.67%)"
     );
   });
 
@@ -520,7 +520,7 @@ describe("what the scorecard says about them", () => {
       derivedFrom: { releases: 6, rolledBack: 2, items: 0, incidents: 1 },
     });
     expect(doraVerdict([s])).toBe(
-      "2026-Q3: change failure rate is the weakest (Low, 33.3%); deploy frequency is Medium or better; time to restore has too few incidents for a band (1); lead time is not measured."
+      "2026-Q3: change failure rate is the weakest (Low, 33.33%); deploy frequency is Medium or better; time to restore has too few incidents for a band (1); lead time is not measured."
     );
   });
 
@@ -535,7 +535,7 @@ describe("what the scorecard says about them", () => {
       bands: sampleBands(s),
     };
     const text = metricTrendText("changeFailRate", [row]);
-    expect(text.summary).toBe("2026-Q3: change failure rate 16.7%.");
+    expect(text.summary).toBe("2026-Q3: change failure rate 16.67%.");
     expect(text.table.rows[0][2]).toBe("—");
     expect(metricTrendText("mttrHours", [row]).summary).toContain("2026-Q3 is High");
   });

@@ -182,13 +182,21 @@ const round = (n: number, digits: number) => {
   return Object.is(r, -0) ? 0 : r;
 };
 
+/** Retain small measurements either side of a band. Hide arithmetic
+ * noise when human-entered percentages are read as fractions and back. */
+export const measurement = (n: number) => Number(n.toPrecision(10));
+
 /** Hours as the scorecard shows them: "45 min", "6 h", "3 days", "5 weeks". */
 export function formatHours(hours: number): string {
   if (!Number.isFinite(hours)) return "—";
-  if (hours < 1) return `${round(hours * 60, 0)} min`;
-  if (hours < 48) return `${round(hours, 1)} h`;
-  if (hours < 14 * HOURS_PER_DAY) return `${round(hours / HOURS_PER_DAY, 1)} days`;
-  return `${round(hours / HOURS_PER_WEEK, 1)} weeks`;
+  if (hours < 1) return `${measurement(hours * 60)} min`;
+  if (hours < 48) return `${measurement(hours)} h`;
+  const long = (value: number) => {
+    const rounded = round(value, 1);
+    return Number.isInteger(rounded) && rounded !== value ? measurement(value) : rounded;
+  };
+  if (hours < 14 * HOURS_PER_DAY) return `${long(hours / HOURS_PER_DAY)} days`;
+  return `${long(hours / HOURS_PER_WEEK)} weeks`;
 }
 
 /** How a metric that wasn't measured reads, where its value would be. */
@@ -197,8 +205,8 @@ export const NOT_MEASURED = "not measured";
 /** A metric's value in words: "2.5 a week", "36 h", "12%", "4 h", "not measured". */
 export function formatMetric(metric: DoraMetric, value: number | null | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return NOT_MEASURED;
-  if (metric === "deployFreqPerWeek") return `${round(value, 2)} a week`;
-  if (metric === "changeFailRate") return `${round(value * 100, 1)}%`;
+  if (metric === "deployFreqPerWeek") return `${measurement(value)} a week`;
+  if (metric === "changeFailRate") return `${measurement(value * 100)}%`;
   return formatHours(value);
 }
 
