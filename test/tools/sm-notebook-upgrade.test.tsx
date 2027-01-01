@@ -48,10 +48,19 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({
   ),
 }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown, csvData }: { markdown?: string; csvData?: unknown }) => (
+  ExportButton: ({
+    markdown,
+    csvData,
+    jsonData,
+  }: {
+    markdown?: string;
+    csvData?: unknown;
+    jsonData?: unknown;
+  }) => (
     <>
       <pre data-testid="export-markdown">{markdown}</pre>
       <pre data-testid="export-csv">{JSON.stringify(csvData)}</pre>
+      <pre data-testid="export-json">{JSON.stringify(jsonData)}</pre>
     </>
   ),
 }));
@@ -428,6 +437,23 @@ describe("the page", () => {
     expect(stored()).toHaveLength(1);
     fireEvent.click(newNote().getByRole("button", { name: "Save note" }));
     expect(stored().find((e) => e.id !== "old")!.tags).toEqual(["sandbox"]);
+  });
+
+  it("only sends the displayed selection to share Markdown, JSON and CSV", () => {
+    seed(THREE);
+    renderPage();
+    const query = screen.getByLabelText("Search notes");
+    fireEvent.change(query, { target: { value: "sandbox" } });
+    expect(screen.getByText(/only the 1 note matching/)).toBeVisible();
+    for (const kind of ["markdown", "csv", "json"]) {
+      const content = screen.getByTestId("export-" + kind).textContent;
+      expect(content).toMatch(/sandbox/i);
+      expect(content).not.toMatch(/Quiet standup|Retro experiment/);
+    }
+    fireEvent.change(query, { target: { value: "nothing-matches-this" } });
+    expect(screen.queryByTestId("export-json")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByTestId("export-json")).toHaveTextContent("Quiet standup");
   });
 
   it("groups notes by week and filters by words, tags and event", () => {
@@ -1130,6 +1156,16 @@ describe("while presenting", () => {
   const present = (on: boolean) => act(() => usePresentation.getState().set(on));
   const QUIET = "Two people didn't speak at the Daily Scrum.";
   afterEach(() => present(false));
+
+  it("does not show a private search while presenting", () => {
+    seed(THREE);
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Search notes"), { target: { value: QUIET } });
+    present(true);
+    expect(screen.queryByDisplayValue(QUIET)).toBeNull();
+    present(false);
+    expect(screen.getByLabelText("Search notes")).toHaveValue(QUIET);
+  });
 
   it("shows each note's day, event and tags only, with no form, exports or prompts", () => {
     seed(THREE);

@@ -40,10 +40,14 @@ export function NotesView({
   notes,
   today,
   cards,
+  presenting,
+  actions,
 }: {
   notes: readonly NotebookEntry[];
   today: string;
   cards: (note: NotebookEntry) => CardHandlers;
+  presenting: boolean;
+  actions: (entries: readonly NotebookEntry[], filtered: boolean) => ReactNode;
 }) {
   const tagsLabelId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -82,25 +86,27 @@ export function NotesView({
         Your notes
       </h2>
       <div role="search" className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_14rem]">
-        <Field label="Search notes">
-          {(props) => (
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sub"
-                aria-hidden="true"
-              />
-              <Input
-                {...props}
-                ref={searchRef}
-                type="search"
-                className="pl-9"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Words, tags, an event or a tool"
-              />
-            </div>
-          )}
-        </Field>
+        {!presenting && (
+          <Field label="Search notes">
+            {(props) => (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sub"
+                  aria-hidden="true"
+                />
+                <Input
+                  {...props}
+                  ref={searchRef}
+                  type="search"
+                  className="pl-9"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Words, tags, an event or a tool"
+                />
+              </div>
+            )}
+          </Field>
+        )}
         <Field label="Filter by event">
           {(props) => (
             <select
@@ -164,6 +170,7 @@ export function NotesView({
           </Button>
         )}
       </div>
+      {!presenting && actions(shown, filtering)}
 
       {weeks.length === 0 ? (
         <AmrBeside

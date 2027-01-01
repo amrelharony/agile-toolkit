@@ -8,7 +8,7 @@ import type { HistoryEvent } from "@/lib/history/types";
  */
 
 const history = vi.hoisted(() => ({ events: [] as unknown[] }));
-const files = vi.hoisted(() => ({ saved: [] as string[] }));
+const files = vi.hoisted(() => ({ downloads: [] as Blob[], saved: [] as string[] }));
 vi.mock("@/lib/history/use-history", () => ({
   useHistory: () => ({ events: history.events, total: history.events.length }),
 }));
@@ -17,7 +17,10 @@ vi.mock("@/lib/auth/auth-provider", () => {
   return { useAuth: read, useAuthOptional: read };
 });
 vi.mock("file-saver", () => ({
-  saveAs: (_blob: Blob, name: string) => files.saved.push(name),
+  saveAs: (blob: Blob, name: string) => {
+    files.downloads.push(blob);
+    files.saved.push(name);
+  },
 }));
 
 import HistoryPage from "@/app/(meta)/history/page";
@@ -49,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   files.saved.length = 0;
+  files.downloads.length = 0;
 });
 
 const search = (text: string) =>
@@ -72,6 +76,23 @@ async function exportAs(format: string) {
 }
 
 describe("the History page's Export", () => {
+  it("limits the header JSON to the same search results as the menu", async () => {
+    render(<HistoryPage />);
+    search("item_added");
+    fireEvent.click(screen.getByRole("button", { name: "Export JSON (1)" }));
+    await exportAs("JSON");
+    expect(files.downloads).toHaveLength(2);
+    for (const blob of files.downloads) {
+      const reader = new FileReader();
+      const result = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsText(blob);
+      });
+      expect(JSON.parse(result).map((row: HistoryEvent) => row.toolId)).toEqual(["wsjf"]);
+    }
+  });
+
   it("downloads the same format again after the search changes", async () => {
     render(<HistoryPage />);
     await exportAs("JSON");
