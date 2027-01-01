@@ -81,6 +81,10 @@ export const pokerQueueRoute: HandoffRoute = {
   },
   // Still queued, or estimated already: the write-back logs the estimate
   // under the queue item's id.
+  snapshot: (id) => {
+    const doc = currentPokerLog();
+    return doc?.queue?.find((q) => q.id === id) ?? doc?.estimates?.find((e) => e.id === id);
+  },
   exists: (id) => {
     const doc = currentPokerLog();
     return Boolean(

@@ -66,6 +66,7 @@ export const impedimentRoute: HandoffRoute = {
   remove: (id) => {
     if (find(id)) useWorkspaceStore.getState().removeImpediment(id);
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => {
     const i = find(id);

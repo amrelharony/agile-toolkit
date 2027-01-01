@@ -74,6 +74,7 @@ export const bugRoute: HandoffRoute = {
   remove: (id) => {
     if (find(id)) useWorkspaceStore.getState().removeBugReport(id);
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => find(id)?.status === "closed",
 };

@@ -45,6 +45,7 @@ export const epicRoute: HandoffRoute = {
       .getState()
       .upsertEpicRoadmap({ ...doc, epics: doc.epics.filter((e) => e.id !== id) });
   },
+  snapshot: find,
   exists: (id) => Boolean(find(id)),
   isDone: (id) => {
     const epic = find(id);

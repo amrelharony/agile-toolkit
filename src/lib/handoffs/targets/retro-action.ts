@@ -9,7 +9,7 @@
 import type { HandoffRoute } from "../types";
 import { sentActionState, targetDoneIn } from "@/lib/retro/actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { addRetroCard, removeRetroCard } from "./retro-board";
+import { addRetroCard, findRetroCard, removeRetroCard } from "./retro-board";
 
 /** Read from the card the send made, or the copy a later retro carried it over as. */
 function state(id: string) {
@@ -25,6 +25,7 @@ export const retroActionRoute: HandoffRoute = {
   targetHref: () => "/retro-actions",
   send: (src) => addRetroCard(src, true),
   remove: removeRetroCard,
+  snapshot: findRetroCard,
   exists: (id) => state(id) !== "gone",
   isDone: (id) => state(id) === "done",
 };

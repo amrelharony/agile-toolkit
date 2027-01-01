@@ -83,7 +83,7 @@ import { LogForm } from "./log-form";
 import { bugsCsv, toMarkdown } from "./markdown";
 import { currentBugs, findBug, patchBug, removeBug, saveBug } from "./store";
 import { TriageQueue, type KeptSuggestion } from "./triage-queue";
-import type { Placement } from "./triage-form";
+import { TriageDrafts, type Placement } from "./triage-form";
 
 export const TOOL_ID = "bug-triage";
 
@@ -510,38 +510,39 @@ export function BugTriageClient() {
                 />
               </KpiGrid>
 
-              {selected && (
-                <BugDetail
-                  key={selected.id}
-                  bug={selected}
-                  bugs={bugs}
-                  slices={slices}
-                  today={today}
-                  sprintRunning={sprintRunning}
-                  actions={panelActions}
-                  onDismiss={() => {
-                    setSelectedId(null);
-                    logRef.current?.focus();
-                  }}
-                  headingRef={(el) => {
-                    detailHeading.current = el;
-                  }}
-                />
-              )}
+              <TriageDrafts queue={queue}>
+                {selected && (
+                  <BugDetail
+                    key={selected.id}
+                    bug={selected}
+                    bugs={bugs}
+                    slices={slices}
+                    today={today}
+                    sprintRunning={sprintRunning}
+                    actions={panelActions}
+                    onDismiss={() => {
+                      setSelectedId(null);
+                      logRef.current?.focus();
+                    }}
+                    headingRef={(el) => {
+                      detailHeading.current = el;
+                    }}
+                  />
+                )}
 
-              <SectionCard title={`To triage (${counts.toTriage})`} icon={ListChecks}>
-                <TriageQueue
-                  queue={queue}
-                  bugs={bugs}
-                  today={today}
-                  hints={hints}
-                  onPlace={place}
-                  onAccept={acceptSuggestions}
-                  onDuplicate={(bug, of) => close(bug, "duplicate", of)}
-                  onOpen={openBug}
-                />
-              </SectionCard>
-
+                <SectionCard title={`To triage (${counts.toTriage})`} icon={ListChecks}>
+                  <TriageQueue
+                    queue={queue}
+                    bugs={bugs}
+                    today={today}
+                    hints={hints}
+                    onPlace={place}
+                    onAccept={acceptSuggestions}
+                    onDuplicate={(bug, of) => close(bug, "duplicate", of)}
+                    onOpen={openBug}
+                  />
+                </SectionCard>
+              </TriageDrafts>
               <SectionCard title="The grid" icon={Grid3x3}>
                 <div className="space-y-3">
                   <p className="text-xs text-sub">

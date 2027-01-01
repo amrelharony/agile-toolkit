@@ -112,6 +112,8 @@ export interface HandoffRoute {
   send: (src: HandoffSource) => string;
   /** Remove the target item (Undo). Unknown ids are ignored. */
   remove: (targetId: string) => void;
+  /** Immutable data the original Undo would discard. Read again before deleting. */
+  snapshot: (targetId: string) => unknown;
   /** Whether the target item still exists. A send whose target is gone
    *  (deleted, or lost to a concurrent edit) can be sent again. */
   exists: (targetId: string) => boolean;

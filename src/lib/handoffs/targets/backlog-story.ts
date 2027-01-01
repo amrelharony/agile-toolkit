@@ -72,6 +72,7 @@ export const backlogStoryRoute: HandoffRoute = {
   remove: (id) => {
     if (story(id)) useWorkspaceStore.getState().removeStory(id);
   },
+  snapshot: story,
   exists: (id) => Boolean(story(id)),
   isDone: (id) => story(id)?.status === "done",
 };

@@ -58,6 +58,8 @@ import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { editedOver } from "@/lib/utils/edited-over";
 import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
+import { undoNote } from "@/lib/utils/undo-note";
+import { sameJson } from "@/lib/sync/merge-changes";
 import {
   NOTE_KIND_LABEL,
   bugLinkOf,
@@ -117,6 +119,18 @@ const dockProblem = (id: string, holder: DockedTimer) => ({
   text: dockBusyText(holder),
   ...(hasRunOut(holder) ? { runOut: holder.label } : {}),
 });
+
+/** Only an untouched plan belongs to the original Undo. */
+function undoPlans(plans: readonly TestSession[]) {
+  let kept = 0;
+  for (const plan of plans) {
+    const current = findSession(plan.id);
+    if (!current) continue;
+    if (sameJson(plan, current)) removeSession(plan.id);
+    else kept++;
+  }
+  if (kept) undoNote(`Kept ${kept} ${kept === 1 ? "session" : "sessions"} changed since planning.`);
+}
 
 export function TestSessionsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -214,7 +228,7 @@ export function TestSessionsClient() {
           : `Planned ${sessions.length} sessions`,
       kind: "success",
       apply: () => sessions.forEach((s) => saveSession(s)),
-      revert: () => sessions.forEach((s) => removeSession(s.id)),
+      revert: () => undoPlans(sessions),
     });
     for (const s of sessions)
       record(s, TEST_SESSIONS_ACTIONS.SESSION_PLANNED, {
@@ -369,7 +383,7 @@ export function TestSessionsClient() {
       label: `Planned a follow-up: “${short(s.charter.target)}”`,
       kind: "success",
       apply: () => saveSession(s),
-      revert: () => removeSession(s.id),
+      revert: () => undoPlans([s]),
     });
     record(s, TEST_SESSIONS_ACTIONS.SESSION_PLANNED, {
       sessionId: s.id,

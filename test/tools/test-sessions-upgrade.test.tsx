@@ -671,6 +671,29 @@ describe("the debrief", () => {
     expect(stored("tsess_a")?.notes.every((n) => (n.sentTo ?? []).length === 0)).toBe(true);
   });
 
+  it("does not undo a follow-up once someone has started or recorded findings", async () => {
+    seed([
+      session({
+        status: "done",
+        notes: [{ id: "n3", at: ago(10), kind: "idea", text: "Try it on a phone" }],
+      }),
+    ]);
+    renderPage();
+    fireEvent.click(
+      within(await findCard("tsess_a")).getByRole("button", { name: /Plan a follow-up/ })
+    );
+    const next = sessions().find((s) => s.id !== "tsess_a")!;
+    const running = {
+      ...next,
+      status: "running" as const,
+      startedAt: ago(1),
+      notes: [{ id: "new", at: ago(0), kind: "bug" as const, text: "Missing refund" }],
+    };
+    act(() => ws().upsertTestSession(running));
+    undoLast();
+    expect(stored(next.id)).toEqual(running);
+  });
+
   it("plans a follow-up session from an idea, with Undo", async () => {
     seed([
       session({

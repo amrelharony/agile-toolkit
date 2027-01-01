@@ -18,5 +18,6 @@ export const retroTopicRoute: HandoffRoute = {
   targetHref: () => "/retro",
   send: (src) => addRetroCard(src, false),
   remove: removeRetroCard,
+  snapshot: findRetroCard,
   exists: (id) => Boolean(findRetroCard(id)),
 };
