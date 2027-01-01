@@ -42,6 +42,7 @@ import {
 import {
   FT_SETTINGS_INITIAL,
   advanceTimerRun,
+  catchUpTimerRun,
   normalizeAgendaDraft,
   normalizeCost,
   normalizeSettings,
@@ -149,6 +150,37 @@ describe("the dock as the step's clock", () => {
       endsAt: T0 + 600_000,
       pausedRemaining: 540,
     });
+  });
+
+  it("catches up to the original step deadlines, skipping elapsed steps exactly once", () => {
+    const run = newRun("pomodoro", pomodoroSteps({ workMinutes: 1, breakMinutes: 1, rounds: 3 }));
+    startTimerRun(run, T0);
+    expect(catchUpTimerRun(T0 + 59999)).toBeNull();
+    useDockTimer.getState().expire(T0 + 66000);
+    expect(catchUpTimerRun(T0 + 66000)?.index).toBe(1);
+    expect(useDockTimer.getState().timer?.endsAt).toBe(T0 + 120000);
+    expect(catchUpTimerRun(T0 + 66000)).toBeNull();
+    expect(catchUpTimerRun(T0 + 210000)?.index).toBe(3);
+    expect(useDockTimer.getState().timer?.endsAt).toBe(T0 + 240000);
+    expect(catchUpTimerRun(T0 + 300000)?.finished).toBe(true);
+    expect(useDockTimer.getState().timer).toBeNull();
+  });
+
+  it("respects pauses, a different holder and a standalone break", () => {
+    startTimerRun(newRun("crazy-8s", crazy8sSteps({ roundSeconds: 60, rounds: 3 })), T0);
+    pauseTimerRun(T0 + 30000);
+    expect(catchUpTimerRun(T0 + 300000)).toBeNull();
+    resumeTimerRun(T0 + 300000);
+    expect(catchUpTimerRun(T0 + 331000)?.index).toBe(1);
+    expect(useDockTimer.getState().timer?.endsAt).toBe(T0 + 390000);
+    const other = countdown("Daily", "/ceremony-timer", 90);
+    useDockTimer.setState({ timer: other });
+    expect(catchUpTimerRun(T0 + 900000)).toBeNull();
+    expect(useDockTimer.getState().timer).toBe(other);
+    useDockTimer.setState({ timer: null });
+    startTimerRun(breakRun(T0 + 60000, T0), T0);
+    expect(catchUpTimerRun(T0 + 61000)).toBeNull();
+    expect(useDockTimer.getState().timer?.label).toBe("Break");
   });
 
   it("starts on the dock, moves on and frees it at the end", () => {

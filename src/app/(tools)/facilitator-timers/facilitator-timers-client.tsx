@@ -47,6 +47,7 @@ import {
 import {
   DRAFT_MAX_SEGMENTS,
   advanceTimerRun,
+  catchUpTimerRun,
   hydrateCostTicker,
   hydrateFacilitatorSettings,
   hydrateFtSession,
@@ -156,6 +157,7 @@ export function FacilitatorTimersClient() {
   useEffect(() => {
     hydrateFacilitatorSettings();
     hydrateFtSession();
+    catchUpTimerRun();
     hydrateCostTicker();
     // The Ceremony Timer's agendas, before anything is saved into them.
     if (!useTimerSettings.persist.hasHydrated()) void useTimerSettings.persist.rehydrate();
@@ -237,13 +239,9 @@ export function FacilitatorTimersClient() {
       return;
     }
     if (!autoAdvances(run)) return;
-    const result = advanceTimerRun(Date.now());
-    if (!result) return;
-    if (!result.ok) {
-      setStatus(holderText(result.holder));
-      return;
-    }
-    if (result.run.finished) {
+    const advanced = catchUpTimerRun();
+    if (!advanced) return;
+    if (advanced.finished) {
       if (chime) {
         playChime(3);
         vibrate();
@@ -260,7 +258,7 @@ export function FacilitatorTimersClient() {
         playChime(1);
         vibrate([150]);
       }
-      const next = currentStep(result.run);
+      const next = currentStep(advanced);
       if (next) announce(`${next.label}: ${lengthText(next.seconds)}.`, "assertive");
     }
   }, [run, remaining, chime, announce, log]);

@@ -36,6 +36,8 @@ import {
   useDockTimer,
   useSaysOwnTimesUp,
 } from "@/lib/timer/dock-timer";
+import { newRun, pomodoroSteps } from "@/lib/facilitator-timers/model";
+import { startTimerRun, useFtSession } from "@/lib/facilitator-timers/store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { CeremonyTimerClient } from "@/app/(tools)/ceremony-timer/ceremony-timer-client";
 import { useTimerSession } from "@/app/(tools)/ceremony-timer/store";
@@ -45,6 +47,7 @@ const T0 = Date.parse("2026-10-19T09:00:00Z");
 beforeEach(() => {
   useDockTimer.setState({ timer: null });
   useTimerSession.setState({ agendaId: null, run: null });
+  useFtSession.setState({ run: null });
   nav.pathname = "/retro";
 });
 afterEach(() => vi.useRealTimers());
@@ -227,6 +230,34 @@ describe("who says time's up on the timer's own page", () => {
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
     });
+  });
+
+  it("continues Pomodoro on Kanban through the break and back to focus, then closes at the real end", async () => {
+    vi.setSystemTime(T0);
+    nav.pathname = "/kanban";
+    startTimerRun(
+      newRun("pomodoro", pomodoroSteps({ workMinutes: 1, breakMinutes: 1, rounds: 2 })),
+      T0
+    );
+    renderDock();
+    for (const [at, label] of [
+      [66, "Short break 1 of 1"],
+      [126, "Focus 2 of 2"],
+      [181, null],
+    ] as const) {
+      await act(async () => {
+        vi.advanceTimersByTime(T0 + at * 1000 - Date.now());
+      });
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      const timer = useDockTimer.getState().timer;
+      if (label) {
+        expect(timer?.label).toContain(label);
+        expect(timerRemaining(timer!)).toBe(54);
+      } else expect(timer).toBeNull();
+    }
+    expect(useFtSession.getState().run?.finished).toBe(true);
   });
 
   it("leaves it to the Ceremony Timer, which says it itself", () => {

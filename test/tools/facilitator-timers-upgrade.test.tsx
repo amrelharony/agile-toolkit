@@ -412,6 +412,15 @@ describe("Pomodoro", () => {
     );
   });
 
+  it("reconciles a known deadline when returning from another tool after a reload", () => {
+    const run = newRun("pomodoro", pomodoroSteps({ workMinutes: 1, breakMinutes: 1, rounds: 2 }));
+    useFtSession.setState({ run });
+    useDockTimer.setState({ timer: stepDock(run, T0 - 66_000) });
+    renderPage();
+    expect(onStep()).toBe("Short break 1 of 1");
+    expect(useDockTimer.getState().timer?.endsAt).toBe(T0 + 54_000);
+  });
+
   it("waits on return when a step ran out while the page was closed", () => {
     const run = newRun("pomodoro", pomodoroSteps({ workMinutes: 25, breakMinutes: 5, rounds: 2 }));
     useFtSession.setState({ run });
