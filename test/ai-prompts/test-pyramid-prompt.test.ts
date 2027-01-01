@@ -45,7 +45,7 @@ describe("generateTestPyramidPrompts", () => {
     expect(rebalance.prompt).toContain("| 2026-07-01 | Pyramid | 70% | 20% | 10% |");
     expect(rebalance.prompt).toContain("| 2026-10-01 | Hourglass | 48% | 6% | 46% |");
     expect(rebalance.prompt).toContain(
-      "From 1 Jul 2026 to 1 Oct 2026 the suite went from pyramid to hourglass; unit tests fell from 70% to 48%."
+      "From 1 Jul 2026 to 1 Oct 2026 the suite went from pyramid to hourglass. The unit share of test count fell from 70% to 48%."
     );
     expect(rebalance.prompt).toContain("Mobile 'app' suite");
   });

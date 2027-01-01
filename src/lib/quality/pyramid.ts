@@ -161,8 +161,8 @@ export function sharePercents(shares: LayerShares): LayerValues {
 }
 
 const SHAPE_READING: Record<Exclude<PyramidShape, "empty" | "even">, string> = {
-  pyramid: "Most checks are the fast, cheap kind.",
-  "ice-cream-cone": "Most checks run end to end, the slowest and flakiest layer.",
+  pyramid: "There are more unit tests than end-to-end tests.",
+  "ice-cream-cone": "There are more end-to-end tests than unit tests.",
   hourglass: "The middle layer is thin.",
   diamond: "Integration tests carry the suite, as a testing trophy does.",
 };
@@ -199,7 +199,17 @@ export function shapeVerdict(
   }
   const p = sharePercents(shares);
   const basis = weighting === "runtime" ? " by run time" : "";
-  const reading = shape === "even" ? evenReading(p) : SHAPE_READING[shape];
+  const reading =
+    shape === "even"
+      ? evenReading(p)
+      : weighting === "runtime"
+        ? {
+            pyramid: "Unit tests take more run time than end-to-end tests.",
+            "ice-cream-cone": "End-to-end tests take more run time than unit tests.",
+            hourglass: "Integration tests take the smallest share of run time.",
+            diamond: "Integration tests take the largest share of run time.",
+          }[shape]
+        : SHAPE_READING[shape];
   return `${PYRAMID_SHAPE_LABEL[shape]}${basis}: ${p.unit}% unit, ${p.integration}% integration, ${p.e2e}% e2e. ${reading}`;
 }
 

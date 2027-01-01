@@ -55,6 +55,7 @@ export function runCostText(cost: RunCost | null): { value: string; hint: string
 
 /** One point per snapshot: whole-percent shares (null when it has none by this weighting). */
 export interface ShapePoint {
+  weighting: TestPyramidWeighting;
   id: string;
   takenOn: string;
   shape: string;
@@ -67,6 +68,7 @@ export function shapePoints(
 ): ShapePoint[] {
   return shapeHistory(snapshots, weighting).map((p) => ({
     id: p.id,
+    weighting,
     takenOn: p.takenOn,
     shape: p.shape ? PYRAMID_SHAPE_LABEL[p.shape] : "No run times",
     percents: p.shares ? sharePercents(p.shares) : null,
@@ -86,7 +88,8 @@ export function shapeChartText(points: readonly ShapePoint[]): ChartText {
       first.shape === last.shape
         ? `stayed ${last.shape.toLowerCase()}`
         : `went from ${first.shape.toLowerCase()} to ${last.shape.toLowerCase()}`;
-    summary = `From ${dayLabel(first.takenOn)} to ${dayLabel(last.takenOn)} the suite ${shapes}; unit tests ${
+    const basis = first.weighting === "runtime" ? "run time" : "test count";
+    summary = `From ${dayLabel(first.takenOn)} to ${dayLabel(last.takenOn)} the suite ${shapes}. The unit share of ${basis} ${
       a === b ? `stayed at ${b}%` : `${b > a ? "rose" : "fell"} from ${a}% to ${b}%`
     }.`;
   } else if (last) {
