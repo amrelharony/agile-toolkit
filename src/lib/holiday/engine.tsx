@@ -173,16 +173,29 @@ export function HolidayEngine() {
     // would setTheme(new object) for the same holiday, restarting the
     // particles + GSAP overlay timelines for no visual reason.
     let appliedKey: string | null = null;
+    let revision = 0;
 
     const loadActive = async () => {
+      const requestedAt = ++revision;
+      const themeFor = async (id: HolidayId) => {
+        // An optional chunk can be cancelled during navigation or missing
+        // offline. Don't leave the old celebration on the next day, and
+        // allow a fresh attempt when the connection returns.
+        const mod = await loadTheme(id).catch(() => null);
+        if (cancelled || requestedAt !== revision) return null;
+        if (!mod) {
+          appliedKey = null;
+          setTheme(null);
+          removeThemeStyle();
+        }
+        return mod;
+      };
       // Preview overrides — dev param, then store-level preview
       const forcedId = previewParam ?? previewThemeId;
       if (forcedId && HOLIDAY_IDS.includes(forcedId)) {
         if (appliedKey === `preview:${forcedId}`) return;
-        const mod = await loadTheme(forcedId);
-        // Cancellation guard protects both setTheme and the synchronous
-        // injectThemeStyle below — do not remove without restructuring.
-        if (cancelled) return;
+        const mod = await themeFor(forcedId);
+        if (!mod || cancelled || requestedAt !== revision) return;
         appliedKey = `preview:${forcedId}`;
         // Use a synthetic window so dismissal is distinct from real windows.
         // Anchor the synthetic date to Cairo so preview dismissal keys line up
@@ -209,10 +222,8 @@ export function HolidayEngine() {
         return;
       }
       if (appliedKey === key) return;
-      const mod = await loadTheme(detection.active.id);
-      // Cancellation guard protects both setTheme and the synchronous
-      // injectThemeStyle below — do not remove without restructuring.
-      if (cancelled) return;
+      const mod = await themeFor(detection.active.id);
+      if (!mod || cancelled || requestedAt !== revision) return;
       appliedKey = key;
       setTheme({ ...mod, window: detection.active.window });
       injectThemeStyle(detection.active.id, mod.cssTokens);
@@ -235,11 +246,13 @@ export function HolidayEngine() {
       if (document.visibilityState === "visible") void loadActive();
     };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onVisibility);
 
     return () => {
       cancelled = true;
       window.clearInterval(recheckId);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onVisibility);
       // R9: full unmount (SPA navigation away from where HolidayEngine
       // mounts) previously left the `<style id="holiday-theme-tokens">`
       // element on `:root`, persistently overriding the global theme.

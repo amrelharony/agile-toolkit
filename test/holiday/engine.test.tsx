@@ -42,15 +42,17 @@ vi.mock("@tsparticles/react", () => ({
 }));
 
 import { HolidayEngine } from "@/lib/holiday/engine";
-import { loadTheme } from "@/lib/holiday/themes";
+import { loadTheme, themeLoaders } from "@/lib/holiday/themes";
 import { useHolidayStore } from "@/lib/stores/holiday-store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 
 /** The page on a holiday, its theme up. */
 async function onHoliday(when: string) {
   vi.setSystemTime(new Date(when));
-  const page = render(<HolidayEngine />);
-  await screen.findByRole("button", { name: /^Dismiss .* theme$/ });
+  // Let the persisted settings resolve and React commit the active theme
+  // before checking the button. Plugin imports can overlap this effect.
+  const page = await act(async () => render(<HolidayEngine />));
+  await screen.findByRole("button", { name: /^Dismiss .* theme$/ }, { timeout: 5000 });
   return page;
 }
 
@@ -97,7 +99,33 @@ describe("the holiday artwork", () => {
   });
 });
 
-describe("the artwork over the top of the page", () => {
+it("drops stale artwork after a failed load and retries when back online", async () => {
+  await onHoliday("2027-01-01T10:00:00+02:00");
+  const loader = vi.spyOn(themeLoaders, "ramadan").mockRejectedValueOnce(new Error("offline"));
+  try {
+    act(() => useHolidayStore.getState().setPreview("ramadan"));
+    await waitFor(() => expect(document.querySelector("[data-holiday-greeting]")).toBeNull());
+    expect(document.documentElement.hasAttribute("data-holiday-theme")).toBe(false);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await screen.findByRole("button", { name: "Dismiss Ramadan theme" });
+    expect(loader).toHaveBeenCalledTimes(2);
+  } finally {
+    loader.mockRestore();
+  }
+});
+
+it("keeps the Halloween scene inside the same short greeting as other themes", async () => {
+  await onHoliday("2027-10-31T18:00:00+02:00");
+  const art = document.querySelector('[data-holiday-overlay="halloween"]');
+  expect(art).toBeInTheDocument();
+  expect(art!.className).not.toMatch(/(?:h|w)-screen/);
+  expect(art!.className).toContain("h-10");
+  expect(art!.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 320 120");
+});
+
+describe("the artwork in the greeting row", () => {
   const artwork = () => document.querySelector("[data-holiday-overlay]");
   beforeEach(() => {
     vi.useRealTimers();

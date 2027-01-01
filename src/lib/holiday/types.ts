@@ -20,9 +20,9 @@ export interface HolidayOverlayContext {
 export interface HolidayOverlay {
   /** Inline SVG markup. MUST contain exactly one root <svg> element. */
   svg: string;
-  /** Position inside the viewport. Default "top-right". */
+  /** Original placement hint. The app shell keeps all artwork in the greeting row. */
   position?: "top-right" | "top-left" | "bottom-right" | "bottom-left" | "center" | "top-center";
-  /** Optional CSS class for fine-grained sizing/offset. Merged on the wrapper. */
+  /** Optional styling such as a shadow. The row owns the dimensions. */
   className?: string;
   /**
    * Animation hook called after the SVG mounts. Receives the SVG root and a
