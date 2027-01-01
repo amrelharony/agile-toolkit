@@ -24,7 +24,9 @@ jobs:
   lhci:
     name: Lighthouse CI (public routes)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The production build and the 30 mobile runs share this allowance.
+    # At 15 minutes GitHub could stop collection before the last routes.
+    timeout-minutes: 25
     # A full type check of the app needs about 4.9 GB of heap (tsc
     # --extendedDiagnostics, 2026-11-23); next build checks the app without
     # its tests (tsconfig.build.json, about 3.6 GB). Node's default on a
