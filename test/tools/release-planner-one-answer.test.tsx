@@ -182,6 +182,18 @@ describe("a slice's size", () => {
     return sliceLeft(storyMapSlices(map), map, stories)[0];
   };
 
+  it("counts a revised zero on the map unless the backlog was sized independently", () => {
+    const cards = [card("Pay", "0", 3), card("Receipt", "0.25", 0.25)];
+    expect(left(cards, [story("st-Pay", { points: 3 })])).toMatchObject({
+      points: 0.25,
+      unestimated: 0,
+    });
+    expect(left(cards, [story("st-Pay", { points: 5 })])).toMatchObject({
+      points: 5.25,
+      unestimated: 0,
+    });
+  });
+
   it("follows a card sized again on the map after it was sent", () => {
     // Sent as 3, 5, 5 and 3; Planning Poker, opened from the cards, then agreed 8 and 13.
     const cards = [card("Search", "8", 3), card("Pay", "5", 5), card("Cart", "3", 3)];

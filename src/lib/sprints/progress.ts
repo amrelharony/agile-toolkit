@@ -6,7 +6,7 @@
  */
 
 import type { Sprint, SprintSeries, Story, StoryStatus } from "@/lib/stores/workspace-types";
-import { hasStoryPoints, normalizedPoints, storyPoints } from "./plan";
+import { addPoints, hasStoryPoints, storyPoints, totalStoryPoints } from "./plan";
 import { dayForDate, remainingAt, sortedDays, todayIso } from "./series";
 import { STORY_STATUSES } from "./story-status";
 
@@ -54,16 +54,15 @@ export function storyProgress(stories: readonly Story[], sprintId: string): Stor
     // A status from a newer build or a hand edit still counts towards scope.
     const tally = byStatus[story.status] ?? (byStatus[story.status] = { count: 0, points: 0 });
     tally.count++;
-    tally.points += pts;
+    tally.points = addPoints(tally.points, pts);
   }
-  for (const tally of Object.values(byStatus)) tally.points = normalizedPoints(tally.points);
-  const scope = normalizedPoints(Object.values(byStatus).reduce((sum, t) => sum + t.points, 0));
+  const scope = totalStoryPoints(Object.values(byStatus));
   const done = byStatus.done.points;
   return {
     count,
     scope,
     done,
-    remaining: normalizedPoints(scope - done),
+    remaining: addPoints(scope, -done),
     doneCount: byStatus.done.count,
     unestimated,
     blocked,
@@ -82,7 +81,7 @@ export function carryOver(sprint: Pick<Sprint, "id">, stories: readonly Story[])
   const open = stories.filter((s) => s.sprintId === sprint.id && s.status !== "done");
   return {
     stories: open,
-    points: normalizedPoints(open.reduce((sum, s) => sum + storyPoints(s), 0)),
+    points: totalStoryPoints(open),
   };
 }
 

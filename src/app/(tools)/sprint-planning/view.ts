@@ -25,6 +25,7 @@ import {
   selectStoriesForCapacity,
   storyPoints,
   hasStoryPoints,
+  addPoints,
   totalStoryPoints,
   withLiveBacklogRank,
   type CapacitySelection,
@@ -444,7 +445,7 @@ export function velocityRangeText(
   }
   const low = Math.min(...recent);
   const high = Math.max(...recent);
-  return low === high ? null : `They finished between ${fmt(low)} and ${fmt(high)}.`;
+  return low === high ? null : `They finished between ${low} and ${high}.`;
 }
 
 const pct = (ratio: number) => `${Math.round(ratio * 100)}%`;
@@ -776,11 +777,14 @@ export function planWarnings(input: PlanCheckInput): PlanWarning[] {
   }
   // The buffer's own check: over the room it leaves, though not over the target.
   if (room && targetPoints !== null && total > room.room * 1.1 && total <= targetPoints * 1.1) {
-    const left = Math.max(0, Math.min(room.kept, targetPoints + room.logged - total));
+    const left = Math.max(
+      0,
+      Math.min(room.kept, addPoints(addPoints(targetPoints, room.logged), -total))
+    );
     out.push({
       id: "buffer-spent",
       text: `${total} points planned leaves ${
-        left === 0 ? "none" : `only ${fmt(left)}`
+        left === 0 ? "none" : `only ${left}`
       } of the ${pointsCount(room.kept)} kept for interrupts: about ${fmt(room.room)} fit beside them.`,
     });
   }

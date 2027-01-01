@@ -27,7 +27,6 @@ import {
   offDayRanges,
   type BurnSeries,
 } from "@/lib/sprints/burn";
-import { fmt } from "@/lib/sprints/hub-view";
 import { dayDate } from "@/lib/sprints/series";
 import type { Sprint, SprintDay } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
@@ -346,8 +345,8 @@ function BoardDays({
         const doneToday = d.day > 0 ? Math.max(0, (d.done ?? 0) - prevDone) : 0;
         const off = offLabel(d);
         const moves = [
-          d.added > 0 ? `+${fmt(d.added)} added` : "",
-          d.removed > 0 ? `−${fmt(d.removed)} removed` : "",
+          d.added > 0 ? `+${d.added} added` : "",
+          d.removed > 0 ? `−${d.removed} removed` : "",
         ].filter(Boolean);
         return (
           <li
@@ -362,8 +361,10 @@ function BoardDays({
               </span>
             </div>
             <p className="text-sm text-text">
-              <span className="font-data font-semibold">{fmt(d.remaining ?? 0)}</span> left
-              {doneToday > 0 && <span className="text-sub"> · {fmt(doneToday)} done that day</span>}
+              <span className="font-data font-semibold">{String(d.remaining ?? 0)}</span> left
+              {doneToday > 0 && (
+                <span className="text-sub"> · {String(doneToday)} done that day</span>
+              )}
               {moves.length > 0 && <span className="text-sub"> · {moves.join(", ")}</span>}
             </p>
             <DraftInput

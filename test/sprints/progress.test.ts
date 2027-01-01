@@ -39,6 +39,10 @@ const STORIES: Story[] = [
 ];
 
 describe("storyProgress", () => {
+  it("keeps the final tenth of a point in a partially completed sprint", () => {
+    const sprint = [st("done", "done", 1.1), st("open", "todo", 0.1)];
+    expect(storyProgress(sprint, "s1")).toMatchObject({ scope: 1.2, done: 1.1, remaining: 0.1 });
+  });
   it("adds up the sprint's stories by status", () => {
     const p = storyProgress(STORIES, "s1");
     expect(p).toMatchObject({

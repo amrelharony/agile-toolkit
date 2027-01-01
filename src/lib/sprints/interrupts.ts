@@ -36,6 +36,7 @@ import {
   type SprintInterruptBuffer,
 } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
+import { addPoints, normalizedPoints } from "./plan";
 
 /** The highest share the forms let a buffer take: past it, nothing is left to plan. */
 export const BUFFER_PCT_MAX = 90;
@@ -319,9 +320,12 @@ export function storyRoom(
   const buffer = cleanBuffer(sprint.interruptBuffer);
   if (!buffer || target === null || !(target > 0)) return null;
   const share = (buffer.pct ?? 0) / 100;
+  const available = addPoints(target, logged);
   const fits =
-    buffer.points !== undefined ? target + logged - buffer.points : (target + logged) / (1 + share);
-  const room = round1(Math.max(0, Math.min(target, fits)));
+    buffer.points !== undefined
+      ? addPoints(available, -buffer.points)
+      : normalizedPoints(available / (1 + share));
+  const room = Math.max(0, Math.min(target, fits));
   return { room, kept: buffer.points ?? round1(room * share), logged };
 }
 

@@ -24,6 +24,15 @@ const BACKLOG = [
 ];
 
 describe("selectStoriesForCapacity", () => {
+  it("leaves an exact decimal remainder, even with many small tasks", () => {
+    const stories = Array.from({ length: 1000 }, (_, i) => story(String(i), 0.1));
+    expect(totalStoryPoints(stories)).toBe(100);
+    expect(selectStoriesForCapacity([story("paid", 1.1)], 1.2).remaining).toBe(0.1);
+    expect(selectStoriesForCapacity(stories, 100).selected).toHaveLength(1000);
+  });
+  it("does not subtract an invalid legacy estimate from the workload", () => {
+    expect(totalStoryPoints([story("bad", -3), story("ok", 5)])).toBe(5);
+  });
   it.each([
     [2.2, 1.8, 4],
     [1.1, 2.2, 3.3],

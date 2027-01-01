@@ -35,7 +35,6 @@ import {
   offDayRanges,
   type BurnSeries,
 } from "@/lib/sprints/burn";
-import { fmt } from "@/lib/sprints/hub-view";
 import { dayDate } from "@/lib/sprints/series";
 import type { Sprint, SprintDay } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
@@ -375,8 +374,8 @@ function BoardDays({
       {shown.map((d) => {
         const off = offLabel(d);
         const moves = [
-          d.added > 0 ? `+${fmt(d.added)} added` : "",
-          d.removed > 0 ? `−${fmt(d.removed)} removed` : "",
+          d.added > 0 ? `+${d.added} added` : "",
+          d.removed > 0 ? `−${d.removed} removed` : "",
         ].filter(Boolean);
         return (
           <li
@@ -391,8 +390,8 @@ function BoardDays({
               </span>
             </div>
             <p className="text-sm text-text">
-              <span className="font-data font-semibold">{fmt(d.done ?? 0)}</span> of{" "}
-              {fmt(d.scope ?? 0)} done
+              <span className="font-data font-semibold">{String(d.done ?? 0)}</span> of{" "}
+              {String(d.scope ?? 0)} done
               {moves.length > 0 && <span className="text-sub"> · {moves.join(", ")}</span>}
             </p>
             <DraftInput
@@ -567,9 +566,7 @@ function BurnupSprint({
           churned ? (
             <div className="flex items-center gap-2 rounded-md border border-accent-amber/20 bg-accent-amber/8 px-3 py-2 text-xs text-accent-amber">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {`${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${fmt(burn.initialScope)} → ${fmt(
-                burn.scopeNow
-              )}).`}
+              {`${churn.charAt(0).toUpperCase()}${churn.slice(1)} (${burn.initialScope} → ${burn.scopeNow}).`}
             </div>
           ) : null
         }

@@ -36,13 +36,12 @@ import {
   type OutcomeValues,
 } from "@/app/(tools)/sprint-goal/outcome";
 import {
-  fmt,
   points as pointsText,
   sprintDates,
   suggestedCompletedPoints,
 } from "@/lib/sprints/hub-view";
 import { carryOver, storyProgress } from "@/lib/sprints/progress";
-import { normalizedPoints, storyPoints } from "@/lib/sprints/plan";
+import { addPoints, storyPoints, totalStoryPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { AMR_SPRINT_CLOSED } from "@/lib/mascot/pictures/sprint-closed";
 import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
@@ -227,7 +226,7 @@ function ClosedStep({
           <DialogDescription>
             {pointsText(sprint.pointsCompleted ?? 0)} done
             {sprint.pointsPlanned > 0
-              ? ` of ${fmt(sprint.pointsPlanned)} committed. `
+              ? ` of ${sprint.pointsPlanned} committed. `
               : "; no commitment was recorded. "}
             Velocity, Release Planner and the dashboard now count it.
           </DialogDescription>
@@ -404,15 +403,14 @@ export function CloseSprintDialog({
   /** The points to suggest once the ticked stories are sent back. */
   const suggestionWithout = (sendBack: readonly string[]) =>
     fromBoard
-      ? progress.done -
-        missing.reduce((sum, s) => (sendBack.includes(s.id) ? sum + storyPoints(s) : sum), 0)
+      ? addPoints(progress.done, -totalStoryPoints(missing.filter((s) => sendBack.includes(s.id))))
       : logged.points;
   // Never cache a board total in the form. Another tab can move stories up
   // to the moment we close. A deliberate override belongs to the user.
   const completion = (draft: CloseDraft) => {
     if (draft.manual) return draft.points;
     const value = suggestionWithout(draft.sendBack);
-    return value === null ? "" : String(normalizedPoints(value));
+    return value === null ? "" : String(value);
   };
 
   const validate = (draft: CloseDraft): Validation<CloseValues, keyof CloseDraft> => {
@@ -560,7 +558,7 @@ export function CloseSprintDialog({
                 />
               )}
             </Field>
-            <p className="text-xs text-sub">Committed: {fmt(sprint.pointsPlanned)} points.</p>
+            <p className="text-xs text-sub">Committed: {sprint.pointsPlanned} points.</p>
 
             {missing.length > 0 && (
               <fieldset className="min-w-0 space-y-2">

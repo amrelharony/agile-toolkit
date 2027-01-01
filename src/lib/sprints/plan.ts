@@ -55,6 +55,23 @@ export function withLiveBacklogRank(
 /** Remove floating point noise without rounding a quarter point to a tenth. */
 export const normalizedPoints = (value: number): number => Number(value.toPrecision(15));
 
+/** Add (or subtract) at the precision of the entered values. Rounding just
+ * the result to 15 significant digits still leaves 1.2 - 1.1 short of 0.1.
+ * No fixed increment: a quarter point, a tenth and smaller estimates all fit. */
+export function addPoints(a: number, b: number): number {
+  const sum = a + b;
+  if (Number.isInteger(a) && Number.isInteger(b)) return sum;
+  const digits = Math.max(decimalPlaces(a), decimalPlaces(b));
+  // Extremely small values beyond toFixed's range are better kept as is.
+  return digits > 100 ? sum : Number(sum.toFixed(digits));
+}
+
+function decimalPlaces(n: number): number {
+  const [base, exponent] = String(n).split("e");
+  const dot = base.indexOf(".");
+  return Math.max(0, (dot < 0 ? 0 : base.length - dot - 1) - Number(exponent ?? 0));
+}
+
 /** An explicit zero is sized. Blank, negative or non-finite isn't. */
 export function hasStoryPoints(story: Pick<Story, "points">): boolean {
   return typeof story.points === "number" && Number.isFinite(story.points) && story.points >= 0;
@@ -62,12 +79,12 @@ export function hasStoryPoints(story: Pick<Story, "points">): boolean {
 
 /** Points of a story, 0 when unestimated. */
 export function storyPoints(story: Pick<Story, "points">): number {
-  return typeof story.points === "number" && Number.isFinite(story.points) ? story.points : 0;
+  return hasStoryPoints(story) ? (story.points as number) : 0;
 }
 
 /** Sum of the stories' points. */
 export function totalStoryPoints(stories: readonly Pick<Story, "points">[]): number {
-  return normalizedPoints(stories.reduce((sum, s) => sum + storyPoints(s), 0));
+  return stories.reduce((sum, s) => addPoints(sum, storyPoints(s)), 0);
 }
 
 const finiteOr = (n: number | undefined, fallback: number) =>
@@ -160,7 +177,7 @@ export function selectStoriesForCapacity(
   for (const story of backlogByPriority(stories)) {
     const pts = storyPoints(story);
     if (!hasStoryPoints(story) || limit === 0) continue;
-    const next = normalizedPoints(totalPoints + pts);
+    const next = addPoints(totalPoints, pts);
     if (next > limit) continue;
     selected.push(story);
     totalPoints = next;
@@ -168,6 +185,6 @@ export function selectStoriesForCapacity(
   return {
     selected,
     totalPoints,
-    remaining: normalizedPoints(limit - totalPoints),
+    remaining: addPoints(limit, -totalPoints),
   };
 }

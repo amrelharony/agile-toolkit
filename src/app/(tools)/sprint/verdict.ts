@@ -1,5 +1,5 @@
 import { SAY_DO_GRADE_LABEL, gapLabel, sayDoRatio } from "@/lib/sprints/metrics";
-import { fmt, points } from "@/lib/sprints/hub-view";
+import { points } from "@/lib/sprints/hub-view";
 import { dayForDate, hasSyntheticDates } from "@/lib/sprints/series";
 import { noPointsLine, type CockpitData } from "./view";
 
@@ -44,7 +44,7 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
     const committed = sprint.pointsPlanned;
     if (!(committed > 0)) return `${name} is closed with ${points(done)} done.`;
     const sayDo = sayDoRatio(committed, done);
-    return `${name} is closed: ${fmt(done)} of ${points(committed)} done${
+    return `${name} is closed: ${done} of ${points(committed)} done${
       sayDo ? ` (${sayDo.pct}%, ${lower(SAY_DO_GRADE_LABEL[sayDo.grade])})` : ""
     }.`;
   }
@@ -88,7 +88,7 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
     // The gap on the team's working days, as the tiles and Burndown read it (lib/sprints/burn).
     const gap = burndown.burnStatus.gapLabel;
     const pace = gap ? `, ${lower(gap)}` : "";
-    return `${lead}: ${fmt(progress.done)} of ${points(progress.scope)} done${pace}${notCounting(
+    return `${lead}: ${progress.done} of ${points(progress.scope)} done${pace}${notCounting(
       unpointed
     )}, and ${inTheWay}.`;
   }
@@ -102,7 +102,7 @@ export function cockpitVerdict(data: VerdictData, today: string): string {
   // The log's last number, named by its day when that isn't today, as Burndown does.
   const last = burndown.burn.lastDay;
   const readOn = last !== null && last < day ? ` (last logged day ${last})` : "";
-  return `${lead}${readOn}: ${fmt(status.done)} of ${points(status.scopeNow)} done, ${lower(
+  return `${lead}${readOn}: ${status.done} of ${points(status.scopeNow)} done, ${lower(
     gapLabel(status.gap)
   )}, and ${inTheWay}.`;
 }

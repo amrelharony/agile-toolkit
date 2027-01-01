@@ -119,7 +119,7 @@ export function burndownTiles(sprint: Sprint, burn: BurnSeries, status: BurnStat
       : {
           id: "remaining",
           label: "Remaining",
-          value: fmt(burn.remaining),
+          value: String(burn.remaining),
           unit: "points",
           hint: `On day ${burn.lastDay} · ${fromWhere(burn)}${unpointed}`,
           tone: "default",
@@ -148,8 +148,8 @@ export function burndownTiles(sprint: Sprint, burn: BurnSeries, status: BurnStat
       : {
           id: "done",
           label: "Done",
-          value: fmt(burn.done),
-          unit: `of ${fmt(burn.scopeNow)} points`,
+          value: String(burn.done),
+          unit: `of ${burn.scopeNow} points`,
           hint:
             status.completionPct === null
               ? "No scope yet"

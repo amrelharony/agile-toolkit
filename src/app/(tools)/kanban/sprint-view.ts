@@ -15,7 +15,6 @@ import type {
 import { completionPct } from "@/lib/sprints/metrics";
 import type { StoryProgress } from "@/lib/sprints/progress";
 import { checkedOf, heldTo, meetsDod, type DodCriteria, type HeldSprint } from "@/lib/dod/model";
-import { fmt } from "@/lib/charts/chart-text";
 import { DAY_MS } from "./flow-view";
 
 export type SprintColumnId = "todo" | "in_progress" | "review" | "done";
@@ -215,7 +214,7 @@ export function cardCriteria(
   return dod.filter((c) => held.includes(c) || ticked.has(c.id));
 }
 
-const pointsText = (n: number) => `${fmt(n)} ${n === 1 ? "point" : "points"}`;
+const pointsText = (n: number) => `${n} ${n === 1 ? "point" : "points"}`;
 
 /**
  * The header's one sentence: how far the sprint has come, then the one
@@ -255,7 +254,7 @@ export function sprintBoardVerdict(
   const pct = completionPct(done, scope);
   const base =
     scope > 0 && pct !== null
-      ? `${fmt(done)} of ${pointsText(scope)} done (${pct}%)`
+      ? `${done} of ${pointsText(scope)} done (${pct}%)`
       : `${doneCount} of ${stories(count)} done`;
   const started = progress.byStatus.in_progress.count + progress.byStatus.review.count;
   const flowing = breaches[0];

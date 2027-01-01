@@ -62,7 +62,7 @@ import {
   hasBacklogOrder,
   isFromBacklog,
   hasStoryPoints,
-  normalizedPoints,
+  addPoints,
   totalStoryPoints,
 } from "@/lib/sprints/plan";
 import {
@@ -804,7 +804,7 @@ export function PlanningBoard({
       toast.error("Set a capacity target first.");
       return;
     }
-    const left = normalizedPoints((room?.room ?? targetPoints) - planned);
+    const left = addPoints(room?.room ?? targetPoints, -planned);
     const kept =
       room && room.kept > 0 ? `${pointsText(room.kept)} kept for interrupts.` : undefined;
     if (left <= 0) {

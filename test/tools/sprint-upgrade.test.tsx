@@ -1095,6 +1095,20 @@ describe("the Markdown export", () => {
   const md = (data: CockpitData, series?: SprintSeries) =>
     cockpitMarkdown({ data, series, sprints: [S1, S2], today: TODAY });
 
+  it("keeps exact fractional totals and story estimates in the export", () => {
+    const data = gatherCockpitData(
+      sources({
+        sprint: { ...S2, pointsPlanned: 1.25 },
+        stories: [
+          { ...BOARD[0], points: 0.25 },
+          { id: "b", title: "Remaining", points: 1, status: "todo", sprintId: "s2" },
+        ],
+      })
+    );
+    const out = md(data);
+    expect(out).toContain("0.25 of 1.25 points done");
+    expect(out).toContain("| Save a card | 0.25 |");
+  });
   it("leads with the verdict and the board's numbers", () => {
     const data = gatherCockpitData(
       sources({

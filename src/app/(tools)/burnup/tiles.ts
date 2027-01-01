@@ -7,7 +7,6 @@
  */
 
 import type { BurnSeries, BurnStatus } from "@/lib/sprints/burn";
-import { fmt } from "@/lib/sprints/hub-view";
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { fromWhere, notYet, projectionTile, type BurnTile } from "../burndown/tiles";
 
@@ -29,8 +28,8 @@ export function burnupTiles(sprint: Sprint, burn: BurnSeries, status: BurnStatus
     : {
         id: "done",
         label: "Done",
-        value: fmt(burn.done as number),
-        unit: `of ${fmt(burn.scopeNow)} points`,
+        value: String(burn.done as number),
+        unit: `of ${burn.scopeNow} points`,
         hint: `${status.completionPct === null ? "No scope yet" : `${status.completionPct}% of the current scope`} · ${fromWhere(burn)}${
           n > 0 ? ` · ${n} ${n === 1 ? "story" : "stories"} without points` : ""
         }`,
@@ -41,7 +40,7 @@ export function burnupTiles(sprint: Sprint, burn: BurnSeries, status: BurnStatus
     : {
         id: "added",
         label: "Scope added",
-        value: burn.scopeAdded > 0 ? `+${fmt(burn.scopeAdded)}` : "0",
+        value: burn.scopeAdded > 0 ? `+${burn.scopeAdded}` : "0",
         unit: "points",
         hint: burn.scopeAdded > 0 ? `On ${daysOf(addedDays)}` : "Nothing added since day 0",
         tone: burn.scopeAdded > 0 ? "warning" : "default",
@@ -51,7 +50,7 @@ export function burnupTiles(sprint: Sprint, burn: BurnSeries, status: BurnStatus
     : {
         id: "removed",
         label: "Scope removed",
-        value: burn.scopeRemoved > 0 ? `−${fmt(burn.scopeRemoved)}` : "0",
+        value: burn.scopeRemoved > 0 ? `−${burn.scopeRemoved}` : "0",
         unit: "points",
         hint: burn.scopeRemoved > 0 ? `On ${daysOf(removedDays)}` : "Nothing removed since day 0",
         tone: "default",

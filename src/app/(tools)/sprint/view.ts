@@ -40,6 +40,7 @@ import {
   type BurnStatus,
 } from "@/lib/sprints/burn";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
+import { addPoints } from "@/lib/sprints/plan";
 import { fmt, hubTiles, velocityFor, type Tile, type TileId } from "@/lib/sprints/hub-view";
 import {
   CEREMONY_HREF,
@@ -152,7 +153,6 @@ export interface FlowCard {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * `path` opened on `sprint` (the `?sprint=` link of `sprintHref` in
@@ -198,7 +198,7 @@ export function flowCards(input: CockpitInput): FlowCard[] {
       kind: "planning",
       label: CEREMONY_LABEL.planning,
       state: "done",
-      line: `Goal set · ${fmt(sprint.pointsPlanned)} pts committed${
+      line: `Goal set · ${sprint.pointsPlanned} pts committed${
         counts.total > 0 ? ` · ${plural(counts.total, "story", "stories")}` : ""
       }`,
       href: PLANNING_HREF,
@@ -218,7 +218,7 @@ export function flowCards(input: CockpitInput): FlowCard[] {
       kind: "planning",
       label: CEREMONY_LABEL.planning,
       state: "doing",
-      line: `${fmt(sprint.pointsPlanned)} pts committed · no goal yet`,
+      line: `${sprint.pointsPlanned} pts committed · no goal yet`,
       href: PLANNING_HREF,
       cta: "Write the goal",
     };
@@ -832,7 +832,7 @@ function boardTiles(
   today: string
 ): Partial<Record<TileId, Tile>> {
   const committed = sprint.pointsPlanned;
-  const change = committed > 0 ? round1(p.scope - committed) : 0;
+  const change = committed > 0 ? addPoints(p.scope, -committed) : 0;
   const pct = completionPct(p.done, p.scope);
   const open = p.count - p.doneCount;
   const n = burndown.unpointedOpen;
@@ -841,15 +841,15 @@ function boardTiles(
     scope: {
       id: "scope",
       label: "Scope now",
-      value: fmt(p.scope),
+      value: String(p.scope),
       unit: "points",
       hint: `${
         committed <= 0
           ? FROM_BOARD
           : change > 0
-            ? `+${fmt(change)} since the plan`
+            ? `+${change} since the plan`
             : change < 0
-              ? `−${fmt(-change)} since the plan`
+              ? `−${-change} since the plan`
               : "No change since the plan"
       }${unpointed}`,
       tone: change > 0 ? "warning" : "default",
@@ -857,7 +857,7 @@ function boardTiles(
     done: {
       id: "done",
       label: "Done",
-      value: fmt(p.done),
+      value: String(p.done),
       unit: "points",
       hint: pct !== null ? `${pct}% of the scope · from the board` : FROM_BOARD,
       tone: "default",
@@ -865,7 +865,7 @@ function boardTiles(
     remaining: {
       id: "remaining",
       label: "Remaining",
-      value: fmt(p.remaining),
+      value: String(p.remaining),
       unit: "points",
       hint:
         open === 0
@@ -955,7 +955,7 @@ export function cockpitTiles(
     overrides.done = {
       id: "done",
       label: "Done",
-      value: fmt(sprint.pointsCompleted),
+      value: String(sprint.pointsCompleted),
       unit: "points",
       hint: "When the sprint closed",
       tone: "default",

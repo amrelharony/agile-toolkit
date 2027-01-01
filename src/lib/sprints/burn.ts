@@ -42,7 +42,7 @@
 import type { Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { SPRINT_WORKFLOW, stageOf, stageOn, storyItems, type FlowItem } from "@/lib/flow";
 import { countWorkingDays, isoDayNumber, isWorkingDay, type WorkingCalendar } from "./calendar";
-import { fmt, points } from "./hub-view";
+import { points } from "./hub-view";
 import {
   completionPct,
   doneForPace,
@@ -57,7 +57,7 @@ import {
   type NoProjection,
   type Point,
 } from "./metrics";
-import { hasStoryPoints, storyPoints } from "./plan";
+import { addPoints, hasStoryPoints, storyPoints } from "./plan";
 import { remainingToday, storyProgress } from "./progress";
 import {
   completedAt,
@@ -489,13 +489,13 @@ function boardDays(
     for (let day = 0; day < n; day++) {
       const stay = stayFor(stays, day);
       const before = day > 0 ? stayFor(stays, day - 1) : null;
-      if (day > 0 && stay && !before) out.added[day] += stay.points;
-      if (day > 0 && !stay && before) out.removed[day] += before.points;
+      if (day > 0 && stay && !before) out.added[day] = addPoints(out.added[day], stay.points);
+      if (day > 0 && !stay && before) out.removed[day] = addPoints(out.removed[day], before.points);
       if (!stay) continue;
-      out.scope[day] += stay.points;
+      out.scope[day] = addPoints(out.scope[day], stay.points);
       const stage = stageAt(item, day);
       if (stage === "done") {
-        out.done[day] += stay.points;
+        out.done[day] = addPoints(out.done[day], stay.points);
         counted = true;
       }
     }
@@ -504,10 +504,6 @@ function boardDays(
       out.undatedDone++;
     }
   }
-  out.scope = out.scope.map(round1);
-  out.done = out.done.map(round1);
-  out.added = out.added.map(round1);
-  out.removed = out.removed.map(round1);
   return out;
 }
 
@@ -640,7 +636,7 @@ function notesOf(
   };
 }
 
-const sum = (xs: readonly number[]) => round1(xs.reduce((a, b) => a + b, 0));
+const sum = (xs: readonly number[]) => xs.reduce(addPoints, 0);
 
 function fromBoard(
   input: BurnInput,
@@ -667,7 +663,7 @@ function fromBoard(
   const days: BurnDay[] = [];
   for (let day = 0; day <= length; day++) {
     const read = day <= last;
-    const remaining = read ? round1(board.scope[day] - board.done[day]) : null;
+    const remaining = read ? addPoints(board.scope[day], -board.done[day]) : null;
     days.push({
       ...dayShell(sprint, day, ideal, calendar),
       remaining,
@@ -694,7 +690,7 @@ function fromBoard(
     scopeRemoved: sum(board.removed),
     done: lastDay === null ? now.done : board.done[lastDay],
     remaining:
-      lastDay === null ? now.remaining : round1(board.scope[lastDay] - board.done[lastDay]),
+      lastDay === null ? now.remaining : addPoints(board.scope[lastDay], -board.done[lastDay]),
     unpointedOpen: openUnpointed(stories, sprint.id),
     undatedDone: board.undatedDone,
     unknownJoin,
@@ -720,16 +716,16 @@ function fromLog(
   for (let day = 0; day <= length; day++) {
     const log = logDay(sprint, series, day);
     const scope = scopeAt(sprint, series, day);
-    const step = day > 0 ? round1(scope - scopeAt(sprint, series, day - 1)) : 0;
+    const step = day > 0 ? addPoints(scope, -scopeAt(sprint, series, day - 1)) : 0;
     if (day <= limit && log.reading) lastReading = day;
-    const remaining = log.remaining === null ? null : round1(log.remaining);
+    const remaining = log.remaining;
     days.push({
       ...dayShell(sprint, day, ideal, calendar),
       remaining,
       gap: remaining === null ? null : gapOf(remaining, ideal[day] ?? 0),
-      done: log.done === null ? null : round1(log.done),
+      done: log.done,
       ...(dayEntry(series, day)?.completed != null ? { doneTyped: true } : {}),
-      scope: round1(scope),
+      scope,
       added: Math.max(0, step),
       removed: Math.max(0, -step),
       from: log.from,
@@ -751,7 +747,7 @@ function fromLog(
     days,
     committed: sprint.pointsPlanned,
     initialScope,
-    scopeNow: round1(scopeAt(sprint, series, lastDay ?? 0)),
+    scopeNow: scopeAt(sprint, series, lastDay ?? 0),
     scopeAdded: sum(read.map((d) => d.added)),
     scopeRemoved: sum(read.map((d) => d.removed)),
     done: lastDay === null ? null : days[lastDay].done,
@@ -830,7 +826,7 @@ export function paceLeft(
   const y = by === "done" ? doneForPace(d) : d.remaining;
   if (y === null || d.scope === null) return null;
   const scope = paceScope(d.scope, burn.initialScope, burn.scopeNow);
-  return round1(by === "done" ? scope - y : y + scope - d.scope);
+  return by === "done" ? addPoints(scope, -y) : addPoints(y, addPoints(scope, -d.scope));
 }
 
 /** Whether the pace starts from the plan: not when a log starts above it (./metrics startsFromPlan). */
@@ -1107,7 +1103,7 @@ function paceVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): string
       : s.projectedFinishDay === null
         ? "; there's no trend to project a finish from yet"
         : `; at this pace it finishes ${whenLine(s.projectedFinishDay, burn.lengthDays)}`;
-  return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pace}${notCounting(
+  return `${lead}: ${done} of ${points(burn.scopeNow)} done${pace}${notCounting(
     burn.unpointedOpen
   )}${finish}.`;
 }
@@ -1118,7 +1114,7 @@ export function churnLine(burn: Pick<BurnSeries, "scopeAdded" | "scopeRemoved">)
   if (a === 0 && r === 0) return "the scope hasn't changed since day 0";
   if (r === 0) return `the scope grew by ${points(a)} since day 0`;
   if (a === 0) return `the scope lost ${points(r)} since day 0`;
-  return `the scope grew by ${fmt(a)} and lost ${points(r)} since day 0`;
+  return `the scope grew by ${a} and lost ${points(r)} since day 0`;
 }
 
 function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): string {
@@ -1138,7 +1134,7 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
           : s.projectedMeetDay === null
             ? "; there's no trend to project from yet"
             : `; at this pace the work meets the scope ${whenLine(s.projectedMeetDay, burn.lengthDays)}`;
-  return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pct}${notCounting(
+  return `${lead}: ${done} of ${points(burn.scopeNow)} done${pct}${notCounting(
     burn.unpointedOpen
   )}; ${churnLine(burn)}${meet}.`;
 }

@@ -42,6 +42,10 @@ const finished = (...points: number[]): Sprint[] =>
   points.map((p, i) => ({ ...SPRINT, id: `s${i}`, pointsCompleted: p, status: "completed" }));
 
 describe("storyRoom", () => {
+  it("keeps a fractional target exact after reserving the planned buffer", () => {
+    expect(storyRoom(1.25, { interruptBuffer: { points: 1 } })?.room).toBe(0.25);
+    expect(storyRoom(1.2, { interruptBuffer: { points: 1.1 } })?.room).toBe(0.1);
+  });
   it("keeps the buffer free: 6 of 30 leaves 24 for stories", () => {
     expect(storyRoom(30, SPRINT)).toEqual({ room: 24, kept: 6, logged: 0 });
   });
@@ -64,7 +68,9 @@ describe("storyRoom", () => {
     const again = (logged: number) => {
       const done = [24, 24, 24];
       for (let i = 0; i < 6; i++) {
-        const velocity = done.slice(-3).reduce((a, b) => a + b, 0) / 3;
+        // Match velocity() in metrics.ts, which rounds the rolling average to tenths.
+        const mean = done.slice(-3).reduce((a, b) => a + b, 0) / 3;
+        const velocity = Math.round(mean * 10) / 10;
         done.push(storyRoom(velocity, SPRINT, logged)!.room);
       }
       return done.slice(3);

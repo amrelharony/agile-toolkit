@@ -22,6 +22,7 @@
  * carries forward), so a missed day doesn't read as a sudden drop.
  */
 
+import { addPoints } from "./plan";
 import { needMore } from "@/lib/analytics/min-sample";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { isoDayNumber, type WorkingCalendar } from "./calendar";
@@ -187,7 +188,7 @@ export function noProjectionWords(n: NoProjection): {
 
 /** The projection's tile once a sprint is over with work left: there is nothing to project. */
 export function endedWords(left: number): { value: string; hint: string } {
-  const n = round1(left);
+  const n = left;
   return { value: "Not finished", hint: `${n} ${n === 1 ? "point" : "points"} left at the end` };
 }
 
@@ -291,7 +292,7 @@ export function startsFromPlan(first: DayReading, typed: boolean, planned: numbe
  */
 export function doneForPace({ remaining, done, scope, doneTyped }: DayReading): number | null {
   if (doneTyped || done !== 0 || remaining === null || scope === null) return done;
-  return Math.min(0, round1(scope - remaining));
+  return Math.min(0, addPoints(scope, -remaining));
 }
 
 /* ── Single numbers ──────────────────────────────────────────────────── */
@@ -720,7 +721,7 @@ export function sprintStatus(
         leftBy.set(0, counted(plan));
         doneBy.set(0, 0);
       }
-      leftBy.set(x, round1(y + counted(scope) - scope));
+      leftBy.set(x, addPoints(y, addPoints(counted(scope), -scope)));
       doneBy.set(x, doneForPace(at) ?? 0);
     }
     const pointsOf = (by: Map<number, number>) => Array.from(by, ([x, y]) => ({ x, y }));
@@ -750,7 +751,7 @@ export function sprintStatus(
     loggedDays: loggedDayCount(series),
     committed,
     scopeNow,
-    scopeChange: round1(scopeNow - base),
+    scopeChange: addPoints(scopeNow, -base),
     done,
     remaining,
     percentDone: done === null ? null : completionPct(done, scopeNow),

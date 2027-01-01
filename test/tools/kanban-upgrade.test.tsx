@@ -425,6 +425,14 @@ describe("sprint board verdict", () => {
     return sprintBoardVerdict(sprint(), storyProgress(stories, "s7"), sprintBreaches(cols, limits));
   };
 
+  it("uses the same quarter-point estimates for the verdict and the percentage", () => {
+    expect(
+      verdict([
+        story("a", "Done", { status: "done", points: 0.25 }),
+        story("b", "Open", { status: "in_progress", points: 1 }),
+      ])
+    ).toContain("0.25 of 1.25 points done (20%)");
+  });
   it("covers an empty sprint and a finished one", () => {
     expect(verdict([])).toBe("No stories are planned into Sprint 7 yet.");
     expect(
