@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { nameKey } from "@/lib/team/names";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,15 +16,20 @@ import { validateStart, type StartDraft, type StartField, type StartValues } fro
  */
 export function DetailsForm({
   meeting,
+  formerManager,
+  formerReport,
   offerAddToRoster,
   onSave,
   onCancel,
 }: {
   meeting: Meeting;
+  formerManager: boolean;
+  formerReport: boolean;
   offerAddToRoster: boolean;
   onSave: (values: StartValues) => void;
   onCancel: () => void;
 }) {
+  const [confirm, setConfirm] = useState(false);
   const form = useItemForm<StartDraft, StartValues, StartField>({
     initial: () => ({
       manager: meeting.manager,
@@ -32,7 +38,16 @@ export function DetailsForm({
       description: meeting.description ?? "",
     }),
     validate: validateStart,
-    onSave,
+    onSave: (v) => {
+      const changing =
+        (formerManager && nameKey(v.manager) !== nameKey(meeting.manager)) ||
+        (formerReport && nameKey(v.report) !== nameKey(meeting.report));
+      if (changing && !confirm) {
+        setConfirm(true);
+        return;
+      }
+      onSave(v);
+    },
     resetOnSave: false,
   });
   const { draft, update, errors, formRef } = form;
@@ -41,13 +56,32 @@ export function DetailsForm({
     formRef.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
   }, [formRef]);
   return (
-    <ItemForm form={form} submitLabel="Save details" onCancel={onCancel}>
+    <ItemForm
+      form={form}
+      submitLabel={confirm ? "Confirm reassignment" : "Save details"}
+      onCancel={onCancel}
+    >
+      {(formerManager || formerReport) && (
+        <p className="text-sm text-sub">
+          This meeting includes a former team member. Keeping their name leaves their record
+          separate from anyone who shares it.
+        </p>
+      )}
+      {confirm && (
+        <p role="alert" className="text-sm text-warning">
+          Reassign this meeting, including its agenda, actions and private notes, to {draft.manager}{" "}
+          and {draft.report}?
+        </p>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <PersonPicker
           label="Manager"
           required
           value={draft.manager}
-          onChange={(manager) => update({ manager })}
+          onChange={(manager) => {
+            setConfirm(false);
+            update({ manager });
+          }}
           error={errors.manager}
           offerAddToRoster={offerAddToRoster}
         />
@@ -55,7 +89,10 @@ export function DetailsForm({
           label="Report"
           required
           value={draft.report}
-          onChange={(report) => update({ report })}
+          onChange={(report) => {
+            setConfirm(false);
+            update({ report });
+          }}
           error={errors.report}
           offerAddToRoster={offerAddToRoster}
         />
