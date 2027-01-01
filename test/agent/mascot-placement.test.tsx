@@ -499,6 +499,35 @@ describe("stepping aside", () => {
     document.querySelectorAll("[data-test-control]").forEach((n) => n.remove());
   });
 
+  it("leaves Team Time's zone picker usable while the phone launcher waits for its figure", () => {
+    stubScreen({ phone: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The reported 390 x 844 layout at our test viewport's bottom-right edge.
+    const zone = document.createElement("select");
+    zone.setAttribute("data-test-control", "");
+    const box = { left: 16, top: VH - 54, width: VW - 70, height: 44 };
+    vi.spyOn(zone, "getBoundingClientRect").mockReturnValue({
+      ...box,
+      x: box.left,
+      y: box.top,
+      right: box.left + box.width,
+      bottom: box.top + box.height,
+      toJSON: () => ({}),
+    });
+    document.body.appendChild(zone);
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: (x: number, y: number) =>
+        x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height
+          ? [zone, document.body]
+          : [document.body],
+    });
+    render(<MascotAssistant />);
+    expect(amrButton()).toHaveAttribute("data-launcher");
+    // A first tap near the native arrow should reach the field before any interaction.
+    expect(parseFloat(amrButton().style.bottom.replace(/^calc\(/, ""))).toBeGreaterThanOrEqual(32);
+  });
+
   it("moves off the retro timer's Start button, and comes home once it's gone", async () => {
     stubScreen({ phone: true });
     // The timer's Start, where his figure stands at 360x640: [278,547,45x44].
@@ -532,7 +561,7 @@ describe("stepping aside", () => {
       window.dispatchEvent(new Event("pointerdown"));
     });
     await screen.findByTestId("mascot-sprite", {}, { timeout: 2000 });
-    expect(amrButton().style.right).toContain("safe-area-inset-right");
+    expect(amrButton().style.left).toContain("safe-area-inset-left");
 
     // A step up still covers Start; the other side is clear.
     await waitFor(() => expect(amrButton().style.left).toContain("safe-area-inset-left"), {

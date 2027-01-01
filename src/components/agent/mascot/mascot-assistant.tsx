@@ -1406,7 +1406,7 @@ function useStepAside({
   latest.current = { nudge, edge, placeKey, allowFlip };
   const fromRef = useRef<DOMRect | null>(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!active || frozen) return;
     let timer: number | undefined;
     let pressed = false;
@@ -1469,6 +1469,11 @@ function useStepAside({
           })
         : null;
     observer?.observe(document.body, { childList: true, subtree: true });
+    // Font swaps and late content can move a control without adding a node.
+    const resize =
+      !focusOnly && typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    resize?.observe(document.querySelector("main") ?? document.body);
+    if (!focusOnly) document.fonts?.addEventListener?.("loadingdone", soon);
     window.addEventListener("scroll", settle, { passive: true, capture: true });
     window.addEventListener("resize", settle);
     if (focusOnly) {
@@ -1478,9 +1483,17 @@ function useStepAside({
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
+    if (!focusOnly) {
+      // Keep the first touch clear, including while the launcher waits for the
+      // figure to load. Sliding across the field would still steal that tap.
+      check();
+      fromRef.current = null;
+    }
     timer = window.setTimeout(check, NUDGE_PLACED_MS);
     return () => {
       observer?.disconnect();
+      resize?.disconnect();
+      document.fonts?.removeEventListener?.("loadingdone", soon);
       window.removeEventListener("scroll", settle, { capture: true });
       window.removeEventListener("resize", settle);
       document.removeEventListener("focusin", settle);
@@ -1773,9 +1786,7 @@ export function MascotAssistant({
   usePhoneBand(band);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
 
-  // Stepping aside for a control under him. Only once he's settled: the figure,
-  // or a launcher that stays (the figure failed, or Data Saver is waiting for the
-  // first interaction), not the launcher of the first seconds after load.
+  // A touch screen needs a clear tap target even before the figure is ready.
   const [dataSaver, setDataSaver] = useState(false);
   useEffect(() => setDataSaver(savesData()), []);
   // Once the visitor has put him on a side, he only steps up or down from it.
@@ -1783,7 +1794,7 @@ export function MascotAssistant({
   // On his way to the stage or back: he makes room for the page's controls once he's there.
   const [aloft, setAloft] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
-    active: showFigure || figureFailed || dataSaver,
+    active: isPhone || coarsePointer || showFigure || figureFailed || dataSaver,
     focusOnly: !isPhone && !coarsePointer,
     frozen: open || dragPos !== null || aloft,
     edge: bandSide,
