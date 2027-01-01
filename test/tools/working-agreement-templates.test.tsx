@@ -410,6 +410,21 @@ describe("core hours from Team Time", () => {
     expect(within(form()).queryByText("This office is listed twice.")).toBeNull();
   });
 
+  it("uses the displayed week in London while New York is on a different seasonal offset", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/working-agreement?template=core-hours&coreZone=Europe%2FLondon&coreWeek=2027-03-15&x=1"
+    );
+    seed(null, { teamTimePeople: [london, newYork] });
+    renderPage();
+    expect(within(form()).getByLabelText(/^Start/)).toHaveValue("13:00");
+    expect(within(form()).getByLabelText(/^End/)).toHaveValue("17:30");
+    expect(within(form()).getByText(/week of 2027-03-15/)).toBeInTheDocument();
+    expect(window.location.search).toBe("?x=1");
+    expect(ws().workingAgreements).toEqual([]);
+  });
+
   it("opens from ?template=core-hours filled from Team Time, and leaves the address", () => {
     window.history.replaceState(null, "", "/working-agreement?template=core-hours&x=1");
     seed(null, { teamTimePeople: [london, newYork] });

@@ -33,6 +33,7 @@ export interface TeamTimeSource {
   roster: readonly Pick<TeamMember, "id" | "name">[];
   now: Date;
   zone: string;
+  week?: string;
 }
 
 /** The answers a template's form opens with: what it was applied with, else its defaults. */
@@ -56,6 +57,7 @@ export function teamTimeView(source: TeamTimeSource): TeamTimeView {
       .map((p) => ({ ...p, name: personName(p, source.roster) })),
     now: source.now,
     zone: source.zone,
+    week: source.week,
   };
 }
 

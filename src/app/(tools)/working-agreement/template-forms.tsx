@@ -63,6 +63,7 @@ export interface TeamTimeView {
   people: readonly TemplatePerson[];
   now: Date;
   zone: string;
+  week?: string;
 }
 
 export interface TemplateFormProps<Id extends CharterTemplateId> {
@@ -532,7 +533,11 @@ export function CoreHoursForm({
   const opened = useMemo(
     () =>
       fillOnOpen
-        ? coreHoursFromTeamTime(teamTime.people, initial.timeZone || teamTime.zone, teamTime.now)
+        ? coreHoursFromTeamTime(
+            teamTime.people,
+            teamTime.week ? teamTime.zone : initial.timeZone || teamTime.zone,
+            teamTime.now
+          )
         : null,
     // Read once, when the form opens from a link.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -567,6 +572,11 @@ export function CoreHoursForm({
             <p className="text-xs text-sub">
               The hours everyone is around. Outside them the team works in writing.
             </p>
+            {teamTime.week && (
+              <p className="text-xs text-sub">
+                Showing the week of {teamTime.week}. Shared hours can change when clocks move.
+              </p>
+            )}
             {noPeople ? (
               <p className="text-xs text-sub">
                 Add your team&apos;s time zones in{" "}
