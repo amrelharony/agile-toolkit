@@ -17,9 +17,19 @@ import { cn } from "@/lib/utils";
 
 // ResponsiveContainer loads through next/dynamic; a plain wrapper stands in
 // so the markup is deterministic (and identical in the legacy copy below).
+const chartSize = vi.hoisted(() => vi.fn());
 vi.mock("next/dynamic", () => ({
   default: () =>
-    function ResponsiveContainer({ children }: { children: ReactNode }) {
+    function ResponsiveContainer({
+      children,
+      width,
+      height,
+    }: {
+      children: ReactNode;
+      width: unknown;
+      height: unknown;
+    }) {
+      chartSize(width, height);
       return <div data-rc="">{children}</div>;
     },
 }));
@@ -71,6 +81,21 @@ describe("ChartCard", () => {
     );
     // No table, no toggle.
     expect(screen.queryByRole("button", { name: "View as table" })).not.toBeInTheDocument();
+  });
+
+  it("gives the plot a known pixel height before the first measurement", () => {
+    const { rerender } = render(
+      <ChartCard title="Maturity" height={360}>
+        <Plot />
+      </ChartCard>
+    );
+    expect(chartSize).toHaveBeenLastCalledWith("100%", 360);
+    rerender(
+      <ChartCard title="Maturity" height="18rem">
+        <Plot />
+      </ChartCard>
+    );
+    expect(chartSize).toHaveBeenLastCalledWith("100%", "100%");
   });
 
   it("hands Export PNG what shows: the chart, or the table in its place", () => {

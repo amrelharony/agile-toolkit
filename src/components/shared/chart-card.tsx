@@ -295,7 +295,9 @@ export function ChartCard({
             style={{ height: heightStyle }}
             aria-hidden={alt.hidePlot || undefined}
           >
-            <ResponsiveContainer width="100%" height="100%">
+            {/* Give Recharts the known height while its width is still
+                being measured. CSS lengths stay relative to the wrapper. */}
+            <ResponsiveContainer width="100%" height={typeof height === "number" ? height : "100%"}>
               {/* recharts requires a single React element child */}
               {children as React.ReactElement}
             </ResponsiveContainer>
