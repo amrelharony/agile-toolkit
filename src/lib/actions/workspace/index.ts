@@ -4039,7 +4039,7 @@ const SosEntrySchema = z.object({
 }) as unknown as z.ZodType<SosEntry>;
 
 const AsyncUpdateSchema = z.object({
-  teamMemberId: ItemId.optional(),
+  teamMemberId: z.string().optional(),
   id: z.string(),
   member: z.string(),
   date: z.string(),
@@ -4050,7 +4050,7 @@ const AsyncUpdateSchema = z.object({
 }) as unknown as z.ZodType<AsyncUpdate>;
 
 const StandupEntrySchema = z.object({
-  teamMemberId: ItemId.optional(),
+  teamMemberId: z.string().optional(),
   id: z.string(),
   member: z.string(),
   date: z.string(),
