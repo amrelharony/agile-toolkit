@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AMR_PASS_ATTR,
   HOME,
+  MIN_SHARE,
   chooseNudge,
   controlsUnder,
   otherSideLeft,
@@ -144,6 +145,13 @@ describe("controlsUnder", () => {
     expect(controlsUnder(HOME_BOX, input())).toEqual([]);
   });
 
+  it("finds History between the columns of the wide Ask Amr launcher on a 320px phone", () => {
+    setup();
+    const history = control("button", { left: 210, top: 502, width: 42, height: 44 });
+    const plate = { left: 204, top: 506, width: 108, height: 44 };
+    expect(controlsUnder(plate, input()).map((c) => c.control)).toEqual([history]);
+    expect(elementsFromPoint).toHaveBeenCalledTimes(15);
+  });
   it("finds a small focused button that lies between the sampled points", () => {
     setup();
     // An "x" of 14 px, below one row of points and above the next.
@@ -400,6 +408,25 @@ describe("chooseNudge", () => {
     });
   });
 
+  it.each([437, 452, 458, 502])(
+    "leaves at least 95% of History tappable at y=%i even with actions filling both corners",
+    (top) => {
+      setup();
+      const plate = { left: 204, top: 602, width: 108, height: 44 };
+      const ui = input({ home: plate, viewport: { width: 320, height: 650, minTop: 56 } });
+      control("button", { left: 29, top, width: 173, height: 44 });
+      control("button", { left: 210, top, width: 42, height: 44 });
+      control("button", { left: 29, top: top - 52, width: 146, height: 44 });
+      control("button", { left: 12, top: top + 77, width: 296, height: 46 });
+      control("button", { left: 12, top: top + 139, width: 296, height: 44 });
+      control("button", { left: 12, top: top + 191, width: 296, height: 44 });
+      const chosen = chooseNudge(ui);
+      const at = placeRect(plate, chosen, ui.edge, ui.viewport.width);
+      expect(at.top + at.height).toBeLessThan(top + 44 * MIN_SHARE);
+      expect(controlsUnder(at, ui)).toEqual([]);
+      expect(at.top).toBeGreaterThan(ui.viewport.minTop);
+    }
+  );
   it("with nowhere clear, moves off the control he'd block most", () => {
     setup();
     // Home sits on a small Delete button's middle; the other side on a corner of a bigger one.

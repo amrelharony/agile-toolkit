@@ -46,6 +46,11 @@ export const NUDGE_CANDIDATES: readonly Nudge[] = [
   { flip: true, lift: 96 },
   { flip: false, lift: 144 },
   { flip: true, lift: 144 },
+  // A phone can stack a toolbar, a help row and two actions at the edge.
+  { flip: false, lift: 192 },
+  { flip: true, lift: 192 },
+  { flip: false, lift: 240 },
+  { flip: true, lift: 240 },
 ];
 
 /** What a tap there is meant for. Plain text, images and cards without a role don't count. */
@@ -200,7 +205,12 @@ export interface HitTesting {
 
 /** The points of his box sampled for controls, and the middle of what he covers of `look`. */
 function samplePoints(rect: Rect, look: Element | null | undefined): { x: number; y: number }[] {
-  const { cols, rows, inset } = GRID;
+  // The figure is tall but its fallback button is wide. Three columns
+  // across that button left a 51 px gap, enough to miss a 42 px History
+  // control altogether. Rotate the same fifteen samples with the box.
+  const wide = rect.width > rect.height;
+  const inset = wide ? 1 : GRID.inset;
+  const [cols, rows] = wide ? [GRID.rows, GRID.cols] : [GRID.cols, GRID.rows];
   const points = Array.from({ length: cols * rows }, (_, n) => ({
     x: rect.left + inset + ((rect.width - 2 * inset) * Math.floor(n / rows)) / (cols - 1),
     y: rect.top + inset + ((rect.height - 2 * inset) * (n % rows)) / (rows - 1),
@@ -297,7 +307,11 @@ export function chooseNudge(input: NudgeInput): Nudge {
       r.top + r.height <= viewport.height
     );
   };
-  const options = NUDGE_CANDIDATES.filter((n) => n === HOME || ((allowFlip || !n.flip) && fits(n)));
+  // Keep the extra positions within his half of the viewport, leaving room for the panel.
+  const maxLift = Math.max(144, (viewport.height - viewport.minTop - home.height) / 2);
+  const options = NUDGE_CANDIDATES.filter(
+    (n) => n === HOME || (n.lift <= maxLift && (allowFlip || !n.flip) && fits(n))
+  );
   const scores = new Map<Nudge, number>();
   const score = (n: Nudge) => {
     let s = scores.get(n);
