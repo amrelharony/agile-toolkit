@@ -634,6 +634,31 @@ describe("Patterns", () => {
     expect(markOf("kaizen-pulse")).toMatchObject({ status: "trying" });
   });
 
+  it("undoes just the status even after another note is saved", async () => {
+    seed(
+      mark({
+        patternId: "yesterdays-weather",
+        status: "trying",
+        since: "2026-11-04",
+        note: "Before",
+      })
+    );
+    renderPage();
+    await openPatterns();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Yesterday's Weather as using" }));
+    const field = screen.getByLabelText("Note on Yesterday's Weather");
+    fireEvent.change(field, { target: { value: "After" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note: Yesterday's Weather" }));
+    expect(markOf("yesterdays-weather")?.note).toBe("After");
+    undo("Marked Yesterday's Weather as using");
+    expect(markOf("yesterdays-weather")).toMatchObject({
+      status: "trying",
+      since: "2026-11-04",
+      note: "After",
+    });
+    expect(field).toHaveValue("After");
+  });
+
   it("changes a real mark's status with Undo, which brings back its since day", async () => {
     const using = mark({
       id: "smark_yw",

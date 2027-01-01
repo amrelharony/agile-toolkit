@@ -39,7 +39,8 @@ import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { PRODUCT_GOAL_ACTIONS } from "@/lib/history/event-actions";
 import { cheer } from "@/lib/celebrate/cheer";
-import { putBack } from "@/lib/utils/put-back";
+import { putBack, sameStored } from "@/lib/utils/put-back";
+import { stillSaved } from "@/lib/utils/still-saved";
 import { keptNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -186,9 +187,12 @@ function ExampleBoard({ store, onExit }: { store: ExampleStore; onExit: () => vo
 }
 
 type Editing =
-  | { kind: "new" }
-  | { kind: "edit"; id: string }
-  | { kind: "close"; outcome: GoalOutcome }
+  | ((
+      | {
+          kind: "new" | "edit";
+        }
+      | { kind: "close"; outcome: GoalOutcome }
+    ) & { goal?: ProductGoal; others: ProductGoal[] })
   | null;
 
 /** The page itself, over `goals`, writing through `writer`. */
@@ -216,6 +220,18 @@ export function GoalBoard({
   const history = goalHistory(goals, { withExamples });
   const extras = extraActiveGoals(goals).filter((g) => withExamples || !isExampleId(g.id));
   const [editing, setEditing] = useState<Editing>(null);
+  const context = { goal: active, others: extras };
+  // Save against the goal the form was opened for, even if another tab
+  // closes it or revises its measures while the evidence is being typed.
+  const stale = (rows: readonly ProductGoal[]) =>
+    !!editing &&
+    (!sameStored(editing.goal, activeGoal(rows, { withExamples })) ||
+      (editing.kind === "new" &&
+        !sameStored(
+          editing.others,
+          extraActiveGoals(rows).filter((g) => withExamples || !isExampleId(g.id))
+        )));
+  const changed = stale(goals);
   const today = useToday();
   const [status, setStatus] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -263,6 +279,7 @@ export function GoalBoard({
 
   /** A new goal, made active; the current one (and any extra) closed first, all with one Undo. */
   const saveNew = (values: GoalFormValues) => {
+    if (stale(writer.all())) return;
     const now = new Date().toISOString();
     const id = `${example ? "example-" : ""}goal_${nanoid(8)}`;
     const next = newGoal(id, values, now);
@@ -280,6 +297,8 @@ export function GoalBoard({
         label: `New Product Goal set; “${short(previous[0].statement)}” marked ${values.closeAs}`,
         apply,
         revert: () => {
+          const current = writer.all().find((g) => g.id === id);
+          if (!stillSaved(current, next, "the replacement goal")) return;
           writer.remove(id);
           takeBack(previous, closing);
         },
@@ -299,12 +318,14 @@ export function GoalBoard({
   };
 
   const saveEdit = (goal: ProductGoal, values: GoalFormValues) => {
+    if (stale(writer.all())) return;
     writer.put([withGoalValues(goal, values, new Date().toISOString())]);
     log(PRODUCT_GOAL_ACTIONS.GOAL_UPDATED, { goalId: goal.id });
     done("Goal saved.");
   };
 
   const close = (goal: ProductGoal, outcome: GoalOutcome, note?: string) => {
+    if (stale(writer.all())) return;
     const before = writer.all().find((g) => g.id === goal.id) ?? goal;
     const after = closedGoal(before, outcome, new Date().toISOString(), note);
     undoable({
@@ -362,7 +383,8 @@ export function GoalBoard({
   };
 
   const empty = goals.length === 0;
-  const editingGoal = editing?.kind === "edit" ? goals.find((g) => g.id === editing.id) : undefined;
+  const editingGoal = editing?.kind === "edit" ? editing.goal : undefined;
+  const displayed = editing?.kind === "close" ? editing.goal : active;
 
   return (
     <div className="space-y-6">
@@ -403,13 +425,19 @@ export function GoalBoard({
         </CalloutAlert>
       )}
 
-      {empty && editing?.kind !== "new" ? (
+      {changed && (
+        <p role="alert" className="rounded-md border border-warning p-3 text-sm text-text">
+          The active goal changed while this form was open. Your draft has not been saved. Copy what
+          you need, then cancel and review the latest goal.
+        </p>
+      )}
+      {empty && !editing ? (
         <EmptyState
           picture={AMR_NO_GOAL}
           icon={Goal}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button type="button" onClick={() => setEditing({ kind: "new" })}>
+              <Button type="button" onClick={() => setEditing({ kind: "new", ...context })}>
                 <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
                 Write the goal
               </Button>
@@ -426,10 +454,10 @@ export function GoalBoard({
         <SectionCard title={active ? "A new Product Goal" : "The Product Goal"} icon={Goal}>
           <GoalForm
             initial={EMPTY_GOAL_DRAFT}
-            replacing={active?.statement}
+            replacing={editing.goal?.statement}
             vision={vision}
             storyTitles={storyTitles}
-            submitLabel={active ? "Save and make it active" : "Save the goal"}
+            submitLabel={editing.goal ? "Save and make it active" : "Save the goal"}
             onSave={saveNew}
             onCancel={() => done("")}
           />
@@ -445,17 +473,17 @@ export function GoalBoard({
             onCancel={() => done("")}
           />
         </SectionCard>
-      ) : active ? (
+      ) : displayed ? (
         <ActiveGoal
-          goal={active}
+          goal={displayed}
           vision={vision}
           today={today}
           closing={editing?.kind === "close" ? editing.outcome : null}
-          onEdit={() => setEditing({ kind: "edit", id: active.id })}
-          onClose={(outcome) => setEditing({ kind: "close", outcome })}
-          onConfirmClose={(outcome, note) => close(active, outcome, note)}
+          onEdit={() => setEditing({ kind: "edit", ...context })}
+          onClose={(outcome) => setEditing({ kind: "close", outcome, ...context })}
+          onConfirmClose={(outcome, note) => close(displayed, outcome, note)}
           onCancelClose={() => done("")}
-          onNew={() => setEditing({ kind: "new" })}
+          onNew={() => setEditing({ kind: "new", ...context })}
         />
       ) : (
         <SectionCard title="Set the next goal" icon={Goal}>
@@ -465,7 +493,11 @@ export function GoalBoard({
               it.
             </p>
           </AmrBeside>
-          <Button type="button" className="mt-3" onClick={() => setEditing({ kind: "new" })}>
+          <Button
+            type="button"
+            className="mt-3"
+            onClick={() => setEditing({ kind: "new", ...context })}
+          >
             <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
             Write the next goal
           </Button>

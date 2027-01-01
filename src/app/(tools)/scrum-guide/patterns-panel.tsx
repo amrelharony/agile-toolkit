@@ -90,6 +90,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { undoable } from "@/lib/utils/undoable";
 import { stillSaved } from "@/lib/utils/still-saved";
+import { putBack } from "@/lib/utils/put-back";
 import { buildExample } from "./example";
 import { patternsToMarkdown } from "./markdown";
 import { PatternCard, patternCardId } from "./pattern-card";
@@ -362,6 +363,7 @@ export function PatternsPanel({
     if (!applyStatus(id, next, { quiet: Boolean(saved) })) return;
     focusAfterMarkChange(id, next, { stay: false });
     if (!saved) return;
+    const applied = currentMark(id);
     undoable({
       id: `scrum-pattern-status-${id}`,
       label: markedLine(id, next),
@@ -370,7 +372,9 @@ export function PatternsPanel({
         // Only while the mark is as this change left it (a quick second
         // change shares the toast, and its Undo runs first).
         const now = currentMark(id);
-        if (now?.id === saved.id && now.status === next) restoreMark(id, saved);
+        if (applied && now?.id === saved.id && now.status === next) {
+          restoreMark(id, putBack(now, saved, applied));
+        }
       },
     });
   };
