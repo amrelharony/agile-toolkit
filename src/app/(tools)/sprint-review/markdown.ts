@@ -1,4 +1,5 @@
 import type { Sprint, SprintReview, StoryStatus } from "@/lib/stores/workspace-types";
+import { hasSyntheticDates } from "@/lib/sprints/series";
 import type { ReviewFacts } from "@/lib/sprints/review-doc";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
@@ -27,6 +28,14 @@ export function dayLabel(iso: string | undefined): string | null {
   return mdDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
 }
 
+type SprintDates = Partial<Pick<Sprint, "startDate" | "endDate">>;
+export function reviewDateWarning(date: string | undefined, sprint?: SprintDates): string | null {
+  if (!date || !sprint?.startDate || !sprint.endDate) return null;
+  const { startDate, endDate } = sprint;
+  if (hasSyntheticDates({ startDate, endDate }) || date.slice(0, 10) >= startDate.slice(0, 10))
+    return null;
+  return `The review date is before this sprint started on ${dayLabel(startDate)}. Check the date or the selected sprint.`;
+}
 /** One line of text: newlines collapsed. */
 function oneLine(v: unknown): string {
   return String(v ?? "")
@@ -44,7 +53,7 @@ export const STORY_STATUS_LABEL: Record<StoryStatus, string> = {
 
 export interface MarkdownContext {
   /** The sprint under review; absent for the draft. */
-  sprint?: Pick<Sprint, "name">;
+  sprint?: Pick<Sprint, "name"> & SprintDates;
   facts: ReviewFacts | null;
   numbers: ReviewNumbers;
   /** All stories' points, when the numbers come from stories. */
@@ -74,6 +83,8 @@ export function toMarkdown(
   ];
   const held = dayLabel(doc.meetingDate);
   if (held) lines.push("", `Review on ${held}`);
+  const warning = reviewDateWarning(doc.meetingDate, sprint);
+  if (warning) lines.push("", `> ${warning}`);
   lines.push("", `**${reviewVerdict({ doc, sprint, facts, numbers })}**`);
 
   // ── Goal ──

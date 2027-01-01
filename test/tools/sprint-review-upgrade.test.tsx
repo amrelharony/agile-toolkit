@@ -1019,7 +1019,14 @@ describe("the page, for a sprint", () => {
     const date = screen.getByLabelText(/Review date/);
     fireEvent.change(date, { target: { value: "" } });
     expect(reviews()).toEqual([]);
+    fireEvent.change(date, { target: { value: "2025-01-01" } });
+    expect(screen.getByText(/The review date is before this sprint started/)).toBeVisible();
+    const old = reviewById("sprint-review:sprint:s12")!;
+    expect(
+      toMarkdown(old, { sprint: s12, facts: null, numbers: reviewNumbers(old, null, s12) })
+    ).toContain("before this sprint started");
     fireEvent.change(date, { target: { value: "2026-10-22" } });
+    expect(screen.queryByText(/The review date is before this sprint started/)).toBeNull();
     expect(reviewById("sprint-review:sprint:s12")!.meetingDate).toBe("2026-10-22");
   });
 
