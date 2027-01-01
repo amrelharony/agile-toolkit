@@ -1224,6 +1224,7 @@ describe("code-review-metrics", () => {
         openedAt: "2026-10-05T09:00",
         firstReviewAt: undefined,
         mergedAt: undefined,
+        commentCount: 0,
         openAsOf,
       });
     const log = (openAsOf: string) => ({
@@ -1239,6 +1240,10 @@ describe("code-review-metrics", () => {
     );
     // Within a working day: nothing to agree yet.
     expect(ids("code-review-metrics", log("2026-10-05T16:00"))).toEqual([]);
+    // A review without its timestamp is not outstanding.
+    const commented = log("2026-10-08T09:00");
+    for (const pr of commented.codeReviewLogs[0].samples) pr.commentCount = 2;
+    expect(ids("code-review-metrics", commented)).toEqual([]);
     // The merged one has no first review either: the log doesn't record them.
     const [merged, ...open] = log("2026-10-08T09:00").codeReviewLogs[0].samples;
     const unrecorded = logs([{ ...merged, firstReviewAt: undefined }, ...open], window);

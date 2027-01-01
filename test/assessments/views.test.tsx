@@ -124,7 +124,9 @@ describe("AssessmentResults", () => {
   it("draws the radar from 3 scored dimensions, with each band in words", () => {
     const score = scoreOf(SAMPLE, roundAt(5, 3));
     render(<AssessmentResults instrument={SAMPLE} score={score} />);
-    expect(screen.getByText("5 people answered; totals only, nothing per person.")).toBeVisible();
+    expect(
+      screen.getByText("At least 5 people answered; totals only, nothing per person.")
+    ).toBeVisible();
     expect(screen.getByRole("figure", { name: "Scores by dimension" })).toBeInTheDocument();
     expect(screen.getByTestId("radar-figure")).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "What each dimension says" });

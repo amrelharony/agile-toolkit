@@ -900,7 +900,8 @@ describe("the chart in words, off the board", () => {
       { id: "n", title: "N", status: "done", sprintId: "s2" },
       { id: "o", title: "O", status: "todo", sprintId: "s1" },
     ];
-    expect(openUnpointed(zero, "s2")).toBe(1);
+    expect(openUnpointed(zero, "s2")).toBe(0);
+    expect(openUnpointed([{ ...zero[0], points: undefined }], "s2")).toBe(1);
     expect(openUnpointed([], "s2")).toBe(0);
     // Only the board's numbers carry it; a typed log is the whole picture.
     expect(cockpitBurndown(S2, SERIES2, BOARD.map(unpointed), TODAY).unpointedOpen).toBe(0);

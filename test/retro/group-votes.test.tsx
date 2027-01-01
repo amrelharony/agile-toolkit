@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { generateRetroPrompts } from "@/lib/ai-prompts/retro";
 import { groupCardUnder, votesWithGroup } from "@/lib/retro/cards";
@@ -167,13 +167,17 @@ describe("the card at the top of a group", () => {
     );
   const LINE = "7 votes with the 2 cards grouped here";
 
-  it("says what the group makes together once voting starts, beside its own votes", () => {
+  it("says what the group makes together once voting starts, beside its own votes", async () => {
     for (const phase of ["vote", "discuss", "actions"] as const) {
       const { unmount } = show("flaky", phase);
       expect(screen.getByText(LINE)).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "3 votes, vote for this card" })
-      ).toBeInTheDocument();
+      if (phase === "vote") {
+        expect(screen.getByRole("button", { name: "3 votes, vote for this card" })).toBeEnabled();
+      } else {
+        expect(screen.queryByRole("button", { name: /vote for this card/ })).toBeNull();
+        await waitFor(() => expect(screen.getByText("3")).toBeVisible());
+        expect(screen.getByText("3 votes")).toBeInTheDocument();
+      }
       unmount();
     }
     show("flaky", "write");
