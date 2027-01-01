@@ -1,8 +1,9 @@
 import type { HolidayId, HolidayWindow } from "../types";
-import { isoFor, todayInCairo } from "./gregorian";
+import { todayInCairo } from "./gregorian";
 import { latinDigits } from "@/lib/utils/typed-number";
 
 const TIMEZONE = "Africa/Cairo";
+let hijriDate: Intl.DateTimeFormat | undefined;
 
 export interface HijriDate {
   hYear: number;
@@ -16,13 +17,13 @@ export interface HijriDate {
  * islamic-umalqura calendar — fully supported in all modern browsers.
  */
 export function getHijriDate(date: Date = new Date()): HijriDate {
-  const fmt = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+  hijriDate ??= new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
     timeZone: TIMEZONE,
     year: "numeric",
     month: "numeric",
     day: "numeric",
   });
-  const parts = fmt.formatToParts(date);
+  const parts = hijriDate.formatToParts(date);
   const year = parts.find((p) => p.type === "year")?.value ?? "0";
   const month = parts.find((p) => p.type === "month")?.value ?? "0";
   const day = parts.find((p) => p.type === "day")?.value ?? "0";
@@ -40,18 +41,11 @@ export function toInt(raw: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/**
- * Scan a ±45-day window around `now` to find contiguous Gregorian dates that
- * fall within the requested Hijri month + day range.  Returns the first such
- * window.  Used to map shifting Hijri holidays back to a concrete Gregorian
- * range for theme scheduling.
- */
-function findGregorianRangeForHijri(
-  hMonth: number,
-  hDayStart: number,
-  hDayEnd: number,
-  fromDate: Date = new Date()
-): HolidayWindow | null {
+type CalendarDay = HijriDate & { iso: string };
+
+/** One shared window for all five holidays, so a visibility change doesn't
+ * convert the same 91 days over and over. */
+function calendarDays(fromDate: Date): CalendarDay[] {
   const dayMs = 86_400_000;
   // Anchor the scan at 12:00 UTC (14:00/15:00 Cairo) before stepping in
   // fixed 24 h increments. Africa/Cairo observes DST again since 2023
@@ -66,16 +60,25 @@ function findGregorianRangeForHijri(
   anchor.setUTCHours(12, 0, 0, 0);
   const rangeStartTs = anchor.getTime() - 45 * dayMs;
   const rangeEndTs = anchor.getTime() + 45 * dayMs;
+  const days: CalendarDay[] = [];
+  for (let ts = rangeStartTs; ts <= rangeEndTs; ts += dayMs) {
+    const date = new Date(ts);
+    days.push({ ...getHijriDate(date), iso: todayInCairo(date).iso });
+  }
+  return days;
+}
 
+/** First contiguous Gregorian interval in the requested Hijri range. */
+function findGregorianRangeForHijri(
+  hMonth: number,
+  hDayStart: number,
+  hDayEnd: number,
+  days: readonly CalendarDay[]
+): HolidayWindow | null {
   let startIso: string | null = null;
   let endIso: string | null = null;
-
-  for (let ts = rangeStartTs; ts <= rangeEndTs; ts += dayMs) {
-    const d = new Date(ts);
-    const hijri = getHijriDate(d);
-    const inside = hijri.hMonth === hMonth && hijri.hDay >= hDayStart && hijri.hDay <= hDayEnd;
-    const cairo = todayInCairo(d);
-    const iso = isoFor(cairo.y, cairo.m, cairo.d);
+  for (const { hMonth: month, hDay, iso } of days) {
+    const inside = month === hMonth && hDay >= hDayStart && hDay <= hDayEnd;
     if (inside) {
       if (!startIso) startIso = iso;
       endIso = iso;
@@ -96,21 +99,21 @@ export function getIslamicHolidays(
   now: Date = new Date()
 ): Array<{ id: HolidayId; window: HolidayWindow }> {
   const out: Array<{ id: HolidayId; window: HolidayWindow }> = [];
-
+  const days = calendarDays(now);
   const push = (id: HolidayId, w: HolidayWindow | null) => {
     if (w) out.push({ id, window: w });
   };
 
   // Ramadan — entire month 9 (variable 29 or 30 days)
-  push("ramadan", findGregorianRangeForHijri(9, 1, 30, now));
+  push("ramadan", findGregorianRangeForHijri(9, 1, 30, days));
   // Eid al-Fitr — 1-3 Shawwal (month 10)
-  push("eid-fitr", findGregorianRangeForHijri(10, 1, 3, now));
+  push("eid-fitr", findGregorianRangeForHijri(10, 1, 3, days));
   // Eid al-Adha — 10-13 Dhu al-Hijjah (month 12)
-  push("eid-adha", findGregorianRangeForHijri(12, 10, 13, now));
+  push("eid-adha", findGregorianRangeForHijri(12, 10, 13, days));
   // Hijri New Year — 1 Muharram (month 1, day 1)
-  push("hijri-new-year", findGregorianRangeForHijri(1, 1, 1, now));
+  push("hijri-new-year", findGregorianRangeForHijri(1, 1, 1, days));
   // Mawlid — 12 Rabi al-Awwal (month 3, day 12)
-  push("mawlid", findGregorianRangeForHijri(3, 12, 12, now));
+  push("mawlid", findGregorianRangeForHijri(3, 12, 12, days));
 
   return out;
 }

@@ -1,19 +1,25 @@
 import type { HolidayId, HolidayWindow } from "../types";
 
 const TIMEZONE = "Africa/Cairo";
+let cairoDate: Intl.DateTimeFormat | undefined;
 
 /**
  * Compute today's ISO date (YYYY-MM-DD) in Africa/Cairo — the authoritative
  * clock for all Egyptian holiday detection, independent of user locale.
  */
-export function todayInCairo(date: Date = new Date()): { y: number; m: number; d: number; iso: string } {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
+export function todayInCairo(date: Date = new Date()): {
+  y: number;
+  m: number;
+  d: number;
+  iso: string;
+} {
+  cairoDate ??= new Intl.DateTimeFormat("en-CA", {
     timeZone: TIMEZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
-  const parts = fmt.formatToParts(date);
+  const parts = cairoDate.formatToParts(date);
   const y = Number(parts.find((p) => p.type === "year")?.value);
   const m = Number(parts.find((p) => p.type === "month")?.value);
   const d = Number(parts.find((p) => p.type === "day")?.value);
@@ -25,7 +31,12 @@ export function isoFor(year: number, month: number, day: number): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function single(id: HolidayId, year: number, month: number, day: number): { id: HolidayId; window: HolidayWindow } {
+function single(
+  id: HolidayId,
+  year: number,
+  month: number,
+  day: number
+): { id: HolidayId; window: HolidayWindow } {
   const iso = isoFor(year, month, day);
   return { id, window: { startISO: iso, endISO: iso } };
 }
@@ -34,7 +45,9 @@ function single(id: HolidayId, year: number, month: number, day: number): { id: 
  * All Gregorian holidays observed in Egypt, returned as windows in Africa/Cairo
  * time. Single-day events have startISO === endISO.
  */
-export function getGregorianHolidays(year: number): Array<{ id: HolidayId; window: HolidayWindow }> {
+export function getGregorianHolidays(
+  year: number
+): Array<{ id: HolidayId; window: HolidayWindow }> {
   return [
     single("new-year", year, 1, 1),
     single("coptic-christmas", year, 1, 7),
