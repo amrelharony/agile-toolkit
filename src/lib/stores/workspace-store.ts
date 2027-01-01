@@ -699,6 +699,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
       upsertTeamMember: (m) =>
         set((s) => ({
           ...standupRosterChange(s, m.id, m),
+          ...keepPollIdentity(s, { memberId: m.id, next: m }),
           teamMembers: replaceById(s.teamMembers, m),
         })),
       removeTeamMember: (id) =>
@@ -723,6 +724,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           );
           const next: Partial<Workspace> = {
             ...standupRosterChange(s, id),
+            ...keepPollIdentity(s, { memberId: id }),
             teamMembers: s.teamMembers.filter((x) => x.id !== id),
           };
           // Training assignments outlive membership. Keep their last known
@@ -1896,12 +1898,12 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
         set((s) => ({ kickoffs: (s.kickoffs ?? []).filter((y) => y.id !== id) })),
       upsertTeamTimePerson: (x) =>
         set((s) => ({
-          ...keepPollIdentity(s, x.id, x),
+          ...keepPollIdentity(s, { personId: x.id, next: x }),
           teamTimePeople: replaceById(s.teamTimePeople ?? [], x),
         })),
       removeTeamTimePerson: (id) =>
         set((s) => ({
-          ...keepPollIdentity(s, id),
+          ...keepPollIdentity(s, { personId: id }),
           teamTimePeople: (s.teamTimePeople ?? []).filter((y) => y.id !== id),
         })),
       upsertTeamTimePoll: (x) =>

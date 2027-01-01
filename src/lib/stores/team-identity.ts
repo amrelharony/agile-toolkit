@@ -1,45 +1,62 @@
 import { nameKey } from "@/lib/team/names";
 import type { Workspace, TeamMember, TeamTimePerson, TeamTimePoll } from "./workspace-types";
 
-/** Bind unambiguous pre-id votes while the former name is still known.
- * Do not rewrite the choices or claim a ballot already linked to someone else. */
+/** Freeze unambiguous legacy names before either the roster or a Team Time
+ * row changes. A new person can also take an existing row's previous name. */
 export function keepPollIdentity(
-  state: {
-    teamMembers: TeamMember[];
-    teamTimePeople?: TeamTimePerson[];
-    teamTimePolls?: TeamTimePoll[];
-  },
-  personId: string,
-  next?: TeamTimePerson
+  state: Pick<Workspace, "teamMembers" | "teamTimePeople" | "teamTimePolls">,
+  change: { memberId: string; next?: TeamMember } | { personId: string; next?: TeamTimePerson }
 ): { teamTimePolls?: TeamTimePoll[] } {
-  const people = state.teamTimePeople ?? [];
-  const previous = people.find((p) => p?.id === personId);
-  if (
-    !previous ||
-    !state.teamTimePolls?.length ||
-    (next && previous.name === next.name && previous.teamMemberId === next.teamMemberId)
-  )
-    return {};
-  const namesOf = (p: TeamTimePerson) =>
-    [p.name, state.teamMembers.find((m) => m.id === p.teamMemberId)?.name]
-      .filter((name): name is string => typeof name === "string" && !!name.trim())
-      .map(nameKey);
-  const names = new Set(namesOf(previous));
-  for (const p of people) if (p && p.id !== personId) for (const k of namesOf(p)) names.delete(k);
-  if (names.size === 0) return {};
+  const people = state.teamTimePeople;
+  if (!people?.length || !state.teamTimePolls?.length) return {};
+  const roster = new Map(state.teamMembers.map((m) => [m.id, m.name]));
+  const incoming = new Set([nameKey(change.next?.name)]);
+  if ("memberId" in change) {
+    if (roster.get(change.memberId) === change.next?.name) return {};
+  } else {
+    const prev = people.find((p) => p?.id === change.personId);
+    const next = change.next;
+    if (prev && next && prev.name === next.name && prev.teamMemberId === next.teamMemberId)
+      return {};
+    if (next?.teamMemberId) incoming.add(nameKey(roster.get(next.teamMemberId)));
+  }
+
+  // A name shared between rows, or two possible answers for one row,
+  // is not enough evidence to claim a vote.
+  const owner = new Map<string, string | null>();
+  const affected = new Set<string>();
+  for (const p of people) {
+    if (!p) continue;
+    const changing =
+      "memberId" in change ? p.teamMemberId === change.memberId : p.id === change.personId;
+    for (const name of [p.name, p.teamMemberId && roster.get(p.teamMemberId)]) {
+      if (typeof name !== "string") continue;
+      const key = nameKey(name);
+      if (!key) continue;
+      if (changing || incoming.has(key)) affected.add(p.id);
+      owner.set(key, owner.has(key) && owner.get(key) !== p.id ? null : p.id);
+    }
+  }
+  if (!affected.size) return {};
   let changed = false;
   const teamTimePolls = state.teamTimePolls.map((poll) => {
-    if (!Array.isArray(poll?.answers) || poll.answers.some((a) => a?.personId === personId))
-      return poll;
-    const matches = poll.answers.filter(
-      (a) => !a?.personId && typeof a?.name === "string" && names.has(nameKey(a.name))
-    );
-    if (matches.length !== 1) return poll;
+    if (!Array.isArray(poll?.answers)) return poll;
+    const idOf = (answer: TeamTimePoll["answers"][number]) =>
+      answer?.personId || (typeof answer?.name === "string" && owner.get(nameKey(answer.name)));
+    const unique = new Map<string, number>();
+    poll.answers.forEach((answer, index) => {
+      const id = idOf(answer);
+      if (id && affected.has(id)) unique.set(id, unique.has(id) ? -1 : index);
+    });
+    let answers = poll.answers;
+    for (const [personId, index] of Array.from(unique)) {
+      if (index < 0 || answers[index].personId) continue;
+      if (answers === poll.answers) answers = answers.slice();
+      answers[index] = { ...answers[index], personId };
+    }
+    if (answers === poll.answers) return poll;
     changed = true;
-    return {
-      ...poll,
-      answers: poll.answers.map((a) => (a === matches[0] ? { ...a, personId } : a)),
-    };
+    return { ...poll, answers };
   });
   return changed ? { teamTimePolls } : {};
 }

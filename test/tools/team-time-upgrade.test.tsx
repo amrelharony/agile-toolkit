@@ -737,6 +737,44 @@ describe("Find a time", () => {
     ).toHaveAttribute("role", "status");
   });
 
+  it.each([
+    ["Lou", "Lou", "Louise", "Lou"],
+    ["Lou", "Louise", "Louisa", "Louise"],
+    ["Lou", "Louise", "Louise", "Lou"],
+  ])(
+    "preserves a legacy ballot for %s shown as %s through rename to %s and reuse of %s",
+    async (saved, shown, next, guest) => {
+      useWorkspaceStore.setState({
+        teamMembers: [{ id: "m1", name: shown }],
+        teamTimePeople: [{ ...london, name: saved, teamMemberId: "m1" }],
+        teamTimePolls: [poll({ answers: [{ name: guest, picks: { a: "maybe" } }] })],
+      });
+      ws().upsertTeamMember({ id: "m1", name: next });
+      ws().upsertTeamTimePerson({ ...tokyo, id: "other", name: guest });
+      await renderPage("find");
+      fireEvent.click(screen.getAllByRole("button", { name: "Answers" })[0]);
+      expect(screen.getByRole("combobox", { name: new RegExp(`^${next}, `) })).toHaveValue("maybe");
+      expect(screen.getByRole("combobox", { name: new RegExp(`^${guest}, `) })).toHaveValue("");
+      expect(ws().teamTimePolls![0].answers).toEqual([
+        { name: guest, personId: london.id, picks: { a: "maybe" } },
+      ]);
+    }
+  );
+
+  it("does not guess the owner of an ambiguous legacy vote on rename", () => {
+    const answers = [{ name: "Lou", picks: { a: "maybe" as const } }];
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Lou" }],
+      teamTimePeople: [
+        { ...london, teamMemberId: "m1" },
+        { ...tokyo, name: "Lou" },
+      ],
+      teamTimePolls: [poll({ answers })],
+    });
+    ws().upsertTeamMember({ id: "m1", name: "Louise" });
+    expect(ws().teamTimePolls![0].answers).toEqual(answers);
+  });
+
   it("binds a legacy name-only answer before a guest is removed and another uses that name", async () => {
     useWorkspaceStore.setState({
       teamTimePeople: [london],
