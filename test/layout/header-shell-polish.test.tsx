@@ -138,7 +138,7 @@ describe("the header's icon buttons on touch", () => {
   const TOUCH = ["pointer-coarse:min-h-11", "pointer-coarse:min-w-11"];
 
   it.each([
-    ["Open search", false],
+    ["Search tools", false],
     ["Ask Amr: find a tool or get help", false],
     ["Ask Amr: find a tool or get help", true],
     [/^Switch to .* theme/, false],
@@ -152,12 +152,12 @@ describe("the header's icon buttons on touch", () => {
     const otherMins = cls.filter(
       (c) => /^([\w-]+:)*min-[hw]-/.test(c) && !c.startsWith("pointer-coarse:")
     );
-    expect(otherMins).toEqual(name === "Open search" ? ["min-w-9", "lg:min-w-[10rem]"] : []);
+    expect(otherMins).toEqual(name === "Search tools" ? ["min-w-9", "lg:min-w-[10rem]"] : []);
   });
 
   it("leaves the search pill's desktop height to lg:h-auto", () => {
     render(<Header onOpenSearch={() => {}} />);
-    expect(classesOf(screen.getByRole("button", { name: "Open search" }))).toContain("lg:h-auto");
+    expect(classesOf(screen.getByRole("button", { name: "Search tools" }))).toContain("lg:h-auto");
   });
 });
 

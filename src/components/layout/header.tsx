@@ -328,7 +328,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         data-no-sound="true"
         data-header-search=""
         data-compact={pathname === "/" || undefined}
-        title="Open search"
+        title="Search tools"
         className={cn(
           "flex items-center gap-2",
           // Below lg: a 36×36 icon button for a mouse, 44×44 on touch. The
@@ -341,7 +341,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
           // cluster does (shrink 100 to the cluster's 1), down to 10rem.
           "lg:w-[280px] lg:min-w-[10rem] lg:shrink-[100] lg:overflow-hidden lg:h-auto lg:px-4 lg:py-1.5 lg:justify-between lg:rounded-lg lg:bg-card lg:border lg:border-border lg:text-sm lg:hover:border-accent"
         )}
-        aria-label="Open search"
+        aria-label="Search tools"
       >
         <span className="flex items-center gap-2 min-w-0">
           <Search className="w-4 h-4 shrink-0 lg:w-3.5 lg:h-3.5" aria-hidden="true" />

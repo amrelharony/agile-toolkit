@@ -17,6 +17,7 @@ import { buildKbIndex, matchKb, type KbIndex } from "./kb-core";
 
 /** Extra search vocabulary per tool id. Plain words; phrases are tokenised. */
 export const TOOL_KEYWORDS: Record<string, string[]> = {
+  book: ["Agile at Work", "Volume 1", "Volume 2", "Who Invited AI to the Standup", "ebook", "epub"],
   standup: [
     "daily scrum",
     "daily standup",
@@ -686,6 +687,15 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
  * primary tool (getIndex adds them from JOBS).
  */
 export const TOOL_ALIASES: Record<string, string[]> = {
+  book: [
+    "Agile at Work Volume 1",
+    "Agile at Work Volume 2",
+    "Agile at Work Vol 1",
+    "Agile at Work Vol 2",
+    "Agile at Work book",
+    "Who Invited AI to the Standup",
+    "26 Stories About Working Better Together",
+  ],
   // "A/B" ("a/b", "a b") and "AB" on their own. As words they're "ab", and
   // the matcher's part-word rule also finds "ab" inside "capable", so with
   // Show all off Agile at Work led the palette and Enter opened /comics.
@@ -803,7 +813,15 @@ export function searchTools(query: string, limit = 8): ToolDefinition[] {
     .matches.map((m) => byId.get(m.entry.id))
     .filter((t): t is ToolDefinition => Boolean(t));
   if (!exact) return ranked;
-  return [exact, ...ranked.filter((t) => t.id !== exact.id)].slice(0, limit);
+  // The comics and the books have the same title. Keep the exact tool
+  // first but always offer the books alongside it for the shared title.
+  const book =
+    exact.id === "comics" && exactKey(query) === "agile at work" ? byId.get("book") : undefined;
+  return [
+    exact,
+    ...(book ? [book] : []),
+    ...ranked.filter((t) => t.id !== exact.id && t.id !== book?.id),
+  ].slice(0, limit);
 }
 
 export interface ToolSearchGroups {

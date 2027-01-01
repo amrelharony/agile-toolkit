@@ -17,6 +17,16 @@ const ids = (q: string, n = 5) => searchTools(q, n).map((t) => t.id);
 describe("searchTools", () => {
   beforeEach(() => resetToolSearchIndex());
 
+  it("keeps both formats under the shared title and finds either volume directly", () => {
+    expect(ids("Agile at Work", 2)).toEqual(["comics", "book"]);
+    for (const q of [
+      "Agile at Work, Volume 1",
+      "Agile at Work, Volume 2",
+      "Who Invited AI to the Standup?",
+    ])
+      expect(ids(q, 1)).toEqual(["book"]);
+  });
+
   it("only lists vocabulary for tools that exist", () => {
     for (const id of Object.keys(TOOL_KEYWORDS)) {
       expect(getToolById(id), `unknown tool id "${id}"`).toBeDefined();

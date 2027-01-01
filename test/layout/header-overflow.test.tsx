@@ -298,7 +298,7 @@ describe("the extras between md and xl", () => {
  */
 describe("the controls taking width between md and xl", () => {
   const VISITOR = [
-    "Open search",
+    "Search tools",
     "Level chip",
     "More: sound and AI",
     "Kudos beacon",
@@ -307,7 +307,7 @@ describe("the controls taking width between md and xl", () => {
     "Visitor menu",
   ];
   const OWNER = [
-    "Open search",
+    "Search tools",
     "Level chip",
     "More: sound, AI and weather",
     "Kudos beacon",
@@ -352,7 +352,7 @@ describe("the bar on a 320 px phone", () => {
   const TOUCH_PX = 44;
   const PHONE_CONTROLS = [
     "Open navigation",
-    "Open search",
+    "Search tools",
     "Kudos beacon",
     "Ask Amr: find a tool or get help",
     "Theme",
@@ -385,7 +385,7 @@ describe("the bar on a 320 px phone", () => {
     // menu's min-touch-coarse is pinned with their own components).
     for (const name of [
       "Open navigation",
-      "Open search",
+      "Search tools",
       "Ask Amr: find a tool or get help",
       /^Switch to /,
     ]) {
@@ -437,7 +437,7 @@ describe("the bar at 200% zoom or text on a phone", () => {
     };
     expect(gone.kudos).toBeGreaterThan(gone.theme);
     expect(gone.theme).toBeGreaterThan(gone.amr);
-    for (const name of ["Open navigation", "Open search", "Visitor menu"]) {
+    for (const name of ["Open navigation", "Search tools", "Visitor menu"]) {
       expect(goneAt(button(name)), name).toBe(0);
     }
     // Just wider than each step, everything still shown fits side by side
@@ -504,7 +504,7 @@ describe("the header search", () => {
   it("is an icon below lg and, from lg, a pill that can give width back", () => {
     const { container } = render(<Header onOpenSearch={() => {}} />);
     const search = container.querySelector("[data-header-search]");
-    expect(search).toBe(screen.getByRole("button", { name: "Open search" }));
+    expect(search).toBe(screen.getByRole("button", { name: "Search tools" }));
 
     const cls = classesOf(search);
     expect(cls).not.toContain("shrink-0");
