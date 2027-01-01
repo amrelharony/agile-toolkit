@@ -90,14 +90,24 @@ function SavePages({ seenByWorker }: { seenByWorker: boolean }) {
   return null;
 }
 
-/** The site's own static files this page has loaded, as the browser lists them. */
+/** Resource Timing only lists finished transfers. A script or stylesheet
+ * already loading when the first worker claims the page falls between the
+ * two sources: no timing entry yet, and no fetch event for the new worker. */
 function loadedFiles(): string[] {
-  if (typeof performance === "undefined" || typeof performance.getEntriesByType !== "function") {
-    return [];
-  }
   const prefix = `${window.location.origin}/_next/static/`;
-  return performance
-    .getEntriesByType("resource")
-    .map((entry) => entry.name)
-    .filter((name) => name.startsWith(prefix));
+  const files = new Set<string>();
+  if (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function") {
+    for (const { name } of performance.getEntriesByType("resource")) {
+      if (name.startsWith(prefix)) files.add(name);
+    }
+  }
+  document
+    .querySelectorAll<
+      HTMLScriptElement | HTMLLinkElement
+    >('script[src], link[rel="stylesheet"][href], link[rel="preload"][href]')
+    .forEach((tag) => {
+      const url = tag instanceof HTMLScriptElement ? tag.src : tag.href;
+      if (url.startsWith(prefix)) files.add(url);
+    });
+  return Array.from(files);
 }

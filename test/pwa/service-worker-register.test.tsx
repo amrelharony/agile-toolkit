@@ -95,6 +95,38 @@ describe("the service worker's page", () => {
     });
   });
 
+  it("includes files still loading when the first worker takes over, once per address", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const { postMessage, activate } = workerApi({ controlled: false });
+    const prefix = `${location.origin}/_next/static/`;
+    loaded([prefix + "core.js"]);
+    render(<ServiceWorker />);
+    const assets = document.createElement("div");
+    assets.innerHTML = `
+      <script src="/_next/static/core.js"></script>
+      <script src="/_next/static/notebook.js"></script>
+      <link rel="stylesheet" href="/_next/static/notebook.css">
+      <link rel="preload" as="font" href="/_next/static/text.woff2">
+      <link rel="prefetch" href="/_next/static/unvisited.js">
+      <script src="https://other.example/_next/static/external.js"></script>
+      <script src="/api/ignored"></script>
+    `;
+    document.body.append(assets);
+    try {
+      activate();
+      await flush();
+      expect(postMessage).toHaveBeenCalledWith({
+        type: "save-page",
+        url: location.href,
+        files: ["core.js", "notebook.js", "notebook.css", "text.woff2"].map(
+          (name) => prefix + name
+        ),
+      });
+    } finally {
+      assets.remove();
+    }
+  });
+
   it("names the first page when the worker takes over before the page is ready to", async () => {
     // A slow phone: the worker registers, activates and claims the open page
     // while the part that names pages still waits for its turn to render.
