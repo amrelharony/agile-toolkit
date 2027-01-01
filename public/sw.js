@@ -360,7 +360,12 @@ async function handleNavigation(event) {
     // by week".
     const savedAt = Date.now();
     const copy = response.clone();
-    inBackground(event, () => storePage(request, copy, savedAt));
+    // Reloads reach the worker before the app starts. A broken deploy
+    // must leave the last working page available offline, just as it does
+    // when the first visit or a link asks us to save a page by name.
+    const html = /^text\/html\b/i.test(response.headers.get("Content-Type") || "");
+    const prepare = html ? () => savePageFiles(event, copy, []) : undefined;
+    inBackground(event, () => storePage(request, copy, savedAt, prepare));
   }
   return response;
 }
@@ -427,31 +432,34 @@ async function keepPage(event, url, files) {
     }
     return;
   }
-  await storePage(request, response, Date.now(), async () => {
-    const htmlFiles = namedFiles(filesIn(await response.clone().text()));
-    const named = [...htmlFiles, ...(Array.isArray(files) ? files : [])];
-    const urls = [...namedFiles(named)];
-    let next = 0;
-    let incomplete = false;
-    // A first visit can load over a hundred chunks. Limit the number in
-    // flight, while letting the rest proceed past one slow response.
-    const saveFiles = async () => {
-      while (next < urls.length) {
-        const file = urls[next++];
-        try {
-          await handleStatic(event, new Request(file), true);
-        } catch {
-          // The open tab may name obsolete files from an earlier build.
-          // Only a script or style referenced by this HTML blocks the save.
-          if (htmlFiles.has(file) && /\.(?:m?js|css)$/i.test(new URL(file).pathname)) {
-            incomplete = true;
-          }
+  await storePage(request, response, Date.now(), () => savePageFiles(event, response, files));
+}
+
+/** Check the files named by this exact HTML before publishing it offline. */
+async function savePageFiles(event, response, files) {
+  const htmlFiles = namedFiles(filesIn(await response.clone().text()));
+  const named = [...htmlFiles, ...(Array.isArray(files) ? files : [])];
+  const urls = [...namedFiles(named)];
+  let next = 0;
+  let incomplete = false;
+  // A first visit can load over a hundred chunks. Limit the number in
+  // flight, while letting the rest proceed past one slow response.
+  const saveFiles = async () => {
+    while (next < urls.length) {
+      const file = urls[next++];
+      try {
+        await handleStatic(event, new Request(file), true);
+      } catch {
+        // The open tab may name obsolete files from an earlier build.
+        // Only a script or style referenced by this HTML blocks the save.
+        if (htmlFiles.has(file) && /\.(?:m?js|css)$/i.test(new URL(file).pathname)) {
+          incomplete = true;
         }
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(6, urls.length) }, saveFiles));
-    if (incomplete) throw new Error("Missing offline script or stylesheet");
-  });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, urls.length) }, saveFiles));
+  if (incomplete) throw new Error("Missing offline script or stylesheet");
 }
 
 /** The key of the copy savedCopy gives for this page, if there is one. */

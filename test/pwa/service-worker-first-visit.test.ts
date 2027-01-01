@@ -283,6 +283,35 @@ describe("the first page a visitor opens", () => {
     expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
   });
 
+  it.each(["js", "css"])(
+    "preserves the previous page when a full navigation loses a %s file",
+    async (ext) => {
+      const worker = loadWorker();
+      await worker.start();
+      const path = "/rice-scoring";
+      worker.special.set(path, deployed(1));
+      await worker.tell(savePage(path));
+
+      const file = chunk(`rice-2.${ext}`);
+      const html =
+        ext === "js" ? `<script src="${file}"></script>` : `<link rel="stylesheet" href="${file}">`;
+      worker.special.set(path, () =>
+        response("deploy 2", {
+          headers: new Headers({ "Content-Type": "text/html; charset=utf-8" }),
+          body: html,
+        })
+      );
+      worker.special.set(file, () => response("unavailable", { ok: false, status: 503 }));
+      await worker.load(path, []);
+      expect(await worker.offline(path)).toBe("rice-scoring, deploy 1");
+      expect(await worker.offlineFile("rice-1.js")).toBe(`fresh ${chunk("rice-1.js")}`);
+      worker.special.delete(file);
+      await worker.load(path, []);
+      expect(await worker.offline(path)).toBe("deploy 2");
+      expect(await worker.offlineFile(file)).toBe(`fresh ${file}`);
+    }
+  );
+
   it("keeps its files through the weekly trim, as a page load's are kept", async () => {
     const worker = loadWorker();
     await worker.start();
