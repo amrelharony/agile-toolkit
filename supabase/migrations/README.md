@@ -46,3 +46,17 @@ name), reconcile on your next rebase onto `master`:
    ```
    (Prod is already correct — this only fixes a local dev DB that pushed the old
    `0022_pat_access_level`.)
+
+## App permissions from 0045 and 0046
+
+Use PostgreSQL 17 and run the migrations as the project's database owner (`postgres`). Apply 0044 before 0045 and 0046 in numeric order. Preview the pending list first. The migrations do not populate the app with data or change any account credentials.
+
+- New tables in `public` get RLS automatically. Declare the intended policies and grants together, including any server permissions. Keep migrations explicit about enabling RLS so they also work on installations without the event trigger.
+- Give browsers access only to the operations and columns the app needs. A table-level grant includes every column. Keep verification fields out of the selected columns.
+- New functions created by `postgres` require explicit execution grants. The global `PUBLIC` default for function execution is disabled. Keep API entry points as invokers and call internal helpers through schema-qualified SQL-standard bodies.
+- Keep `agile_private` out of API schemas. Its three non-login roles are subject to RLS. Do not grant them to client or server API roles. The public signup trigger is owner-privileged and cannot be called by the API roles.
+- The migration locks down grants for app objects. Supabase-managed schemas, authentication settings and storage buckets retain their own settings.
+
+### Testing changes to permissions
+
+On an **empty, disposable** Supabase project with the migrations applied, run `psql -X -U postgres -v ON_ERROR_STOP=1 -f test/database/permissions.sql` from the repository root. Point psql at the local instance. The test refuses a populated profile table. It creates fixtures for two separate accounts, exercises the API roles and rolls back the transaction. It covers both allowed and denied operations. Never run this fixture script on a live database.
