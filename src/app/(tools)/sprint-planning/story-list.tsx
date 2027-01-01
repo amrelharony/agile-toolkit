@@ -11,7 +11,7 @@ import { StoryDetailsPanel, StoryTicket } from "@/components/stories/story-detai
 import { useTypedDraft } from "@/hooks/use-typed-draft";
 import { cn } from "@/lib/utils";
 import type { Story, StoryGwt } from "@/lib/stores/workspace-types";
-import { storyPoints } from "@/lib/sprints/plan";
+import { hasStoryPoints } from "@/lib/sprints/plan";
 import {
   hasStoryDetails,
   hasStoryGwt,
@@ -40,6 +40,7 @@ const STATUS_LABEL: Record<Story["status"], string> = {
 function PointsCell({
   story,
   onChange,
+  readOnly,
   errorId,
   error,
   onError,
@@ -47,27 +48,28 @@ function PointsCell({
 }: {
   story: Story;
   onChange: (points?: number) => void;
+  readOnly?: boolean;
   errorId: string;
   error: string | undefined;
   onError: (error: string | undefined) => void;
   /** Where the row places it (its grid cell on a phone). */
   className?: string;
 }) {
-  const shown = storyPoints(story) > 0 ? String(story.points) : "";
+  const shown = hasStoryPoints(story) ? String(story.points) : "";
   const [draft, setDraft] = useTypedDraft(shown);
   useEffect(() => onError(undefined), [shown, onError]);
   const commit = (box: HTMLInputElement) => {
     const badInput = box.validity?.badInput === true;
-    const checked = checkStoryPoints(draft, storyPoints(story), badInput);
+    const checked = checkStoryPoints(draft, story.points, badInput);
     if (!checked.ok) {
       onError(checked.error);
       return;
     }
     onError(undefined);
     // Enter keeps the cursor here: a typed 0 reads as none, as it is shown once saved.
-    setDraft(checked.points ? String(checked.points) : "");
+    setDraft(checked.points !== undefined ? String(checked.points) : "");
     if (checked.points === undefined) {
-      if (storyPoints(story) > 0) onChange(undefined);
+      if (hasStoryPoints(story)) onChange(undefined);
       return;
     }
     if (checked.points !== story.points) onChange(checked.points);
@@ -90,10 +92,14 @@ function PointsCell({
         "w-14 shrink-0 px-2 text-right sm:w-20 sm:px-3 md:pointer-coarse:h-11",
         className
       )}
-      value={draft}
+      value={readOnly ? shown : draft}
+      readOnly={readOnly}
+      title={readOnly ? "The estimate is part of a closed sprint" : undefined}
       placeholder="—"
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={(e) => commit(e.currentTarget)}
+      onBlur={(e) => {
+        if (!readOnly) commit(e.currentTarget);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -163,6 +169,7 @@ function StoryRow({
   showPriority,
   place,
   cantAdd,
+  pointsLocked,
 }: {
   story: Story;
   checked: boolean;
@@ -184,6 +191,7 @@ function StoryRow({
   place?: number;
   /** Why the box can't tick the story into the sprint (a closed sprint), if it can't. */
   cantAdd?: string;
+  pointsLocked?: boolean;
 }) {
   const edit = useInlineEdit();
   const errorId = useId();
@@ -344,6 +352,7 @@ function StoryRow({
         </div>
         <PointsCell
           story={story}
+          readOnly={pointsLocked}
           onChange={(points) => onPoints(story, points)}
           errorId={errorId}
           error={pointsError}
@@ -397,6 +406,7 @@ export function StoryList({
   label,
   listKey,
   cantAdd,
+  pointsLocked,
 }: {
   stories: readonly Story[];
   checked: boolean;
@@ -424,6 +434,7 @@ export function StoryList({
   listKey: string;
   /** Why unticked stories can't be ticked into the sprint (it is closed), if they can't. */
   cantAdd?: string;
+  pointsLocked?: boolean;
 }) {
   return (
     <ul
@@ -448,6 +459,7 @@ export function StoryList({
           showPriority={showPriority}
           place={places?.get(story.id)}
           cantAdd={cantAdd}
+          pointsLocked={pointsLocked}
         />
       ))}
     </ul>

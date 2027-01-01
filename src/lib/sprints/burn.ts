@@ -57,7 +57,7 @@ import {
   type NoProjection,
   type Point,
 } from "./metrics";
-import { storyPoints } from "./plan";
+import { hasStoryPoints, storyPoints } from "./plan";
 import { remainingToday, storyProgress } from "./progress";
 import {
   completedAt,
@@ -221,12 +221,8 @@ export function idealBase(sprint: Pick<Sprint, "pointsPlanned">, initialScope: n
  * finished or in a success tone.
  */
 export function openUnpointed(stories: readonly Story[], sprintId: string): number {
-  return stories.filter(
-    (s) =>
-      s.sprintId === sprintId &&
-      s.status !== "done" &&
-      !(typeof s.points === "number" && s.points > 0)
-  ).length;
+  return stories.filter((s) => s.sprintId === sprintId && s.status !== "done" && !hasStoryPoints(s))
+    .length;
 }
 
 /* ── Calendar ─────────────────────────────────────────────────────────── */

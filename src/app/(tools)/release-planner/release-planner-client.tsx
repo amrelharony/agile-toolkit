@@ -917,9 +917,9 @@ function ScopeCard({
               "not set yet."
             ) : (
               <>
-                <span className="font-data text-accent">{fmt(effective)} points</span>
+                <span className="font-data text-accent">{effective} points</span>
                 {config.scopeChangePct
-                  ? ` (${fmt(scope.points ?? 0)} with a ${signedPct(config.scopeChangePct)} change).`
+                  ? ` (${scope.points ?? 0} with a ${signedPct(config.scopeChangePct)} change).`
                   : "."}
               </>
             )}

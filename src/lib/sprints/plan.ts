@@ -52,6 +52,14 @@ export function withLiveBacklogRank(
   });
 }
 
+/** Remove floating point noise without rounding a quarter point to a tenth. */
+export const normalizedPoints = (value: number): number => Number(value.toPrecision(15));
+
+/** An explicit zero is sized. Blank, negative or non-finite isn't. */
+export function hasStoryPoints(story: Pick<Story, "points">): boolean {
+  return typeof story.points === "number" && Number.isFinite(story.points) && story.points >= 0;
+}
+
 /** Points of a story, 0 when unestimated. */
 export function storyPoints(story: Pick<Story, "points">): number {
   return typeof story.points === "number" && Number.isFinite(story.points) ? story.points : 0;
@@ -59,7 +67,7 @@ export function storyPoints(story: Pick<Story, "points">): number {
 
 /** Sum of the stories' points. */
 export function totalStoryPoints(stories: readonly Pick<Story, "points">[]): number {
-  return Math.round(stories.reduce((sum, s) => sum + storyPoints(s), 0) * 10) / 10;
+  return normalizedPoints(stories.reduce((sum, s) => sum + storyPoints(s), 0));
 }
 
 const finiteOr = (n: number | undefined, fallback: number) =>
@@ -147,17 +155,19 @@ export function selectStoriesForCapacity(
   capacityPoints: number
 ): CapacitySelection {
   const selected: Story[] = [];
-  let remaining = Number.isFinite(capacityPoints) ? capacityPoints : 0;
+  const limit = Number.isFinite(capacityPoints) ? Math.max(0, capacityPoints) : 0;
+  let totalPoints = 0;
   for (const story of backlogByPriority(stories)) {
     const pts = storyPoints(story);
-    if (pts <= 0) continue;
-    if (pts > remaining) continue;
+    if (!hasStoryPoints(story) || limit === 0) continue;
+    const next = normalizedPoints(totalPoints + pts);
+    if (next > limit) continue;
     selected.push(story);
-    remaining -= pts;
+    totalPoints = next;
   }
   return {
     selected,
-    totalPoints: Math.round((capacityPoints - remaining) * 10) / 10,
-    remaining: Math.round(remaining * 10) / 10,
+    totalPoints,
+    remaining: normalizedPoints(limit - totalPoints),
   };
 }

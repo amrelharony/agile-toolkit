@@ -768,12 +768,12 @@ describe("the plan and its verdict", () => {
       "| Scope | 48 points from the backlog (9 open stories, 1 without points) |"
     );
     expect(md).toContain("| Expected scope change | +4.2% |");
-    expect(md).toContain("| Scope to forecast | 50 points |");
+    expect(md).toContain("| Scope to forecast | 50.016 points |");
     expect(md).toContain("| Simulation sample | 4 typed velocities: 10, 10, 10, 10 |");
     expect(md).toContain("| Sprint length | 14 days (the team's cadence) |");
-    expect(md).toContain("| 85% | 5 | Mar 12, 2027 |");
+    expect(md).toContain("| 85% | 6 | Mar 26, 2027 |");
     expect(md).toContain("## By Mar 15, 2027 (5 sprints)");
-    expect(md).toContain("- Chance of finishing the scope: 100%");
+    expect(md).toContain("- Chance of finishing the scope: 0%");
     expect(md.endsWith("\n")).toBe(true);
     // Nothing to forecast: the verdict and the inputs, no tables.
     const empty = toMarkdown(planRelease(input({ sample: { points: [], labels: [] } })));

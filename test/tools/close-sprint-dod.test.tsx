@@ -134,6 +134,22 @@ beforeEach(() => {
 });
 
 describe("closing a sprint", () => {
+  it("follows a board update while the dialog is open and preserves a typed override", () => {
+    render(<Harness />);
+    expect(pointsField().value).toBe("21");
+    act(() => state().upsertStory({ ...stored("export"), status: "done", points: 0.25 }));
+    expect(pointsField().value).toBe("21.25");
+    fireEvent.change(pointsField(), { target: { value: "20.5" } });
+    act(() => state().upsertStory({ ...stored("export"), status: "in_progress" }));
+    expect(pointsField().value).toBe("20.5");
+  });
+
+  it("records the latest board total when nobody has overridden it", () => {
+    render(<Harness />);
+    act(() => state().upsertStory({ ...stored("export"), status: "done", points: 5 }));
+    close();
+    expect(sprint().pointsCompleted).toBe(26);
+  });
   it("names the done stories that miss the DoD, and keeps them done by default", () => {
     render(<Harness />);
     const rows = within(missing()!).getAllByRole("listitem");

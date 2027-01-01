@@ -238,6 +238,18 @@ describe("importing a Jira export", () => {
     expect(ids()).toHaveLength(count);
   });
 
+  it("keeps work assigned after the first Jira import when that import is undone", () => {
+    renderPlanning();
+    open();
+    paste(ALL_FIELDS_EXPORT);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Import 4 stories" }));
+    const added = byKey("PAY-13")!;
+    act(() => state().upsertStory({ ...added, points: 8, sprintId: "s2", status: "todo" }));
+    undoLast();
+    expect(byKey("PAY-13")).toMatchObject({ id: added.id, sprintId: "s2", points: 8 });
+    expect(byKey("PAY-12")).toBeUndefined();
+  });
+
   it("keeps points typed since when a points import is undone", () => {
     renderPlanning();
     open();

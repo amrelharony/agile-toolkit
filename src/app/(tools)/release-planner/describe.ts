@@ -121,9 +121,10 @@ export function lengthText(plan: Pick<ReleasePlan, "lengthDays" | "lengthFrom">)
 }
 
 /** "when Sprint 8 starts", "after Sprint 7", "today": why the forecast starts then; "" for a date set by hand. */
-export function startsWhen({ from, with: next, after }: PlanStart): string {
+export function startsWhen({ from, with: next, after, date }: PlanStart): string {
   if (from !== "sprint") return from === "today" ? "today" : "";
   if (next !== undefined) return `when ${next} starts`;
+  if (after && after.endDate === date) return `on ${after.name}’s review day`;
   return after ? `after ${after.name}` : "when the next sprint would start";
 }
 

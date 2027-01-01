@@ -267,7 +267,7 @@ export function ForecastView({
                 variant="compact"
                 label="Total scope"
                 icon={BarChart3}
-                value={`${fmt(plan.effective ?? 0)} pts`}
+                value={`${plan.effective ?? 0} pts`}
               />
               <StatCard
                 variant="compact"

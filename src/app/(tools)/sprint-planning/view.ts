@@ -24,6 +24,7 @@ import {
   compareBacklogOrder,
   selectStoriesForCapacity,
   storyPoints,
+  hasStoryPoints,
   totalStoryPoints,
   withLiveBacklogRank,
   type CapacitySelection,
@@ -68,7 +69,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export const storiesCount = (n: number) => plural(n, "story", "stories");
 
 /** "1 point", "2.5 points" */
-export const pointsCount = (n: number) => `${fmt(n)} ${n === 1 ? "point" : "points"}`;
+export const pointsCount = (n: number) => `${n} ${n === 1 ? "point" : "points"}`;
 
 /**
  * One priority number from the shared backlog's inputs: WSJF (business
@@ -309,7 +310,7 @@ export function planFill(backlog: readonly Story[], room: number): FillPlan {
   return {
     ...selection,
     tooBig: rest.filter((s) => storyPoints(s) > 0),
-    unestimated: rest.filter((s) => storyPoints(s) <= 0),
+    unestimated: rest.filter((s) => !hasStoryPoints(s)),
   };
 }
 
@@ -322,7 +323,7 @@ const shortTitle = (t: string, max = 40) => {
 function named(stories: readonly Story[], withPoints: boolean): string {
   const shown = stories.slice(0, 3).map((s) => {
     const title = `“${shortTitle(s.title)}”`;
-    return withPoints ? `${title} (${fmt(storyPoints(s))})` : title;
+    return withPoints ? `${title} (${storyPoints(s)})` : title;
   });
   const more = stories.length - shown.length;
   return listAnd(more > 0 ? [...shown, `${more} more`] : shown);
@@ -512,10 +513,10 @@ export function targetError(raw: string, badInput = false): string | undefined {
  */
 export function checkStoryPoints(
   raw: string,
-  saved: number,
+  saved: number | undefined,
   badInput = false
 ): { ok: true; points: number | undefined } | { ok: false; error: string } {
-  const still = saved > 0 ? `Still counting ${pointsCount(saved)}.` : "Still not sized.";
+  const still = saved !== undefined ? `Still counting ${pointsCount(saved)}.` : "Still not sized.";
   if (badInput) return { ok: false, error: `Points are a number. ${still}` };
   const t = raw.trim();
   if (t === "") return { ok: true, points: undefined };
@@ -751,7 +752,7 @@ export function planWarnings(input: PlanCheckInput): PlanWarning[] {
   const { sprint, stories, targetPoints, room, otherActive, checkReadiness = false } = input;
   const out: PlanWarning[] = [];
   const total = totalStoryPoints(stories);
-  const unestimated = stories.filter((s) => storyPoints(s) <= 0).length;
+  const unestimated = stories.filter((s) => !hasStoryPoints(s)).length;
   if (stories.length === 0) {
     out.push({ id: "empty", text: "No stories are planned into this sprint yet." });
   }

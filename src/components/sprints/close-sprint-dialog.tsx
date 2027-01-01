@@ -42,7 +42,7 @@ import {
   suggestedCompletedPoints,
 } from "@/lib/sprints/hub-view";
 import { carryOver, storyProgress } from "@/lib/sprints/progress";
-import { storyPoints } from "@/lib/sprints/plan";
+import { normalizedPoints, storyPoints } from "@/lib/sprints/plan";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { AMR_SPRINT_CLOSED } from "@/lib/mascot/pictures/sprint-closed";
 import { DEFAULT_CADENCE, type CeremonyCadence } from "@/lib/sprints/cadence";
@@ -123,6 +123,7 @@ const STORY_STATUS: Record<Story["status"], string> = {
 
 interface CloseDraft {
   points: string;
+  manual?: boolean;
   carry: CarryOverTarget | "";
   /** Ids of done stories to send back: they miss the Definition of Done. */
   sendBack: readonly string[];
@@ -406,11 +407,17 @@ export function CloseSprintDialog({
       ? progress.done -
         missing.reduce((sum, s) => (sendBack.includes(s.id) ? sum + storyPoints(s) : sum), 0)
       : logged.points;
-  const suggestion = suggestionWithout([]);
+  // Never cache a board total in the form. Another tab can move stories up
+  // to the moment we close. A deliberate override belongs to the user.
+  const completion = (draft: CloseDraft) => {
+    if (draft.manual) return draft.points;
+    const value = suggestionWithout(draft.sendBack);
+    return value === null ? "" : String(normalizedPoints(value));
+  };
 
   const validate = (draft: CloseDraft): Validation<CloseValues, keyof CloseDraft> => {
     const errors: FormErrors<keyof CloseDraft> = {};
-    const n = parseNumber(draft.points);
+    const n = parseNumber(completion(draft));
     if (n === undefined || !Number.isFinite(n) || n < 0) errors.points = "Enter 0 or more points.";
     if (unfinished.length > 0 && !draft.carry) {
       errors.carry = `Choose where the unfinished ${unfinished.length === 1 ? "story goes" : "stories go"}.`;
@@ -451,7 +458,7 @@ export function CloseSprintDialog({
   // A fresh suggestion, and no choice, each time it opens.
   useEffect(() => {
     if (!open) return;
-    form.reset({ points: suggestion === null ? "" : fmt(suggestion), carry: "", sendBack: [] });
+    form.reset({ points: "", carry: "", sendBack: [] });
     // Only on opening: the suggestion must not overwrite what's being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -489,12 +496,7 @@ export function CloseSprintDialog({
   /** Tick or untick a story to send back; the points follow while they are still the suggestion. */
   const toggleBack = (id: string, on: boolean) => {
     const nextIds = on ? [...sendBack, id] : sendBack.filter((x) => x !== id);
-    const untouched = boardPoints !== null && form.draft.points === fmt(boardPoints);
-    const points = suggestionWithout(nextIds);
-    form.update({
-      sendBack: nextIds,
-      ...(untouched && points !== null ? { points: fmt(points) } : {}),
-    });
+    form.update({ sendBack: nextIds });
   };
 
   const carryError = form.errors.carry;
@@ -551,8 +553,9 @@ export function CloseSprintDialog({
                   type="number"
                   inputMode="decimal"
                   min={0}
-                  value={form.draft.points}
-                  onChange={(e) => form.update({ points: e.target.value })}
+                  step="any"
+                  value={completion(form.draft)}
+                  onChange={(e) => form.update({ points: e.target.value, manual: true })}
                   autoFocus
                 />
               )}

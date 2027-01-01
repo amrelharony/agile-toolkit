@@ -9,6 +9,7 @@
  * wording without rendering.
  */
 
+import { hasStoryPoints } from "@/lib/sprints/plan";
 import type {
   AsyncUpdate,
   Impediment,
@@ -171,7 +172,7 @@ export function storyCounts(stories: readonly Story[]): {
   return {
     total: stories.length,
     done: stories.filter((s) => s.status === "done").length,
-    unestimated: stories.filter((s) => !(typeof s.points === "number" && s.points > 0)).length,
+    unestimated: stories.filter((s) => !hasStoryPoints(s)).length,
   };
 }
 
@@ -1050,7 +1051,7 @@ export function gatherCockpitData(src: CockpitSources): CockpitData {
   const impediments = example ? src.impediments : src.impediments.filter((i) => !isExampleId(i.id));
   const sprintStories = stories.filter((s) => s.sprintId === sprint.id);
   const backlogUnestimated = stories.filter(
-    (s) => !s.sprintId && s.status === "backlog" && !(typeof s.points === "number" && s.points > 0)
+    (s) => !s.sprintId && s.status === "backlog" && !hasStoryPoints(s)
   ).length;
   const progress = storyProgress(stories, sprint.id);
 

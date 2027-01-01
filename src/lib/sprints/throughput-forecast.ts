@@ -149,7 +149,9 @@ export function validateWeeklyCounts(text: string): string | null {
 /** A count after the expected change: whole items, 1 at least while any are left. */
 export function itemsAfterChange(items: number, changePct: number | null | undefined): number {
   const pct = typeof changePct === "number" && Number.isFinite(changePct) ? changePct : 0;
-  return items > 0 ? Math.max(1, Math.round(items * (1 + pct / 100))) : items;
+  return items > 0
+    ? Math.max(1, Math.round(Number(((items * (100 + pct)) / 100).toPrecision(15))))
+    : items;
 }
 
 /**

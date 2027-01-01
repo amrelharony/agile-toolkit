@@ -47,7 +47,7 @@ export function readSliceParam(search: string): string | null {
   return v && v.length <= 128 ? v : null;
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+import { normalizedPoints } from "@/lib/sprints/plan";
 
 /* ── Backlog ─────────────────────────────────────────────────────────── */
 
@@ -100,7 +100,7 @@ export function backlogScope(
     if (isEstimated(story)) points += story.points as number;
     else unestimated++;
   }
-  return { points: round1(points), stories: count, unestimated, inOpenSprints, skipped };
+  return { points: normalizedPoints(points), stories: count, unestimated, inOpenSprints, skipped };
 }
 
 /* ── Story-map slices ────────────────────────────────────────────────── */
@@ -205,20 +205,20 @@ export function sliceLeft(
       const elsewhere = !finished && skipSprintId !== undefined && story.sprintId === skipSprintId;
       if (points !== typed) {
         const more = (points ?? 0) - (typed ?? 0);
-        left.points = round1(left.points + more);
+        left.points = normalizedPoints(left.points + more);
         if (typed === undefined) left.unestimated--;
         if (!elsewhere) {
           resized.cards++;
-          resized.points = round1(resized.points + more);
+          resized.points = normalizedPoints(resized.points + more);
         }
       }
       if (!finished && !elsewhere) continue;
       left.cards--;
       if (points === undefined) left.unestimated--;
-      else left.points = round1(left.points - points);
+      else left.points = normalizedPoints(left.points - points);
       if (finished) {
         done.cards++;
-        done.points = round1(done.points + (points ?? 0));
+        done.points = normalizedPoints(done.points + (points ?? 0));
       } else skipped++;
     }
     if (done.cards > 0) left.done = done;

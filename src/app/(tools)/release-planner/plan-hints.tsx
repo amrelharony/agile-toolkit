@@ -32,6 +32,9 @@ export function StartHint({ start }: { start: PlanStart }) {
     );
   }
   if (!when) return "Clear it to start with the next sprint, or today.";
+  if (start.after && start.date === start.after.endDate) {
+    return `The next sprint starts on ${start.after.name}’s review day, ${formatDay(start.date)}. The forecast ends on the last working day before the following sprint starts.`;
+  }
   const ends = start.after ? `, which ends ${formatDay(start.after.endDate)}` : "";
   return `${when.charAt(0).toUpperCase()}${when.slice(1)}${ends}.`;
 }

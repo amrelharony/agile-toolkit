@@ -27,12 +27,12 @@ function scopePhrase(plan: ReleasePlan): string {
   const n = plan.effective ?? 0;
   const base =
     plan.scope.unestimated > 0
-      ? `the ${fmt(n)} estimated ${n === 1 ? "point" : "points"}`
-      : `all ${plural(n, "point")}`;
+      ? `the ${n} estimated ${n === 1 ? "point" : "points"}`
+      : `all ${n} ${n === 1 ? "point" : "points"}`;
   const before = plan.scope.points;
   const change = signedPct(plan.scopeChangePct);
   return before !== null && before !== n && change !== "0%"
-    ? `${base} (${fmt(before)} with a ${change} change)`
+    ? `${base} (${before} with a ${change} change)`
     : base;
 }
 

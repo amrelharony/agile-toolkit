@@ -33,7 +33,7 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
     "|---|---|",
     `| Scope | ${md(scopeText(plan.scope))} |`,
     `| Expected scope change | ${signedPct(plan.scopeChangePct)} |`,
-    `| Scope to forecast | ${plan.effective === null ? "—" : `${fmt(plan.effective)} points`} |`,
+    `| Scope to forecast | ${plan.effective === null ? "—" : `${plan.effective} points`} |`,
     `| Velocity | ${md(headlineText(plan))} |`,
     `| Simulation sample | ${md(sampleText(plan))} |`,
     `| Sprint length | ${md(lengthText(plan))} |`,

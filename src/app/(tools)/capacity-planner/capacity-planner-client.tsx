@@ -974,7 +974,7 @@ function PlanEditor({
               onCommit={(v) => updateConfig({ sprintDays: v })}
               rule={{
                 name: "sprint length",
-                min: 1,
+                min: 0,
                 max: MAX_SPRINT_DAYS,
                 unit: " days",
                 one: " day",
