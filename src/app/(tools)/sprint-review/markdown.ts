@@ -125,8 +125,8 @@ export function toMarkdown(
       "",
       "| Measure | Points |",
       "|---|---:|",
-      `| Committed | ${numbers.committed > 0 ? fmt(numbers.committed) : "—"} |`,
-      `| Completed | ${done === null ? "—" : fmt(done)} |`
+      `| Committed | ${numbers.committed > 0 ? numbers.committed : "—"} |`,
+      `| Completed | ${done === null ? "—" : done} |`
     );
     if (numbers.sayDo) {
       lines.push(
@@ -147,12 +147,9 @@ export function toMarkdown(
     }
   }
   if (numbers.source === "stories" && backlog && backlog.total > 0) {
-    lines.push("", `Product backlog: ${fmt(backlog.done)} of ${fmt(backlog.total)} points done.`);
+    lines.push("", `Product backlog: ${backlog.done} of ${backlog.total} points done.`);
   } else if (numbers.source !== "stories" && doc.totalBacklog > 0) {
-    lines.push(
-      "",
-      `Release progress: ${fmt(doc.backlogDone)} of ${fmt(doc.totalBacklog)} points done.`
-    );
+    lines.push("", `Release progress: ${doc.backlogDone} of ${doc.totalBacklog} points done.`);
   }
   if (facts && facts.notDone.length > 0) {
     lines.push(
