@@ -30,7 +30,7 @@ type FakeResponse = {
 type Answer = FakeResponse | Response;
 type Entry = FakeResponse | Response;
 type Listener = (event: unknown) => void;
-type Special = (init?: RequestInit) => FakeResponse;
+type Special = (init?: RequestInit) => FakeResponse | Promise<FakeResponse>;
 
 const response = (name: string, more: Partial<FakeResponse> = {}): FakeResponse => ({
   name,
@@ -234,6 +234,53 @@ describe("the first page a visitor opens", () => {
     expect(await worker.offline("/planning-poker")).toBe("fresh /planning-poker");
     expect(await worker.offlineFile("framework.js")).toBe(`fresh ${chunk("framework.js")}`);
     expect(await worker.offlineFile("poker.js")).toBe(`fresh ${chunk("poker.js")}`);
+  });
+
+  it("waits for a slow chunk before offering a page offline while saving other files in parallel", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const files = Array.from({ length: 24 }, (_, i) => `chunk-${i}.js`);
+    let waiting = 0;
+    for (const file of files)
+      worker.special.set(chunk(file), async () => {
+        waiting++;
+        await gate;
+        return response(file);
+      });
+    const done = worker.tell(savePage("/sm-notebook", files));
+    try {
+      await vi.waitFor(() => expect(waiting).toBeGreaterThan(1));
+      expect(waiting).toBeLessThan(files.length);
+      expect(worker.savedPages()).toEqual([]);
+    } finally {
+      release();
+      await done;
+    }
+    expect(worker.savedPages()).toEqual([at("/sm-notebook")]);
+    expect(await worker.offlineFile(files[0])).toBe(files[0]);
+    expect(await worker.offlineFile(files[23])).toBe(files[23]);
+  });
+
+  it("keeps a working copy if a new build is missing a required asset and retries the next visit", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.special.set("/rice-scoring", deployed(1));
+    await worker.tell(savePage("/rice-scoring"));
+    worker.later(8);
+    worker.special.set("/rice-scoring", deployed(2));
+    worker.special.set(chunk("rice-2.js"), () =>
+      response("unavailable", { ok: false, status: 503 })
+    );
+    await worker.tell(savePage("/rice-scoring"));
+    expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 1");
+    worker.special.delete(chunk("rice-2.js"));
+    await worker.tell(savePage("/rice-scoring"));
+    expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
   });
 
   it("keeps its files through the weekly trim, as a page load's are kept", async () => {
