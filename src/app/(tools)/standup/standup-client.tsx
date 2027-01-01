@@ -340,6 +340,8 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
     const all = currentEntries();
     const existing = entryFor(all, values.member, values.date);
     const entry = postedEntry(values, mode, existing, Date.now());
+    const memberId = existing?.teamMemberId ?? findRosterMember(roster, values.member)?.id;
+    if (memberId) entry.teamMemberId = memberId;
     const extras = existing
       ? all.filter((e) => e.id !== existing.id && dayKey(e) === dayKey(existing))
       : [];

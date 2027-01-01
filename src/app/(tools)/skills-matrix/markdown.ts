@@ -3,6 +3,7 @@ import {
   TARGET_LEVEL_LABEL,
   proficiencyName,
   ratingOf,
+  trainingPeople,
   type SkillColumn,
   type SkillCoverage,
   type TrainingSuggestion,
@@ -89,11 +90,14 @@ export function skillsToMarkdown({
   if (pairs.length > 0 || suggestions.length > 0) {
     lines.push("## Cross-training plan", "");
     for (const p of pairs) {
-      const mentor = p.mentorId ? `with ${nameOf(p.mentorId)}` : "outside help";
+      const people = trainingPeople(p, columns);
+      const mentor = p.mentorId ? `with ${people.mentor}` : "outside help";
+      const review =
+        people.missing && !p.doneAt ? ` · plan ${pairs.indexOf(p) + 1} needs reassignment` : "";
       const due = p.due && !p.doneAt ? ` · due ${p.due}` : "";
       const done = p.doneAt ? ` · done ${p.doneAt}` : "";
       lines.push(
-        `- [${p.doneAt ? "x" : " "}] ${nameOf(p.learnerId)} learns ${skillOf(p.skillId)} to ${proficiencyName(p.toLevel)} (${mentor})${due}${done}`
+        `- [${p.doneAt ? "x" : " "}] ${people.learner} learns ${skillOf(p.skillId)} to ${proficiencyName(p.toLevel)} (${mentor})${due}${done}${review}`
       );
     }
     if (suggestions.length > 0) {

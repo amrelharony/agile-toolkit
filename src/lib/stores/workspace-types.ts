@@ -2679,6 +2679,7 @@ export interface SosEntry {
 /** One member's async daily standup update. */
 export interface AsyncUpdate {
   id: string;
+  teamMemberId?: string;
   member: string;
   /** YYYY-MM-DD (local). */
   date: ISODateString;
@@ -2698,6 +2699,7 @@ export type StandupMode = "live" | "async";
  */
 export interface StandupEntry {
   id: string;
+  teamMemberId?: string;
   member: string;
   /** YYYY-MM-DD (local). */
   date: ISODateString;
@@ -3515,6 +3517,9 @@ export type SkillsMatrixGrid = Record<string, Record<string, SkillProficiency>>;
 
 /** One cross-training pair: who learns a skill, from whom, up to which level. */
 export interface SkillsTrainingPair {
+  /** Last recorded names for a plan that outlives its roster links. */
+  formerLearnerName?: string;
+  formerMentorName?: string;
   id: string;
   skillId: string;
   /** Column id of the learner. */

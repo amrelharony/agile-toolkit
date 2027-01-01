@@ -871,6 +871,44 @@ describe("the page", () => {
     expect(stored()?.skills[0].targetPeople).toBeUndefined();
   });
 
+  it("identifies a departed learner and mentor and blocks completion even if their names are reused", () => {
+    seed(
+      doc({
+        skills: [{ id: "k8s", name: "Kubernetes" }],
+        grid: { k8s: { member_ana: 3, member_bo: 1 } },
+        training: [
+          {
+            id: "pair",
+            skillId: "k8s",
+            learnerId: "member_bo",
+            mentorId: "member_ana",
+            toLevel: 2,
+            createdAt: "",
+          },
+        ],
+      })
+    );
+    renderPage();
+    act(() => ws().removeTeamMember("member_ana"));
+    expect(screen.getByText(/Plan 1 needs reassignment/)).toBeInTheDocument();
+    const affected = screen.getByText(/Plan 1 needs reassignment/).closest("li")!;
+    expect(affected).toHaveTextContent("with Ana (former mentor)");
+    expect(screen.getAllByText(/Ana \(former mentor\)/)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    act(() => {
+      ws().removeTeamMember("member_bo");
+      ws().upsertTeamMember({ id: "another", name: "Bo" });
+    });
+    expect(screen.getByText("Bo (former learner)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Delete the pair: Bo (former learner) learns Kubernetes (plan 1)",
+      })
+    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(stored()?.training?.[0].doneAt).toBeUndefined();
+  });
+
   it("plans a suggested pair, marks it done today and reopens it with Undo", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 26, 9));

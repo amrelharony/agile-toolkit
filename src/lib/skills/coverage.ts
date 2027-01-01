@@ -315,10 +315,27 @@ export function openTraining(doc: SkillsMatrix | null | undefined): SkillsTraini
   return (doc?.training ?? []).filter((p) => !p.doneAt && skills.has(p.skillId));
 }
 
+/** Resolve a training pair by id. A new member with the same name cannot
+ * inherit it. Older entries may predate the former-name snapshot. */
+export function trainingPeople(pair: SkillsTrainingPair, columns: readonly SkillColumn[]) {
+  const find = (id: string | undefined) =>
+    id ? columns.find((c) => c.id === id || c.legacyIds.includes(id)) : undefined;
+  const learner = find(pair.learnerId),
+    mentor = find(pair.mentorId);
+  return {
+    learner:
+      learner?.name ??
+      (pair.formerLearnerName ? `${pair.formerLearnerName} (former learner)` : "Former learner"),
+    mentor:
+      mentor?.name ??
+      (pair.formerMentorName ? `${pair.formerMentorName} (former mentor)` : "Former mentor"),
+    missing: !learner || Boolean(pair.mentorId && !mentor),
+  };
+}
+
 /**
- * The open pairs whose learner is still on the matrix. Someone removed on
- * the Team page keeps their pairs in the plan (as "Someone", to delete by
- * hand), but nobody is learning the skill any more, so it isn't covered.
+ * The open pairs whose learner is still on the matrix. Removed people
+ * keep a flagged plan for review, but cannot satisfy coverage targets.
  */
 export function openTrainingFor(
   doc: SkillsMatrix | null | undefined,
@@ -539,6 +556,8 @@ export function normalizeSkillsMatrix(
         skillId: p.skillId as string,
         learnerId,
         ...(mentorId && mentorId !== learnerId ? { mentorId } : {}),
+        ...(text(p.formerLearnerName) ? { formerLearnerName: text(p.formerLearnerName) } : {}),
+        ...(text(p.formerMentorName) ? { formerMentorName: text(p.formerMentorName) } : {}),
         toLevel: isTargetLevel(p.toLevel) ? p.toLevel : CAPABLE_LEVEL,
         createdAt: typeof p.createdAt === "string" ? p.createdAt : "",
         ...(due ? { due } : {}),

@@ -283,6 +283,13 @@ describe("tool.skills_matrix lifecycle", () => {
     r = await list();
     expect(r.suggestions).toEqual([]);
 
+    const team = useWorkspaceStore.getState().teamMembers;
+    useWorkspaceStore.getState().removeTeamMember("member_bo");
+    expect(await run("complete_training", { id: pair.id })).toMatchObject({
+      done: false,
+      reason: "needs_reassignment",
+    });
+    useWorkspaceStore.setState({ teamMembers: team });
     expect(await run("complete_training", { id: pair.id, on: "2999-01-01" })).toEqual({
       done: false,
       reason: "invalid_day",

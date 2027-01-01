@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { keepPollIdentity } from "./team-identity";
+import { keepPollIdentity, standupRosterChange } from "./team-identity";
 import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
@@ -696,7 +696,11 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
     (set, get) => ({
       ...emptyWorkspace,
       setTeamName: (name) => set({ teamName: name }),
-      upsertTeamMember: (m) => set((_st) => ({ teamMembers: replaceById(_st.teamMembers, m) })),
+      upsertTeamMember: (m) =>
+        set((s) => ({
+          ...standupRosterChange(s, m.id, m),
+          teamMembers: replaceById(s.teamMembers, m),
+        })),
       removeTeamMember: (id) =>
         set((s) => {
           // Stories whose `owner` pointed at this member, OKRs whose
@@ -718,8 +722,38 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
             (o) => o.type === "card" && o.assignee === id
           );
           const next: Partial<Workspace> = {
+            ...standupRosterChange(s, id),
             teamMembers: s.teamMembers.filter((x) => x.id !== id),
           };
+          // Training assignments outlive membership. Keep their last known
+          // labels for review, without linking them to a later namesake.
+          const former = s.teamMembers.find((m) => m.id === id)?.name;
+          if (
+            former &&
+            s.skillsMatrices?.some(
+              (d) =>
+                Array.isArray(d?.training) &&
+                d.training.some((p) => p?.learnerId === id || p?.mentorId === id)
+            )
+          ) {
+            next.skillsMatrices = s.skillsMatrices.map((d) => {
+              if (
+                !Array.isArray(d?.training) ||
+                !d.training.some((p) => p?.learnerId === id || p?.mentorId === id)
+              )
+                return d;
+              return {
+                ...d,
+                training: d.training.map((p) =>
+                  p?.learnerId === id
+                    ? { ...p, formerLearnerName: former }
+                    : p?.mentorId === id
+                      ? { ...p, formerMentorName: former }
+                      : p
+                ),
+              };
+            });
+          }
           if (storiesAffected) {
             next.stories = s.stories.map((st) =>
               st.owner === id ? { ...st, owner: undefined } : st

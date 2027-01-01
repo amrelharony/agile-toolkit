@@ -1,5 +1,5 @@
 import { nameKey } from "@/lib/team/names";
-import type { TeamMember, TeamTimePerson, TeamTimePoll } from "./workspace-types";
+import type { Workspace, TeamMember, TeamTimePerson, TeamTimePoll } from "./workspace-types";
 
 /** Bind unambiguous pre-id votes while the former name is still known.
  * Do not rewrite the choices or claim a ballot already linked to someone else. */
@@ -42,4 +42,53 @@ export function keepPollIdentity(
     };
   });
   return changed ? { teamTimePolls } : {};
+}
+
+/**
+ * Standup attendance, duplicate checks and the speaking order all use
+ * display names. Update linked posts in the same write as the roster.
+ * Bind older rows while the original name is still unambiguous. Retain
+ * departed members' updates, distinguishing a new person of the same name.
+ */
+export function standupRosterChange(
+  state: Pick<Workspace, "teamMembers" | "standupEntries" | "asyncUpdates">,
+  id: string,
+  next?: TeamMember
+): Partial<Pick<Workspace, "standupEntries" | "asyncUpdates">> {
+  const previous = state.teamMembers.find((m) => m.id === id);
+  if (previous && previous.name === next?.name) return {};
+  const old = nameKey(previous?.name);
+  const unambiguous = old && !state.teamMembers.some((m) => m.id !== id && nameKey(m.name) === old);
+  const nextName = next?.name.trim();
+  const update = <T extends { member: string; teamMemberId?: string }>(list: T[] | undefined) => {
+    if (!list?.length) return;
+    let changed = false;
+    const out = list.map((entry) => {
+      if (!entry || typeof entry.member !== "string") return entry;
+      if (
+        entry.teamMemberId === id ||
+        (!entry.teamMemberId && unambiguous && nameKey(entry.member) === old)
+      ) {
+        changed = true;
+        return { ...entry, teamMemberId: id, member: nextName || entry.member };
+      }
+      if (
+        nextName &&
+        entry.teamMemberId &&
+        nameKey(entry.member) === nameKey(nextName) &&
+        !state.teamMembers.some((m) => m.id === entry.teamMemberId)
+      ) {
+        changed = true;
+        return { ...entry, member: entry.member + " (former member)" };
+      }
+      return entry;
+    });
+    return changed ? out : undefined;
+  };
+  const standupEntries = update(state.standupEntries);
+  const asyncUpdates = update(state.asyncUpdates);
+  return {
+    ...(standupEntries ? { standupEntries } : {}),
+    ...(asyncUpdates ? { asyncUpdates } : {}),
+  };
 }

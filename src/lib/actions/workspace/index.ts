@@ -3045,6 +3045,8 @@ const SkillsTrainingPairSchema = z.object({
   skillId: z.string(),
   learnerId: z.string(),
   mentorId: z.string().optional().describe("Unset = outside help."),
+  formerLearnerName: z.string().optional(),
+  formerMentorName: z.string().optional(),
   toLevel: SkillTargetLevelSchema,
   createdAt: z.string(),
   due: z.string().optional(),
@@ -4037,6 +4039,7 @@ const SosEntrySchema = z.object({
 }) as unknown as z.ZodType<SosEntry>;
 
 const AsyncUpdateSchema = z.object({
+  teamMemberId: ItemId.optional(),
   id: z.string(),
   member: z.string(),
   date: z.string(),
@@ -4047,6 +4050,7 @@ const AsyncUpdateSchema = z.object({
 }) as unknown as z.ZodType<AsyncUpdate>;
 
 const StandupEntrySchema = z.object({
+  teamMemberId: ItemId.optional(),
   id: z.string(),
   member: z.string(),
   date: z.string(),

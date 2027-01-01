@@ -21,6 +21,7 @@ import {
   isTargetLevel,
   proficiencyName,
   trainingDoneError,
+  trainingPeople,
   trainingError,
   trainingReached,
   type NewTrainingPair,
@@ -194,9 +195,10 @@ export function TrainingPlan({
   const firstControl = () => planRef.current?.querySelector<HTMLElement>("button, select");
 
   const pairRow = (p: SkillsTrainingPair) => {
-    const learner = nameOf(p.learnerId);
+    const { learner, mentor, missing } = trainingPeople(p, columns);
+    const number = pairs.indexOf(p) + 1;
     const skill = skillOf(p.skillId);
-    const reached = !p.doneAt && trainingReached(doc, p, columns);
+    const reached = !missing && !p.doneAt && trainingReached(doc, p, columns);
     const overdue = !p.doneAt && !!p.due && p.due < today;
     return (
       <li key={p.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center">
@@ -204,11 +206,14 @@ export function TrainingPlan({
           <p className={p.doneAt ? "text-sub line-through" : "text-text"}>
             <span className="font-medium">{learner}</span> learns {skill} to{" "}
             {proficiencyName(p.toLevel)}
-            <span className="text-sub">
-              {" "}
-              · {p.mentorId ? `with ${nameOf(p.mentorId)}` : "outside help"}
-            </span>
+            <span className="text-sub"> · {p.mentorId ? `with ${mentor}` : "outside help"}</span>
           </p>
+          {missing && !p.doneAt && (
+            <p className="text-xs text-warning">
+              Plan {number} needs reassignment. A participant has left the matrix. Remove this entry
+              and add a new pair.
+            </p>
+          )}
           {p.doneAt && (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-sub">
               <span aria-hidden="true">Done on</span>
@@ -254,6 +259,7 @@ export function TrainingPlan({
               type="button"
               size="sm"
               variant="outline"
+              disabled={missing}
               onClick={() => handlers.onDone(p, true)}
             >
               <CheckCircle2 aria-hidden="true" />
@@ -261,7 +267,7 @@ export function TrainingPlan({
             </Button>
           )}
           <IconButton
-            label={`Delete the pair: ${learner} learns ${skill}`}
+            label={`Delete the pair: ${learner} learns ${skill}${missing ? ` (plan ${number})` : ""}`}
             icon={<Trash2 className="h-3.5 w-3.5" />}
             className="h-8 w-8 text-sub hover:text-danger"
             data-remove-row

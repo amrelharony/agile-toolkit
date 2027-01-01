@@ -1430,6 +1430,47 @@ describe("async mode: Post for, old duplicates and Undo", () => {
     });
   });
 
+  it("counts renamed team members once and still asks to replace their existing posts", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("alice", "Alice", { today: "Pair on QA" })],
+      asyncUpdates: [LEGACY],
+    });
+    renderStandup("async");
+    act(() => {
+      ws().upsertTeamMember({ id: "m1", name: "Alice Jones" });
+      ws().upsertTeamMember({ id: "m2", name: "Bo Fox" });
+    });
+    expect(screen.getByText("Posted").previousSibling).toHaveTextContent("2");
+    expect(screen.queryByRole("button", { name: "Post for Alice Jones" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Post for Bo Fox" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Post for Cy" })).toBeVisible();
+    fireEvent.change(memberInput(), { target: { value: "Alice Jones" } });
+    fireEvent.change(todayInput(), { target: { value: "Updated plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post update" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Alice Jones/);
+    fireEvent.click(screen.getByRole("button", { name: "Replace entry" }));
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0]).toMatchObject({
+      member: "Alice Jones",
+      teamMemberId: "m1",
+      today: "Updated plan",
+    });
+    expect(ws().asyncUpdates![0]).toMatchObject({ member: "Bo Fox", teamMemberId: "m2" });
+    act(() => ws().upsertTeamMember({ id: "m1", name: "Alice Nash" }));
+    expect(stored()[0].member).toBe("Alice Nash");
+  });
+
+  it("does not transfer a former member's posted work to a new namesake", () => {
+    useWorkspaceStore.setState({
+      standupEntries: [entry("alice", "Alice", { today: "Earlier plan" })],
+    });
+    ws().removeTeamMember("m1");
+    ws().upsertTeamMember({ id: "someone-else", name: "Alice" });
+    renderStandup("async");
+    expect(screen.getByRole("button", { name: "Post for Alice" })).toBeVisible();
+    expect(stored()[0]).toMatchObject({ teamMemberId: "m1", member: "Alice (former member)" });
+  });
+
   it("never hands notes typed for someone else to the person picked", () => {
     renderStandup("async");
     fireEvent.change(memberInput(), { target: { value: "Alice" } });
