@@ -83,7 +83,13 @@ export function ShellNotices({ children }: { children: ReactNode }) {
     const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(publish) : null;
     const watch = () => {
       sizes?.disconnect();
-      const header = document.querySelector("[data-chrome='header']");
+      // Header geometry matters only while this group has a notice. Measuring empty
+      // groups when a scrollbar comes and goes can start another WebKit resize
+      // pass before the previous one has finished. The child observer below
+      // resumes tracking the header as soon as a notice appears.
+      const header = around.childElementCount
+        ? document.querySelector("[data-chrome='header']")
+        : null;
       for (const el of [around, header, ...Array.from(around.children)]) if (el) sizes?.observe(el);
       publish();
     };

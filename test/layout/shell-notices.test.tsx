@@ -121,6 +121,35 @@ describe("the notices' height, on <html>", () => {
     expect(published()).toBe("");
   });
 
+  it("only measures the header for groups with a notice, including one that appears later", async () => {
+    const view = (above: boolean, below: boolean) => (
+      <>
+        <ShellNotices>{above && <div data-h="61" />}</ShellNotices>
+        <header data-chrome="header" data-h="56" />
+        <ShellNotices>{below && <div data-h="44" />}</ShellNotices>
+      </>
+    );
+    const { rerender } = render(view(false, false));
+    const header = screen.getByRole("banner");
+    const watching = () => Sizes.all.filter((s) => s.watched.has(header));
+    expect(watching()).toHaveLength(0);
+
+    rerender(view(true, false));
+    await settled();
+    expect(watching()).toHaveLength(1);
+    expect(published()).toBe("61px");
+
+    rerender(view(false, true));
+    await settled();
+    expect(watching()).toHaveLength(1);
+    expect(published()).toBe("44px");
+
+    rerender(view(false, false));
+    await settled();
+    expect(watching()).toHaveLength(0);
+    expect(published()).toBe("");
+  });
+
   it("is there before the first paint, for a notice that is there from the start", () => {
     // Read as the page's own parts read it: in the commit that shows them.
     let first: string | undefined;
