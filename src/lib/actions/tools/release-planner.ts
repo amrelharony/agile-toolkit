@@ -26,6 +26,7 @@
  */
 
 import { z } from "zod";
+import { roundedVelocity } from "@/lib/sprints/plan";
 import { registry } from "../registry";
 import { serverGetEntity, serverListEntities } from "../server-store";
 import {
@@ -178,13 +179,13 @@ export function releaseForecast(
   weights?: number[]
 ) {
   const change = params.scopeChangePct ?? params.scopeBufferPct ?? 0;
-  // The page's scope after the change, to the tenth it forecasts; 0 when nothing is left.
+  // Use the same unrounded scope as the page. Zero means nothing is left.
   const effectiveBacklog = effectiveScope(params.backlogPoints, change) ?? 0;
   const velocities = params.velocities.filter((v) => Number.isFinite(v) && v >= 0);
   const share = (i: number) => weights?.[i] ?? 1;
   const total = velocities.reduce((sum, v, i) => sum + v * share(i), 0);
   const drawn = velocities.reduce((sum, _, i) => sum + share(i), 0);
-  const avgVelocity = drawn > 0 ? Math.round((total / drawn) * 10) / 10 : 0;
+  const avgVelocity = drawn > 0 ? roundedVelocity(total / drawn, velocities) : 0;
   const { startDate, sprintLengthDays: length, targetDate } = params;
   const datesKnown = Boolean(startDate && length);
   const options = {
@@ -363,7 +364,7 @@ registry.register({
   name: "forecast",
   category: "read",
   description:
-    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities. Pass only targetDate, or nothing, for the answer the page opens with: whatever you leave out is read from the team's data as the page reads it (the open backlog, its last 10 finished sprints put on one length, the sprint length, and the start: when the next sprint starts), and team says what was read. Your own velocities (at least 4; 0-point sprints count) must all be at sprintLengthDays' length. Returns {effectiveBacklog (after the scope change, to a tenth of a point), avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate), daysOff: {days, text} | null (working days the team's holidays take out of the sprints ahead), note (how rough the 85% and 95% answers are on under 10 sprints, or why there is no forecast: pass it on) | null, team: {backlog: {points, stories, unestimated (open stories without points: not in the forecast), inOpenSprints, skipped (the running sprint's, left to that sprint)} | null, velocities: {points, sprints (names), finishedSprints, atWorkingDays (the length the points were put on) | null} | null, change: {direction, before, after, sprint, sprintsSince} | null (the pace changed: say so, and ask again with sprintsToReplay 'change'), startDate, starts, startDatePassed (yours, when it has gone by: the default is used) | null, sprintLengthDays} | null (when both backlogPoints and velocities were given)}. Read only.",
+    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities. Pass only targetDate, or nothing, for the answer the page opens with: whatever you leave out is read from the team's data as the page reads it (the open backlog, its last 10 finished sprints put on one length, the sprint length, and the start: when the next sprint starts), and team says what was read. Your own velocities (at least 4; 0-point sprints count) must all be at sprintLengthDays' length. Returns {effectiveBacklog (after the scope change, including fractions), avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate), daysOff: {days, text} | null (working days the team's holidays take out of the sprints ahead), note (how rough the 85% and 95% answers are on under 10 sprints, or why there is no forecast: pass it on) | null, team: {backlog: {points, stories, unestimated (open stories without points: not in the forecast), inOpenSprints, skipped (the running sprint's, left to that sprint)} | null, velocities: {points, sprints (names), finishedSprints, atWorkingDays (the length the points were put on) | null} | null, change: {direction, before, after, sprint, sprintsSince} | null (the pace changed: say so, and ask again with sprintsToReplay 'change'), startDate, starts, startDatePassed (yours, when it has gone by: the default is used) | null, sprintLengthDays} | null (when both backlogPoints and velocities were given)}. Read only.",
   paramsSchema: ForecastParams,
   handler: async (params) => releaseForecastAction(browserBoards, params),
   mcpHandler: async (params, ctx) => releaseForecastAction(serverBoards(ctx.userId), params),

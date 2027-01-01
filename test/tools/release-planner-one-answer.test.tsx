@@ -95,12 +95,22 @@ describe("the velocity above the forecast", () => {
 
   it("lets a short sprint weigh what it ran, in the forecast and in its range", () => {
     const { points, weights } = replayedSprints(MIXED, 10, DEFAULT_CADENCE);
-    expect(points).toEqual([28, 30, 28, 32, 30, 46.7]);
+    expect(points.slice(0, 5)).toEqual([28, 30, 28, 32, 30]);
+    expect(points[5]).toBeCloseTo(140 / 3, 10);
     expect(weights).toEqual([10, 10, 10, 10, 10, 3]);
     // Three days in a run of 46.7 a sprint made 300 points look a sprint nearer.
     expect(simulateRelease(300, points)!.p85).toBe(10);
     expect(simulateRelease(300, points, { weights })!.p85).toBe(11);
     expect(p85Range(300, points, { weights })!.high).toBeGreaterThanOrEqual(11);
+  });
+
+  it("halves a fractional pace for both the headline and the one-week forecast", () => {
+    const tiny = finished([0.25, 0.25, 0.25, 0.25], "2026-11-02");
+    const cadence = { ...DEFAULT_CADENCE, sprintLengthDays: 7 };
+    const replayed = replayedSprints(tiny, 10, cadence);
+    expect(headlineVelocity("sprints", tiny, [], replayed).average).toBe(0.125);
+    expect(nextSprint(tiny, { cadence })?.points).toBe(0.125);
+    expect(simulateRelease(0.13, replayed.points, { weights: replayed.weights })!.p85).toBe(2);
   });
 
   it("takes a team that never works Fridays at its own four days a week", () => {
@@ -373,7 +383,7 @@ describe("tool.release_planner.forecast without the team's numbers", () => {
     );
     const { chance, deliverable } = answer.target!;
     expect(markdown()).toContain(
-      `- Chance of finishing the scope: ${Math.round(chance! * 100)}%\n- Scope the team can deliver: about ${Math.floor(deliverable!.p50)} points on a coin flip (P50), ${Math.floor(deliverable!.p85)} points to commit to (P85)`
+      `- Chance of finishing the scope: ${Math.round(chance! * 100)}%\n- Scope the team can deliver: about ${deliverable!.p50} points on a coin flip (P50), ${deliverable!.p85} points to commit to (P85)`
     );
     expect(screen.getByLabelText("Start")).toHaveValue(answer.team!.startDate);
     expect(screen.getByLabelText("Sprint length")).toHaveAttribute(

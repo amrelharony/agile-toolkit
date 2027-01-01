@@ -25,6 +25,7 @@ import {
   type StoryMapCard,
 } from "@/lib/stores/workspace-types";
 import { plural } from "@/lib/charts/chart-text";
+import { formatPoints } from "@/lib/utils/formatters";
 import { findLink } from "@/lib/handoffs/links";
 import { estimatePoints, sliceCards, sliceTotals } from "@/lib/story-map/points";
 import { isExampleId } from "@/lib/utils/example-id";
@@ -238,7 +239,7 @@ export function resizedText({ resized }: SliceScope): string | null {
   const by =
     points === 0
       ? "not at the story map's"
-      : `${plural(Math.abs(points), "point")} ${points > 0 ? "more" : "fewer"} than on the story map`;
+      : `${formatPoints(Math.abs(points))} ${points > 0 ? "more" : "fewer"} than on the story map`;
   return cards === 1
     ? `1 card counts at its backlog story's points, ${by}`
     : `${plural(cards, "card")} count at their backlog story's points, ${by}`;

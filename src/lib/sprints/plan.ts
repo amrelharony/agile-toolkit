@@ -72,6 +72,21 @@ function decimalPlaces(n: number): number {
   return Math.max(0, (dot < 0 ? 0 : base.length - dot - 1) - Number(exponent ?? 0));
 }
 
+/**
+ * Keep the usual tenth for averages of whole points. A more precise
+ * history (for example, 7.96 or 0.04 points each sprint) needs at least
+ * its own precision so the headline agrees with the forecasts below it.
+ */
+export function roundedVelocity(value: number, samples: readonly number[]): number {
+  const places = samples.reduce((n, point) => Math.max(n, decimalPlaces(point)), 1);
+  if (places > 12) return normalizedPoints(value);
+  // For a fraction of one point the next decimal can change the
+  // recommendation materially, especially after a change of sprint length.
+  if (value > 0 && value < 1) return Number(value.toPrecision(Math.max(3, places)));
+  const scale = 10 ** places;
+  return Math.round(normalizedPoints(value * scale)) / scale;
+}
+
 /** An explicit zero is sized. Blank, negative or non-finite isn't. */
 export function hasStoryPoints(story: Pick<Story, "points">): boolean {
   return typeof story.points === "number" && Number.isFinite(story.points) && story.points >= 0;

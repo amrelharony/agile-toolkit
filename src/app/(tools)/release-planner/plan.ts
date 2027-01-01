@@ -207,8 +207,7 @@ export function resolveTargetDate(
 
 /** "+10%", "−5%", "0%". */
 export function signedPct(pct: number | null): string {
-  const v = pct ?? 0;
-  const r = Math.round(v * 10) / 10;
+  const r = pct ?? 0;
   if (r === 0) return "0%";
   return `${r > 0 ? "+" : "−"}${Math.abs(r)}%`;
 }

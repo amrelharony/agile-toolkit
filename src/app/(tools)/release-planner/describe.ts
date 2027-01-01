@@ -3,6 +3,7 @@
  * name the same source, sample and counts.
  */
 
+import { formatPoints } from "@/lib/utils/formatters";
 import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
 import { formatDay, type DaysOff } from "@/lib/sprints/release-forecast";
 import { resizedText, type ResolvedScope, type SliceScope } from "./scope-source";
@@ -33,7 +34,7 @@ export function unestimatedText(scope: ResolvedScope): string {
 /** "120 points from the backlog (14 open stories, 2 without points)". */
 export function scopeText(scope: ResolvedScope): string {
   if (scope.points === null) return "Not set";
-  const pts = plural(scope.points, "point");
+  const pts = formatPoints(scope.points);
   if (scope.source === "typed") return `${pts}, typed`;
   const from =
     scope.source === "backlog" ? "the backlog" : `the story-map slice “${scope.slice?.name ?? ""}”`;
@@ -49,7 +50,7 @@ export function scopeText(scope: ResolvedScope): string {
 export function sliceDoneText({ done }: SliceScope): string | null {
   if (!done) return null;
   const cards = plural(done.cards, "card");
-  return `${plural(done.points, "point")} in ${cards} ${done.points === 1 ? "is" : "are"} done`;
+  return `${formatPoints(done.points)} in ${cards} ${done.points === 1 ? "is" : "are"} done`;
 }
 
 /** Names of the sampled sprints, shortened past six: "Sprint 1, Sprint 2 … Sprint 9". */
@@ -62,7 +63,7 @@ function sampleNames(labels: readonly string[]): string {
 export function sampleText(plan: Pick<ReleasePlan, "sample" | "velocitySource">): string {
   const { points, labels, onFile = 0 } = plan.sample;
   if (points.length === 0) return "None yet";
-  const list = points.map((p) => fmt(p)).join(", ");
+  const list = points.join(", ");
   if (plan.velocitySource !== "sprints") {
     return `${plural(points.length, "typed velocity", "typed velocities")}: ${list}`;
   }
@@ -101,7 +102,7 @@ export function headlineText(plan: Pick<ReleasePlan, "headline" | "sample">): st
     : v.count === 1
       ? last
       : `the average of ${last}`;
-  return `${fmt(v.average)} points per ${perSprintText(plan.sample)}, ${over}`;
+  return `${v.average} points per ${perSprintText(plan.sample)}, ${over}`;
 }
 
 /** "Holidays ahead are taken out: 7 working days (Dec 24, 2026 to Jan 1, 2027)." or null. */

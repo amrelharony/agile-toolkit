@@ -30,6 +30,7 @@
  */
 
 import { format } from "date-fns";
+import { normalizedPoints } from "./plan";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import {
   DEFAULT_CALENDAR,
@@ -72,11 +73,18 @@ export interface SimulationOptions {
   weights?: readonly number[];
 }
 
-/** mulberry32: a small, fast seeded generator, plenty for resampling. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0 || 0x9e3779b9;
+/**
+ * Each run gets a fixed block of the seeded mulberry32 sequence. The
+ * scope forecast can stop as soon as the work is done, while the target
+ * forecast always draws to the deadline. Starting the next run at the same
+ * place keeps their histories identical, even when the scope changes.
+ */
+function seeded(seed: number, run: number, maxSprints: number): () => number {
+  const step = 0x6d2b79f5;
+  const offset = run * Math.max(MAX_SPRINTS, maxSprints);
+  let a = ((seed >>> 0 || 0x9e3779b9) + Math.imul(step, offset)) | 0;
   return () => {
-    a = (a + 0x6d2b79f5) | 0;
+    a = (a + step) | 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
@@ -131,11 +139,8 @@ const leftOver = (scope: number) => scope * 1e-9;
 /**
  * The scope a forecast runs on: the points after the expected change (a
  * percent of them, negative for a cut). Preserve fractions when deciding
- * whether another sprint is needed. At least 0.1, so a scope never
- * rounds away; null without one (0 or less, or not a number). The page and
- * tool.release_planner.forecast both use it, so they forecast the same
- * number: the page used to round to a whole point and the action to a
- * tenth, a sprint apart on some scopes.
+ * whether another sprint is needed. The page and forecast action accept
+ * any positive scope, including a fraction smaller than one tenth.
  */
 export function effectiveScope(
   points: number | null,
@@ -143,7 +148,9 @@ export function effectiveScope(
 ): number | null {
   if (points === null || !Number.isFinite(points) || points <= 0) return null;
   const pct = changePct != null && Number.isFinite(changePct) ? changePct : 0;
-  return Math.max(0.1, Number(((points * (100 + pct)) / 100).toPrecision(15)));
+  if (pct === 0) return points;
+  const adjusted = normalizedPoints((points * (100 + pct)) / 100);
+  return adjusted > 0 ? adjusted : null;
 }
 
 export interface SprintForecast {
@@ -180,7 +187,6 @@ export function simulateRelease(
 ): SprintForecast | null {
   const { values, draw } = drawsFrom(samples, weights);
   if (!(scope > 0) || values.length === 0 || iterations < 1) return null;
-  const rng = seeded(seed);
   const runs = new Float64Array(iterations);
   let unfinished = 0;
   const neverDone = values.every((v) => v === 0);
@@ -191,6 +197,7 @@ export function simulateRelease(
       unfinished++;
       continue;
     }
+    const rng = seeded(seed, i, maxSprints);
     let left = scope;
     let sprints = 0;
     while (left > margin && sprints < maxSprints) {
@@ -266,20 +273,29 @@ export function deliverableIn(
   const asked = Math.floor(sprints);
   const n = Math.min(asked, maxSprints);
   if (values.length === 0 || !(n >= 1) || iterations < 1) return null;
-  const rng = seeded(seed);
   const sums = new Float64Array(iterations);
   for (let i = 0; i < iterations; i++) {
+    const rng = seeded(seed, i, maxSprints);
+    // Compensate for addition error over long horizons. Only the two
+    // reported totals need formatting, never the individual sprint draws.
     let sum = 0;
+    let correction = 0;
     for (let s = 0; s < n; s++) {
-      sum += draw(rng) * (shares[s] ?? 1);
+      const points = draw(rng) * (shares[s] ?? 1) - correction;
+      const next = sum + points;
+      correction = next - sum - points;
+      sum = next;
     }
     sums[i] = sum;
   }
   sums.sort();
-  // "At least X in 85% of runs" is the 15th percentile of what runs deliver.
+  // Read the nearest rank from the high end. If exactly 17 of 20 runs
+  // reach a point, a promise of one point meets the 85% threshold.
+  const atLeast = (pct: number) =>
+    normalizedPoints(sums[sums.length - Math.ceil((pct / 100) * sums.length)]);
   return {
-    p50: Math.round(rankAt(sums, 50) * 10) / 10,
-    p85: Math.round(rankAt(sums, 15) * 10) / 10,
+    p50: atLeast(50),
+    p85: atLeast(85),
     ...(asked > maxSprints ? { cappedAt: maxSprints } : {}),
   };
 }

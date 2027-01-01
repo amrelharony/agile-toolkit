@@ -14,7 +14,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { part } from "@/components/shared/page-part";
 import { changeText } from "@/lib/analytics/changepoint";
 import { coverageText, enoughData } from "@/lib/analytics/min-sample";
-import { fmt, lastOf, plural } from "@/lib/charts/chart-text";
+import { lastOf, plural } from "@/lib/charts/chart-text";
 import { AMR_NO_ESTIMATES } from "@/lib/mascot/pictures/no-estimates";
 import { simulationHistogramText } from "./chart-text";
 import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
@@ -96,12 +96,9 @@ function TargetPanel({ target, id }: { target: TargetAnswer; id: string }) {
             <div>
               <dt className="text-xs text-sub">Scope we can deliver by then</dt>
               <dd className="text-sm text-text">
-                <span className="font-data text-2xl">
-                  {fmt(Math.floor(target.deliverable.p85), 0)}
-                </span>{" "}
-                pts to commit to (P85) ·{" "}
-                <span className="font-data">{fmt(Math.floor(target.deliverable.p50), 0)}</span> on a
-                coin flip (P50)
+                <span className="font-data text-2xl">{target.deliverable.p85}</span> pts to commit
+                to (P85) · <span className="font-data">{target.deliverable.p50}</span> on a coin
+                flip (P50)
               </dd>
             </div>
           )}
@@ -273,7 +270,7 @@ export function ForecastView({
                 variant="compact"
                 label="Velocity"
                 icon={TrendingUp}
-                value={plan.headline.average === null ? "—" : `${fmt(plan.headline.average)} pts`}
+                value={plan.headline.average === null ? "—" : `${plan.headline.average} pts`}
                 hint={
                   plan.headline.count > 0
                     ? `per ${perSprintText(plan.sample)}, ${lastOf(plan.headline.count, "sprint")}`

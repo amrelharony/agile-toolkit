@@ -1,5 +1,4 @@
 import { coverageText } from "@/lib/analytics/min-sample";
-import { fmt } from "@/lib/charts/chart-text";
 import { formatDay, ITERATIONS } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan } from "./plan";
 import { headlineText, lengthText, sampleText, scopeText, startText } from "./describe";
@@ -70,7 +69,7 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
     }
     if (t.deliverable) {
       lines.push(
-        `- Scope the team can deliver: about ${fmt(Math.floor(t.deliverable.p50), 0)} points on a coin flip (P50), ${fmt(Math.floor(t.deliverable.p85), 0)} points to commit to (P85)`
+        `- Scope the team can deliver: about ${t.deliverable.p50} points on a coin flip (P50), ${t.deliverable.p85} points to commit to (P85)`
       );
       if (t.deliverable.cappedAt !== undefined) {
         lines.push(`- ${cappedSprintsNote(t.deliverable.cappedAt, t.sprints)}`);

@@ -22,7 +22,7 @@
  * carries forward), so a missed day doesn't read as a sudden drop.
  */
 
-import { addPoints } from "./plan";
+import { addPoints, roundedVelocity } from "./plan";
 import { needMore } from "@/lib/analytics/min-sample";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 import { isoDayNumber, type WorkingCalendar } from "./calendar";
@@ -389,7 +389,7 @@ export interface VelocityOptions {
 }
 
 export interface Velocity {
-  /** Mean completed points, to one decimal; null when no sprint qualifies. */
+  /** Mean completed points, retaining the sample precision. Null without a sprint. */
   average: number | null;
   /** How many sprints went into it. */
   count: number;
@@ -511,7 +511,10 @@ export function velocity(sprints: readonly Sprint[], options: VelocityOptions = 
   const points = used.map((s) => s.pointsCompleted as number);
   const unpointed = finished.length === 0 ? sprints.filter(isClosedSprint).length : 0;
   return {
-    average: points.length === 0 ? null : round1(points.reduce((a, b) => a + b, 0) / points.length),
+    average:
+      points.length === 0
+        ? null
+        : roundedVelocity(points.reduce((a, b) => a + b, 0) / points.length, points),
     count: points.length,
     points,
     sprintIds: used.map((s) => s.id),
@@ -533,8 +536,9 @@ export function rollingVelocity(
   const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   return finished.map((s, i) => {
     const used = finished.slice(w === Number.POSITIVE_INFINITY ? 0 : Math.max(0, i - w + 1), i + 1);
-    const sum = used.reduce((a, x) => a + (x.pointsCompleted as number), 0);
-    return { sprintId: s.id, average: round1(sum / used.length) };
+    const points = used.map((x) => x.pointsCompleted as number);
+    const sum = points.reduce((a, x) => a + x, 0);
+    return { sprintId: s.id, average: roundedVelocity(sum / used.length, points) };
   });
 }
 
