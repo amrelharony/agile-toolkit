@@ -225,7 +225,7 @@ const RECIPIENT_SELECT_CLASS =
 
 /** "Ana (2026-05-01 → 2026-05-07)": a shift as Log a page names it. */
 function shiftLabel(s: OncallShift): string {
-  return `${s.person} (${s.startDate} → ${s.endDate})`;
+  return `${s.person} (${s.startDate} → ${s.endDate})${s.description?.trim() ? ` — ${s.description.trim()}` : ""}`;
 }
 
 /**
@@ -372,10 +372,25 @@ export function OncallRosterClient() {
   const [pageDraft, setPageDraft] = useState<PageDraft>(emptyPageDraft);
   const [now, setNow] = useState<number>(() => Date.now());
 
-  // Re-evaluate "active shift" once a minute so the UI doesn't go stale.
+  // Align the display tick with the minute boundary, including midnight.
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      id = setTimeout(
+        () => {
+          setNow(Date.now());
+          schedule();
+        },
+        60_000 - (Date.now() % 60_000)
+      );
+    };
+    const refresh = () => setNow(Date.now());
+    schedule();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
 
   const removeShift = (id: string) => {
@@ -424,19 +439,25 @@ export function OncallRosterClient() {
   const recipient = onCall.find((s) => s.id === pageDraft.shiftId) ?? active;
 
   const logPage = () => {
-    if (!recipient) return;
+    // A throttled tab can miss a handover. Timestamp and credit the page
+    // from one click-time reading, even if the last display tick was yesterday.
+    const at = Date.now();
+    setNow(at);
+    const eligible = rankedOnCall(shiftsOnCallAt(state.shifts, at));
+    const selected = eligible.find((s) => s.id === pageDraft.shiftId) ?? eligible[0];
+    if (!selected) return;
     const page: Page = {
       id: crypto.randomUUID(),
-      shiftId: recipient.id,
-      ts: new Date(now).toISOString(),
+      shiftId: selected.id,
+      ts: new Date(at).toISOString(),
       severity: pageDraft.severity,
       description: pageDraft.description.trim() || undefined,
     };
     setState((s) => ({ ...s, pages: [...s.pages, page] }));
     log(ONCALL_ACTIONS.PAGE_LOGGED, {
       pageId: page.id,
-      shiftId: recipient.id,
-      person: recipient.person,
+      shiftId: selected.id,
+      person: selected.person,
       severity: page.severity,
       description: page.description,
     });
@@ -859,9 +880,14 @@ export function OncallRosterClient() {
                       value={recipient?.id ?? ""}
                       onChange={(e) => setPageDraft((d) => ({ ...d, shiftId: e.target.value }))}
                     >
-                      {onCall.map((s) => (
+                      {onCall.map((s, i) => (
                         <option key={s.id} value={s.id}>
                           {shiftLabel(s)}
+                          {onCall.some(
+                            (other) => other.id !== s.id && shiftLabel(other) === shiftLabel(s)
+                          )
+                            ? ` · Shift ${i + 1}`
+                            : ""}
                         </option>
                       ))}
                     </select>
