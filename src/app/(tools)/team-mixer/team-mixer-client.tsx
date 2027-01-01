@@ -22,6 +22,7 @@ import {
 } from "@/lib/team-mixer/model";
 import {
   addPeople,
+  syncMixerRoster,
   addRule,
   latestRound,
   mixNow,
@@ -108,8 +109,8 @@ export function TeamMixerClient() {
   const { log } = useHistoryLogger("team-mixer");
   const announce = useAnnounce();
   const raw = useTeamMixerStore();
-  const state = useMemo(() => normalizeMixerState(raw), [raw]);
   const roster = useTeamRoster();
+  const state = useMemo(() => syncMixerRoster(normalizeMixerState(raw), roster), [raw, roster]);
   const [ready, setReady] = useState(false);
   const [peopleNotice, setPeopleNotice] = useState<string | null>(null);
   const [mixProblem, setMixProblem] = useState<string | null>(null);
@@ -125,6 +126,13 @@ export function TeamMixerClient() {
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const stored = readMixer();
+    const linked = syncMixerRoster(stored, roster);
+    if (linked !== stored) writeMixer(linked);
+  }, [ready, roster, raw]);
 
   const latest = latestRound(state);
   const problem = settingsProblem(state);

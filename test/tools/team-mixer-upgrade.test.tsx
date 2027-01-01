@@ -275,6 +275,30 @@ describe("who is in the mix", () => {
     expect(useWorkspaceStore.getState().teamMembers).toHaveLength(4);
   });
 
+  it("carries linked people, hosts and pairing rules through a rename without rewriting earlier rounds", async () => {
+    useWorkspaceStore.setState({ teamMembers: ROSTER });
+    seed(["Ana", "Bo", "Cy", "Dee"], {
+      mode: "pairs",
+      hosts: ["Ana"],
+      rules: [{ id: "apart", kind: "apart", a: "Ana", b: "Bo" }],
+    });
+    await mount();
+    fireEvent.click(mixButton());
+    const original = state().rounds[0];
+    expect(state().people[0].teamMemberId).toBe("m1");
+    act(() => useWorkspaceStore.getState().upsertTeamMember({ ...ROSTER[0], name: "Ana Smith" }));
+    expect(state().rounds[0]).toEqual(original);
+    expect(state().hosts).toContain("Ana Smith");
+    expect(state().rules[0]).toMatchObject({ a: "Ana Smith", b: "Bo" });
+    act(() => updateMixer((s) => ({ ...s, people: s.people.filter((p) => p.name !== "Dee") })));
+    fireEvent.click(screen.getByRole("button", { name: /Add everyone on the team \(1\)/ }));
+    expect(state().people.map((p) => p.name)).toEqual(["Ana Smith", "Bo", "Cy", "Dee"]);
+    fireEvent.click(mixButton());
+    const latest = state().rounds.find((r) => r.id !== original.id)!;
+    expect(latest.groups.find((g) => g.people.includes("Ana Smith"))!.people).not.toContain("Bo");
+    expect(state().rounds.find((r) => r.id === original.id)).toEqual(original);
+  });
+
   it("adds a pasted list", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Paste a list of names" }));

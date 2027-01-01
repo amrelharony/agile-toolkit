@@ -39,6 +39,7 @@ import {
 import { cafeMoves } from "@/lib/team-mixer/cafe";
 import {
   addPeople,
+  syncMixerRoster,
   mixNow,
   settingsPreview,
   rotationNote,
@@ -165,7 +166,8 @@ function settingsOut(s: MixerState) {
 /* ── list_state ──────────────────────────────────────────────────────── */
 
 async function listState(store: MixerStore) {
-  const s = await store.read();
+  const [raw, roster] = await Promise.all([store.read(), store.roster()]);
+  const s = syncMixerRoster(raw, roster);
   const first = Math.max(0, s.rounds.length - 10);
   return {
     people: s.people.map((p) => p.name),
@@ -295,7 +297,7 @@ function mixResult(step: Extract<ReturnType<typeof mixNow>, { ok: true }>, saved
 async function makeGroups(store: MixerStore, p: MakeGroupsInput) {
   const [current, roster] = await Promise.all([store.read(), store.roster()]);
   let s: MixerState = {
-    ...current,
+    ...syncMixerRoster(current, roster),
     ...(p.mode ? { mode: p.mode } : {}),
     ...(p.groupSize !== undefined ? { split: "size" as const, size: p.groupSize } : {}),
     ...(p.groupCount !== undefined ? { split: "count" as const, count: p.groupCount } : {}),
@@ -358,7 +360,8 @@ const NextRoundParams = z.object({
 });
 
 async function nextRound(store: MixerStore, p: z.infer<typeof NextRoundParams>) {
-  const [s, roster] = await Promise.all([store.read(), store.roster()]);
+  const [raw, roster] = await Promise.all([store.read(), store.roster()]);
+  const s = syncMixerRoster(raw, roster);
   if (s.mode === "cafe") {
     if (!s.cafe) {
       return {
