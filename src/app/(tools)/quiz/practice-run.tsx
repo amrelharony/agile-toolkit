@@ -107,10 +107,13 @@ export function PracticeRun({
           return l ? (
             <Link
               href={l.href}
+              target="_blank"
+              rel="noopener noreferrer"
               className={`text-sm text-accent underline underline-offset-2 ${TOUCH_LINK}`}
             >
               {l.label}
               {l.part ? `: ${l.part}` : ""}
+              <span className="sr-only"> (opens in a new tab)</span>
             </Link>
           ) : null;
         }}
@@ -198,10 +201,13 @@ export function PracticeRun({
                       {" "}
                       <Link
                         href={l.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className={`text-accent underline underline-offset-2 ${TOUCH_LINK}`}
                       >
                         {l.label}
                         <span className="sr-only">: {q.prompt}</span>
+                        <span className="sr-only"> (opens in a new tab)</span>
                       </Link>
                     </>
                   )}

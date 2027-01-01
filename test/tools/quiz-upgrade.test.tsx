@@ -695,6 +695,9 @@ describe("drafting questions", () => {
   it("drafts without AI: nothing written until Add, then each arrives as Check this, with Undo", async () => {
     await openQuizzes(quiz({ id: "quiz_a", questions: [q("qq_1")] }));
     await click(button("Draft questions"));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     fireEvent.change(await screen.findByLabelText(/^Topic/), {
       target: { value: "Product Backlog ordering by the Product Owner" },
     });
@@ -729,6 +732,9 @@ describe("drafting questions", () => {
     const full = Array.from({ length: QUIZ_CAPS.bankItems }, (_, i) => q(`qq_${i}`));
     await openQuizzes(quiz({ id: "quiz_a", questions: full }));
     await click(button("Draft questions"));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     fireEvent.change(await screen.findByLabelText(/^Topic/), { target: { value: "Reviews" } });
     expect(button("Draft without AI")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getAllByText("This quiz is full.").length).toBeGreaterThan(0);
@@ -745,6 +751,45 @@ describe("practice", () => {
     fireEvent.change(screen.getByLabelText("Questions from"), { target: { value: id } });
     await click(button("Start practice"));
   }
+
+  it("scores a multi-tag question under the selected topic and keeps the active reading link separate", async () => {
+    const copy = q("qq_multi", {
+      tags: ["Reviews", "Quality"],
+      ref: "scrum-guide-02",
+      source: "bank",
+      checked: true,
+    });
+    useWorkspaceStore.setState({ quizBanks: [quiz({ id: "quiz_a", questions: [copy] })] });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Questions from"), { target: { value: "quiz_a" } });
+    fireEvent.change(screen.getByLabelText("Topic"), { target: { value: "Quality" } });
+    await click(button("Start practice"));
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    await screen.findByText("Question 1 of 1");
+    const wrong = copy.options.find((_, i) => i !== copy.answer[0])!;
+    await click(screen.getByRole("radio", { name: new RegExp(`${escape(wrong)}$`) }));
+    await click(button("Lock in"));
+    expect(screen.getByRole("link", { name: /Read it in the Scrum Guide/ })).toHaveAttribute(
+      "target",
+      "_blank"
+    );
+    await click(button("See your score"));
+    expect(await screen.findByRole("rowheader", { name: "Quality" })).toBeVisible();
+    expect(ws().quizRuns?.[0].questions[0]).toMatchObject({ topic: "Quality", right: 0 });
+  });
+
+  it("announces the cap and omitted count before starting a large bank", () => {
+    const questions = Array.from({ length: 53 }, (_, i) => q(`qq_${i}`));
+    useWorkspaceStore.setState({ quizBanks: [quiz({ id: "quiz_a", questions })] });
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Questions from"), { target: { value: "quiz_a" } });
+    fireEvent.change(screen.getByLabelText("How many"), { target: { value: "0" } });
+    expect(button("Start practice")).toHaveAccessibleDescription(
+      "Practice picks 50 of 53 ready questions at random. This round leaves out 3."
+    );
+  });
 
   it("plays only playable questions, then shows the score and topics, and saves the run", async () => {
     useWorkspaceStore.setState({
@@ -784,6 +829,7 @@ describe("practice", () => {
       name: /Read it in the Scrum Guide: Question qq_copy\?/,
     });
     expect(link.getAttribute("href")).toMatch(/^\/scrum-guide#sg-/);
+    expect(link).toHaveAttribute("target", "_blank");
     await click(button("Practise the missed ones"));
     expect(await screen.findByText("Question 1 of 1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: copy.prompt })).toBeInTheDocument();

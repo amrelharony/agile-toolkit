@@ -46,9 +46,10 @@ export function questionTopics(q: PracticeQuestion): string[] {
   return q.tags ?? [];
 }
 
-/** A question's first topic, for a result. */
-export function topicOf(q: PracticeQuestion): string | undefined {
-  return questionTopics(q)[0];
+/** Use the topic that put the question into this practice run, if supplied. */
+export function topicOf(q: PracticeQuestion, selected?: string | null): string | undefined {
+  const topics = questionTopics(q);
+  return (selected && topics.find((t) => lineKey(t) === lineKey(selected))) || topics[0];
 }
 
 /** The topics a pool's playable, non-poll questions name, each once, in the order they appear. */
