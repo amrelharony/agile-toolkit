@@ -175,6 +175,19 @@ describe("compareCaseByCase", () => {
     expect(compareCaseByCase(50_000, 50_010)!.pValue).toBeGreaterThan(0.9);
   });
 
+  it("refuses impossible totals and mismatched margins before offering a decision", () => {
+    const { from, to } = pair(run("v1", 0.8, 100), run("v2", 0.6, 100));
+    expect(caseByCaseText(from, to, 11, 100)).toMatch(/at most 100/);
+    for (const [a, b] of [
+      [5, 50],
+      [45, 25],
+      [0, 0],
+    ])
+      expect(caseByCaseText(from, to, a, b)).toMatch(/do not match/);
+    expect(caseByCaseText(from, to, 20, 0)).toMatch(/^v1 .*is better/);
+    expect(caseByCaseText(from, { ...to, cases: 90 }, 20, 0)).toMatch(/different case counts/);
+  });
+
   it("settles on 50 shared cases what the two scores alone can't", () => {
     // 42 and 47 right of the same 50: five gained, none lost.
     const { from, to, c } = pair(run("v1", 0.84, 50), run("v2", 0.94, 50));
@@ -182,7 +195,9 @@ describe("compareCaseByCase", () => {
     expect(caseByCaseText(from, to, 0, 5)).toBe(
       "v2 · Lime is better than v1 · Lime, case by case. Of the 5 cases where they differ, v2 · Lime got 5 right and v1 · Lime 0."
     );
-    expect(caseByCaseText(from, to, 3, 5)).toMatch(/^Too close to call/);
-    expect(caseByCaseText(from, to, 0, 0)).toMatch(/agree on every case/);
+    expect(caseByCaseText(from, to, 3, 5)).toMatch(/do not match/);
+    expect(caseByCaseText(from, to, 3, 8)).toMatch(/^Too close to call/);
+    expect(caseByCaseText(from, to, 0, 0)).toMatch(/do not match/);
+    expect(caseByCaseText(from, from, 0, 0)).toMatch(/agree on every case/);
   });
 });

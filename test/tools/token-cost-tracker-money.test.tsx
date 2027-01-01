@@ -123,6 +123,27 @@ describe("Token-Cost Tracker: sub-cent spend keeps its digits", () => {
     expect(sumShown).toBeCloseTo(Number(kpi("Total spend")!.replace("$", "")), 6);
   });
 
+  it("accepts only whole token counts and leaves fractional costs alone", () => {
+    render(<TokenCostTrackerClient />);
+    type("Feature", "Support");
+    type("Model", "QA");
+    type("Input tokens", "2.75");
+    type("Output tokens", "68.2");
+    type("Cost USD", "0.006");
+    const submit = () => fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    submit();
+    expect(screen.getByText(/Input tokens must be a whole number/)).toBeVisible();
+    type("Input tokens", "2");
+    submit();
+    expect(screen.getByText(/Output tokens must be a whole number/)).toBeVisible();
+    expect(useWorkspaceStore.getState().tokenSpend).toHaveLength(0);
+    type("Output tokens", "68");
+    submit();
+    expect(useWorkspaceStore.getState().tokenSpend).toMatchObject([
+      { inputTokens: 2, outputTokens: 68, costUsd: 0.006 },
+    ]);
+  });
+
   it("the auto-cost preview names the amount the logged row then shows", () => {
     render(<TokenCostTrackerClient />);
     type("Feature", "Search");
