@@ -137,7 +137,7 @@ describe("the votes on a deleted card", () => {
   const go = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   const cards = [card("a", "start"), card("b", "stop"), card("c", "continue")];
 
-  it("are free to use again, and Undo spends them again", () => {
+  it("restores only votes that have not been spent since the delete", () => {
     render(<Harness initial={makeBoard({ phase: "vote", cards })} />);
     voteOn("Card a", 2);
     voteOn("Card b", 1);
@@ -154,13 +154,58 @@ describe("the votes on a deleted card", () => {
     ]);
     act(() => undo.last!.revert());
     expect(latest.cards.map((c) => [c.id, c.votes])).toEqual([
-      ["a", 2],
+      ["a", 1],
       ["b", 1],
       ["c", 1],
     ]);
-    expect(latest.userVotes).toBe(4);
+    expect(latest.userVotes).toBe(3);
     // Mine to take back, as before the delete.
     expect(screen.getAllByRole("button", { name: "Take my vote back" })).toHaveLength(3);
+  });
+
+  it("keeps a re-spent round within three, including the private take-back controls", () => {
+    render(<Harness initial={makeBoard({ phase: "vote", cards, votesBy: { Sam: 0 } })} />);
+    voteOn("Card a", 3);
+    go(/Previous phase/);
+    goDelete();
+    go(/Next Phase/);
+    voteOn("Card b", 3);
+    act(() => undo.last!.revert());
+    expect(latest.cards.map((c) => c.votes)).toEqual([0, 3, 0]);
+    expect(latest.userVotes).toBe(3);
+    fireEvent.click(screen.getByRole("radio", { name: "Sam · 3 left" }));
+    voteOn("Card a", 1);
+    fireEvent.click(screen.getByRole("radio", { name: "Me (single voter)" }));
+    expect(screen.getAllByRole("button", { name: "Take my vote back" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Take my vote back" }));
+    expect(latest.cards.map((c) => c.votes)).toEqual([1, 2, 0]);
+  });
+
+  function goDelete() {
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete card" })[0]);
+  }
+
+  it("explains a counts-only tie after reload, supports Cancel and can restart the round", () => {
+    const voted = [card("a", "start", { votes: 3 }), card("b", "stop", { votes: 3 })];
+    render(<Harness initial={makeBoard({ cards: voted, votesBy: { Sami: 3, Nora: 3 } })} />);
+    goDelete();
+    const dialog = screen.getByRole("dialog", { name: "Delete and restart voting?" });
+    expect(dialog).toHaveTextContent("keeps totals only");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Cancel/ }));
+    expect(latest.cards).toEqual(voted);
+    goDelete();
+    go(/Delete and reset votes/);
+    expect(latest.votesBy).toEqual({ Sami: 0, Nora: 0 });
+    expect(latest.cards.map((c) => c.votes)).toEqual([0]);
+    act(() => undo.last!.revert());
+    expect(latest.cards).toEqual(voted);
+    expect(latest.votesBy).toEqual({ Sami: 3, Nora: 3 });
+  });
+
+  it.each(["discuss", "actions"] as const)("shows only read-only counts in %s", (phase) => {
+    render(<Harness initial={makeBoard({ phase, cards: [card("a", "start", { votes: 2 })] })} />);
+    expect(screen.queryByRole("button", { name: /vote for this card/ })).toBeNull();
+    expect(screen.getByText("2 votes")).toBeInTheDocument();
   });
 
   it("go back to the person who gave them, those on a card grouped under it too", () => {

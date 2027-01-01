@@ -297,8 +297,8 @@ export function RetroCardItem({
             </button>
           )}
 
-          {/* Vote count, read-only for participants outside the Vote phase */}
-          {!canModerate && (phase === "discuss" || phase === "actions") && (
+          {/* Vote count, read-only outside the Vote phase */}
+          {(phase === "discuss" || phase === "actions") && (
             <span className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-sub">
               <Heart
                 className={`w-3.5 h-3.5 ${
@@ -312,7 +312,7 @@ export function RetroCardItem({
           )}
 
           {/* Vote button */}
-          {(phase === "vote" || (canModerate && (phase === "discuss" || phase === "actions"))) && (
+          {phase === "vote" && (
             <button
               ref={voteRef}
               type="button"
@@ -321,14 +321,12 @@ export function RetroCardItem({
                 // The last vote turns every heart off: focus goes to taking it back.
                 focusSoon(() => (voteRef.current?.disabled ? unvoteRef.current : null));
               }}
-              disabled={!canVote && phase === "vote"}
+              disabled={!canVote}
               aria-label={`${votesLabel}, vote for this card`}
               className={`relative z-10 ${CARD_ICON_TOUCH} gap-1 px-1.5 py-0.5 rounded text-xs transition-all ${
-                phase === "vote" && canVote
+                canVote
                   ? "text-sub hover:text-accent-magenta pointer-fine:hover:bg-accent-magenta/10 cursor-pointer"
-                  : phase === "vote" && !canVote
-                    ? "text-sub cursor-not-allowed opacity-50"
-                    : "text-sub cursor-default"
+                  : "text-sub cursor-not-allowed opacity-50"
               }`}
             >
               <Heart
@@ -470,6 +468,7 @@ export function RetroCardItem({
                 item={{
                   title: card.text,
                   owner: card.assignee || undefined,
+                  due: card.dueDate,
                   sourceRef: { tool: "retro", id: card.id, doc: RETRO_CURRENT_ID },
                 }}
                 sentTo={card.sentTo}

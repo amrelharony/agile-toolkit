@@ -396,6 +396,7 @@ export function ActionRow({
           item={{
             title: a.text,
             owner: a.assignee || undefined,
+            due: a.dueDate,
             sourceRef: { tool: "retro", id: a.id, doc: a.boardId },
           }}
           sentTo={a.sentTo}

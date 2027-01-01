@@ -1081,6 +1081,25 @@ describe("edit in place and delete", () => {
     expect(screen.getByRole("button", { name: "Edit Slow reviews" })).toHaveFocus();
   });
 
+  it.each([false, true])(
+    "keeps a later resend instead of creating a duplicate on Undo (all %s)",
+    (all) => {
+      const original = row("a")!;
+      renderPage();
+      if (all) {
+        fireEvent.click(screen.getByRole("button", { name: "Delete all" }));
+        fireEvent.click(
+          within(screen.getByRole("dialog")).getByRole("button", { name: "Delete all" })
+        );
+      } else fireEvent.click(screen.getByRole("button", { name: "Delete Slow reviews" }));
+      const [, opts] = toastSpy.mock.calls[0];
+      const replacement = { ...original, id: "replacement", owner: "Riley" };
+      act(() => ws().upsertImpediment(replacement));
+      act(() => opts.action.onClick());
+      expect(rows()).toEqual([replacement]);
+    }
+  );
+
   it("deletes with Undo, pinning canvas objects back", () => {
     const pinned = {
       id: "obj-1",

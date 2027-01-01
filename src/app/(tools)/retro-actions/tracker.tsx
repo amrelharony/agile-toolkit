@@ -27,7 +27,8 @@ import { useToday } from "@/hooks/use-today";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { carriedOverCard } from "@/app/(tools)/retro/archive";
-import { restoreRemovedCards, votesFreedBy, withVotesSpent } from "@/app/(tools)/retro/helpers";
+import { withVotesSpent } from "@/app/(tools)/retro/helpers";
+import { removalVotes, restoreVotes } from "@/app/(tools)/retro/vote-undo";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, Sprint } from "@/lib/stores/workspace-types";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -443,10 +444,15 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     if (!board?.cards.some((c) => c.id === a.id)) return;
     // Undo puts it back in its place on the board, regrouping any card that
     // was grouped under it, and keeps edits made to other cards meanwhile.
-    const before = board.cards;
     const removed = new Set([a.id]);
     // The votes on it are free to use again, as when it's deleted on the board.
-    const freed = votesFreedBy(board, removed);
+    const { freed, ambiguous } = removalVotes(board, removed, {});
+    if (ambiguous && !board.archivedAt) {
+      toast.error(
+        "The board only has vote totals. Delete this card on the Retro Board to review how to restart voting."
+      );
+      return;
+    }
     // Focus moves to the next row on screen (or the one before) as this one goes.
     const at = shown.findIndex((s) => s.id === a.id);
     const neighbour = shown[at + 1] ?? shown[at - 1];
@@ -461,8 +467,8 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
       },
       revert: () => {
         write(a.boardId, (b) => ({
-          ...withVotesSpent(b, freed, 1),
-          cards: restoreRemovedCards(b.cards, before, removed),
+          ...b,
+          ...restoreVotes(b, board, removed, {}, freed, false).restored,
         }));
         setFocusId(a.id);
       },

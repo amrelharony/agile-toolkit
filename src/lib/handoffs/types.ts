@@ -83,7 +83,7 @@ export interface HandoffSource {
    */
   /** Tags a backlog story keeps: up to 5, trimmed, each at most 40 characters (a bug's "bug"). */
   tags?: string[];
-  /** When it is due, YYYY-MM-DD: a retro action keeps it as its due date. */
+  /** When it is due, YYYY-MM-DD: retro actions and impediments keep it as their due date. */
   due?: string;
   /** The product area it is in: the "bug" route keeps it. */
   area?: string;

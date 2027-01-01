@@ -61,6 +61,7 @@ import type {
   Story,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
+import { undoNote } from "@/lib/utils/undo-note";
 import { undoable } from "@/lib/utils/undoable";
 import { analyseImpediments } from "./analysis";
 import { ImpedimentsAdvanced } from "./advanced";
@@ -336,6 +337,25 @@ export function ImpedimentsClient() {
     if (hidden) focusPast(row.id);
   }
 
+  // The same action may already have been sent again from another tab.
+  // Preserve that linked replacement. A pin must never point at a missing row.
+  function restoreRemoved(rows: readonly Impediment[], pins: readonly WhiteboardObject[]) {
+    const live = useWorkspaceStore.getState().impediments ?? [];
+    const ids = new Set(live.map((i) => i.id));
+    const key = (i: Impediment) =>
+      i.sourceRef && JSON.stringify([i.sourceRef.tool, i.sourceRef.doc, i.sourceRef.id]);
+    const replacements = new Set(live.map(key).filter(Boolean));
+    const restored = new Set<string>();
+    for (const item of rows) {
+      if (ids.has(item.id) || (item.sourceRef && replacements.has(key(item)))) continue;
+      upsert(item);
+      restored.add(item.id);
+    }
+    repin(pins.filter((pin) => pin.sourceRef && restored.has(pin.sourceRef.entityId)));
+    if (restored.size < rows.length)
+      undoNote("Kept the existing impediment for work that was restored or sent again.");
+  }
+
   function remove(row: Impediment) {
     const pins = pinnedTo(new Set([row.id]));
     undoable({
@@ -344,10 +364,7 @@ export function ImpedimentsClient() {
         removeOne(row.id);
         log(IMPEDIMENT_ACTIONS.IMPEDIMENT_REMOVED, { id: row.id, title: titleOf(row) });
       },
-      revert: () => {
-        upsert(row);
-        repin(pins);
-      },
+      revert: () => restoreRemoved([row], pins),
     });
     focusPast(row.id);
   }
@@ -364,10 +381,7 @@ export function ImpedimentsClient() {
     undoable({
       label: `Deleted ${plural(rows.length, "impediment")}`,
       apply: () => rows.forEach((i) => removeOne(i.id)),
-      revert: () => {
-        rows.forEach(upsert);
-        repin(pins);
-      },
+      revert: () => restoreRemoved(rows, pins),
     });
     // The list and the button that opened the dialog are gone.
     focusSoon(logStart);
