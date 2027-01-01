@@ -65,8 +65,23 @@ const slotButtonId = (card: string, slotId: string, which: "remove" | "answers")
   `${card}-slot-${slotId}-${which}`;
 
 /** A time typed on the display clock ("YYYY-MM-DD" and "HH:MM") as an ISO instant, or null. */
-function typedStart(day: string, time: string, zone: string): string | null {
-  return wallToUtc(day, time, zone)?.toISOString() ?? null;
+function typedStart(
+  day: string,
+  time: string,
+  zone: string
+): { start: string } | { error: string } {
+  const instant = wallToUtc(day, time, zone);
+  if (!instant) return { error: "Enter a date and a time." };
+  // The interval math deliberately rounds a gap to the next valid instant.
+  // A poll is a promise of a specific time, so require an exact round trip.
+  const wall = localClock(zone, instant);
+  const [h, m] = time.split(":").map(Number);
+  if (wall.day !== day || wall.minute !== h * 60 + m) {
+    return {
+      error: `${time} does not exist in ${zoneLabel(zone)} on ${day} because the clocks change. Choose another time.`,
+    };
+  }
+  return { start: instant.toISOString() };
 }
 
 /**
@@ -162,11 +177,12 @@ function NewPoll({ ctx, onDone }: { ctx: TeamTimeCtx; onDone: () => void }) {
   };
 
   const addTyped = () => {
-    const start = typedStart(day, time, ctx.zone);
-    if (!start) {
-      setErrors({ typed: "Enter a date and a time." });
+    const typed = typedStart(day, time, ctx.zone);
+    if ("error" in typed) {
+      setErrors({ typed: typed.error });
       return;
     }
+    const { start } = typed;
     if (Date.parse(start) <= Date.now()) {
       setErrors({ typed: "A new time has to be in the future." });
       return;
@@ -225,7 +241,10 @@ function NewPoll({ ctx, onDone }: { ctx: TeamTimeCtx; onDone: () => void }) {
               max={480}
               step={15}
               value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
+              onChange={(e) => {
+                setMinutes(e.target.value);
+                setSuggested(null);
+              }}
             />
           )}
         </Field>
@@ -392,7 +411,7 @@ function PollCard({
   // Each person's answer row is under the roster's name today, or the name their row keeps.
   const names = answerNames(ctx.people, ctx.name);
   const rowOf = new Map(
-    ctx.people.map((p) => [p.id, answerRowIndex(poll.answers, names.get(p.id) ?? [])])
+    ctx.people.map((p) => [p.id, answerRowIndex(poll.answers, names.get(p.id) ?? [], p.id)])
   );
   const at = () => new Date().toISOString();
   const pickOf = (personId: string, slotId: string): TeamTimeAnswer | "" =>
@@ -402,7 +421,7 @@ function PollCard({
 
   const answer = (personId: string, slotId: string, value: TeamTimeAnswer | "") => {
     const [name = "", ...aliases] = names.get(personId) ?? [];
-    const next = withAnswer(poll, name, slotId, value || null, at(), aliases);
+    const next = withAnswer(poll, name, slotId, value || null, at(), aliases, personId);
     if (next === poll) return;
     ctx.writer.put("polls", next);
     ctx.record(TEAM_TIME_ACTIONS.POLL_ANSWERED, { pollId: poll.id, answers: next.answers.length });
@@ -413,12 +432,13 @@ function PollCard({
     let choiceKept = false;
     let kept = false;
     ctx.writer.patch("polls", poll.id, (now) => {
-      const has = (p: TeamTimePoll, name: string) => p.answers.some((a) => a.name === name);
+      const has = (p: TeamTimePoll, a: TeamTimePoll["answers"][number]) =>
+        answerRowIndex(p.answers, [a.name], a.personId) >= 0;
       // Someone whose only answers went with the change, and who answered again
       // since, still has a row: it takes the old answers in beside the new.
       const emptied = prev.answers
-        .filter((a) => has(now, a.name) && !has(saved, a.name))
-        .map((a) => ({ name: a.name, picks: {} }));
+        .filter((a) => has(now, a) && !has(saved, a))
+        .map((a) => ({ ...a, picks: {} }));
       const back = putBackDoc(
         now,
         prev,
@@ -449,7 +469,7 @@ function PollCard({
     // A poll keeps up to 50 answers: say who couldn't be added.
     const leftOut = ctx.people.filter((p) => {
       const all = names.get(p.id) ?? [];
-      return all.length > 0 && answerRowIndex(next.answers, all) < 0;
+      return all.length > 0 && answerRowIndex(next.answers, all, p.id) < 0;
     }).length;
     const note =
       leftOut > 0
@@ -523,11 +543,12 @@ function PollCard({
   };
 
   const addSlot = () => {
-    const start = typedStart(day, time, ctx.zone);
-    if (!start) {
-      setAddError("Enter a date and a time.");
+    const typed = typedStart(day, time, ctx.zone);
+    if ("error" in typed) {
+      setAddError(typed.error);
       return;
     }
+    const { start } = typed;
     const checked = validatePoll(
       {
         title: poll.title,

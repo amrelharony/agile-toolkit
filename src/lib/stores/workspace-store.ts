@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { keepPollIdentity } from "./team-identity";
 import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
@@ -1860,9 +1861,15 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
       removeKickoff: (id) =>
         set((s) => ({ kickoffs: (s.kickoffs ?? []).filter((y) => y.id !== id) })),
       upsertTeamTimePerson: (x) =>
-        set((_st) => ({ teamTimePeople: replaceById(_st.teamTimePeople ?? [], x) })),
+        set((s) => ({
+          ...keepPollIdentity(s, x.id, x),
+          teamTimePeople: replaceById(s.teamTimePeople ?? [], x),
+        })),
       removeTeamTimePerson: (id) =>
-        set((s) => ({ teamTimePeople: (s.teamTimePeople ?? []).filter((y) => y.id !== id) })),
+        set((s) => ({
+          ...keepPollIdentity(s, id),
+          teamTimePeople: (s.teamTimePeople ?? []).filter((y) => y.id !== id),
+        })),
       upsertTeamTimePoll: (x) =>
         set((_st) => ({ teamTimePolls: replaceById(_st.teamTimePolls ?? [], x) })),
       removeTeamTimePoll: (id) =>

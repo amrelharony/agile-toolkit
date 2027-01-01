@@ -6727,6 +6727,7 @@ const TeamTimePollSchema = z.object({
     .array(
       z.object({
         name: z.string().max(TOOL_TEXT_MAX.short),
+        personId: ItemId.optional(),
         picks: z
           .record(z.string().max(64), z.enum(TEAM_TIME_ANSWERS))
           .describe("Yes, maybe or no, by slot id."),

@@ -106,6 +106,7 @@ export function readPoll(raw: unknown): TeamTimePoll | null {
     .filter((a): a is Row => isRow(a) && typeof a.name === "string")
     .map((a) => ({
       name: (a.name as string).slice(0, TOOL_TEXT_MAX.short),
+      ...(typeof a.personId === "string" && a.personId ? { personId: a.personId } : {}),
       picks: Object.fromEntries(
         Object.entries(isRow(a.picks) ? a.picks : {}).filter(
           (entry): entry is [string, TeamTimeAnswer] =>

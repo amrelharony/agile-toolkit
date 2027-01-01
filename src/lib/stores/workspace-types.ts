@@ -5435,6 +5435,8 @@ export interface TeamTimeSlot {
 
 /** One person's answers to a poll, by slot id. */
 export interface TeamTimePollAnswer {
+  /** Team Time row id. Absent on older rows or answers from outside the list. */
+  personId?: string;
   /** At most "short". */
   name: string;
   picks: Record<string, TeamTimeAnswer>;

@@ -107,8 +107,8 @@ describe("answers and tallies", () => {
       names
     );
     expect(filled).toEqual([
-      { name: "lou", picks: { a: "no", b: "yes" } },
-      { name: "Noor", picks: { a: "no", b: "yes" } },
+      { personId: "london", name: "lou", picks: { a: "no", b: "yes" } },
+      { personId: "ny", name: "Noor", picks: { a: "no", b: "yes" } },
     ]);
   });
 
@@ -121,10 +121,30 @@ describe("answers and tallies", () => {
     expect(answerRowIndex(p.answers, names.get("london")!)).toBe(0);
     const filled = fillFromHours(p, [london, newYork], names);
     expect(filled).toEqual([
-      { name: "Louise", picks: { a: "no", b: "yes" } },
-      { name: "Noor", picks: { a: "no", b: "yes" } },
+      { personId: "london", name: "Louise", picks: { a: "no", b: "yes" } },
+      { personId: "ny", name: "Noor", picks: { a: "no", b: "yes" } },
     ]);
     expect(tallies({ ...p, answers: filled }).a).toEqual({ yes: 0, maybe: 0, no: 2 });
+  });
+
+  it("matches an answer to a renamed guest before any newer person with that name", () => {
+    const renamed = { ...london, name: "Lou Jones" };
+    const newcomer = { ...newYork, id: "new", name: "Lou" };
+    const rows = [newcomer, renamed];
+    const names = answerNames(rows, (id) => rows.find((p) => p.id === id)!.name);
+    const answered = poll({
+      answers: [{ personId: london.id, name: "Lou", picks: { a: "maybe" } }],
+    });
+    expect(answerRowIndex(answered.answers, ["Lou"], newcomer.id)).toBe(-1);
+    expect(answerRowIndex(answered.answers, ["Lou Jones"], renamed.id)).toBe(0);
+    const result = fillFromHours(answered, rows, names);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({
+      personId: "london",
+      name: "Lou Jones",
+      picks: { a: "maybe" },
+    });
+    expect(result[1]).toMatchObject({ personId: "new", name: "Lou", picks: { a: "no" } });
   });
 
   it("adds nobody new past the poll's 50 answers", () => {

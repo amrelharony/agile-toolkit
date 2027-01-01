@@ -330,7 +330,7 @@ describe("polls", () => {
       expect(r).toMatchObject({ recorded: true, answeredBy: ["Louise"] });
     }
     expect(ws().teamTimePolls?.[0].answers).toEqual([
-      { name: "Louise", picks: { a: "yes", b: "no" } },
+      { personId: "london", name: "Louise", picks: { a: "yes", b: "no" } },
     ]);
   });
 

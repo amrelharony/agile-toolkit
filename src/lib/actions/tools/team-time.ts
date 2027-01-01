@@ -544,16 +544,16 @@ async function recordAnswers(
   // answers recorded under the name their row keeps are theirs too.
   const { people, name } = await team(store);
   const known = answerNames(people, name);
-  const namesOf = (who: string): string[] => {
+  const namesOf = (who: string) => {
     const key = nameKey(who);
     const p = people.find((x) => known.get(x.id)?.some((n) => nameKey(n) === key));
-    return p ? (known.get(p.id) ?? [who]) : [who];
+    return { names: p ? (known.get(p.id) ?? [who]) : [who], personId: p?.id };
   };
   const newNames = new Set(
     params.answers
       .map((a) => namesOf(a.name))
-      .filter((all) => answerRowIndex(poll.answers, all) < 0)
-      .map((all) => nameKey(all[0]))
+      .filter(({ names, personId }) => answerRowIndex(poll.answers, names, personId) < 0)
+      .map(({ names, personId }) => personId ?? nameKey(names[0]))
   );
   if (poll.answers.length + newNames.size > TEAM_TIME_MAX.answers) {
     return { recorded: false, reason: "too_many_people", max: TEAM_TIME_MAX.answers };
@@ -561,8 +561,12 @@ async function recordAnswers(
   const now = nowIso();
   let next = poll;
   for (const a of params.answers) {
-    const [first, ...aliases] = namesOf(a.name);
-    for (const p of a.picks) next = withAnswer(next, first, p.slotId, p.answer, now, aliases);
+    const {
+      names: [first, ...aliases],
+      personId,
+    } = namesOf(a.name);
+    for (const p of a.picks)
+      next = withAnswer(next, first, p.slotId, p.answer, now, aliases, personId);
   }
   await store.putPoll(next);
   const t = tallies(next);
