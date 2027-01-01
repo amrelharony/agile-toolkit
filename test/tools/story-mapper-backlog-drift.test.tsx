@@ -346,19 +346,19 @@ describe("Story Mapper: a sent card changed since", () => {
     expect(screen.queryByText("Changed since sent")).toBeNull();
   });
 
-  it("reads a card estimated 0 as sent with no points, as its story got none", () => {
+  it("distinguishes a zero-point card in the story, link and last sent label", () => {
     const map = structuredClone(MAP);
     map.slices[0].cards.st[1].estimate = "0";
     useWorkspaceStore.setState({ storyMaps: [map] });
     sendReleaseA();
-    expect(storyFor("a2")?.points).toBeUndefined();
-    expect(cardById("a2")?.sentTo?.[0].sent).toEqual({ title: "A2 Receipt" });
+    expect(storyFor("a2")?.points).toBe(0);
+    expect(cardById("a2")?.sentTo?.[0].sent).toEqual({ title: "A2 Receipt", points: 0 });
 
     editCard("A2 Receipt", { title: "A2 Email receipt" });
-    expect(screen.getByText("Sent as “A2 Receipt”, no points.")).toBeInTheDocument();
+    expect(screen.getByText("Sent as “A2 Receipt”, 0 pts.")).toBeInTheDocument();
   });
 
-  it("keeps the story's points when the card's estimate becomes 0, and says why", () => {
+  it("updates an unchanged backlog estimate from 8 to 0 and can undo it", () => {
     sendReleaseA();
     // A Planning Poker write-back can leave 0 on the card (the editor's deck has none).
     act(() => {
@@ -369,20 +369,24 @@ describe("Story Mapper: a sent card changed since", () => {
     expect(screen.getByText("Sent as “A1 Pay”, 8 pts.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
-    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 8 });
-    expect(lastToast()[0]).toBe("Kept “A1 Pay” as it is in the backlog");
-    expect(lastToast()[1].description).toBe("Its 8 points stay: the card has no points to give.");
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 0 });
+    expect(cardById("a1")?.sentTo?.[0].sent).toEqual({ title: "A1 Pay", points: 0 });
+    expect(lastToast()[0]).toBe("Updated “A1 Pay” in the backlog");
+    act(() => lastToast()[1].action.onClick());
+    expect(storyFor("a1")?.points).toBe(8);
+    expect(cardById("a1")?.sentTo?.[0].sent?.points).toBe(8);
   });
 });
 
 describe("sentSnapshot", () => {
-  it("keeps the points a backlog story takes from the card: above 0 only", () => {
+  it("keeps all numeric estimates, including zero, separate from non-point labels", () => {
     expect(sentSnapshot(card("c", "Pay", { estimate: "8" }))).toEqual({ title: "Pay", points: 8 });
     expect(sentSnapshot(card("c", "Pay", { estimate: "½" }))).toEqual({
       title: "Pay",
       points: 0.5,
     });
-    for (const estimate of ["0", "XL", undefined]) {
+    expect(sentSnapshot(card("c", "Pay", { estimate: "0" }))).toEqual({ title: "Pay", points: 0 });
+    for (const estimate of ["XL", undefined]) {
       expect(sentSnapshot(card("c", "Pay", { estimate }))).toEqual({ title: "Pay" });
     }
   });
@@ -493,6 +497,21 @@ describe("storyUpdateFromCard", () => {
     expect(storyUpdateFromCard(card("c", "Saved card", { estimate: "5" }), already, sent)).toEqual({
       story: already,
       wrote: none,
+    });
+  });
+
+  it("does not replace points edited in the backlog with a card's new zero", () => {
+    const edited = story({ points: 3 });
+    expect(storyUpdateFromCard(card("c", "Pay", { estimate: "0" }), edited, sent)).toEqual({
+      story: edited,
+      wrote: none,
+      pointsKept: "changed",
+    });
+    const active = story({ status: "in_progress" });
+    expect(storyUpdateFromCard(card("c", "Pay", { estimate: "0" }), active, sent)).toEqual({
+      story: active,
+      wrote: none,
+      pointsKept: "started",
     });
   });
 
