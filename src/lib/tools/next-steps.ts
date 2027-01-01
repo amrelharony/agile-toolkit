@@ -102,6 +102,7 @@ import { RELEASE_DOC_ID } from "@/lib/releases/gates";
 import { linkedStoriesOf } from "@/lib/releases/notes";
 import { releaseNotesSteps } from "@/lib/releases/notes-steps";
 import { answeredByTest, isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
+import { isUnsized as unestimated } from "@/lib/refinement/story-state";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
 import { asyncRevealSteps, heldQueueCount } from "@/lib/estimation/async-rounds";
 import { shipEvents, shippedBetween } from "@/lib/releases/model";
@@ -412,8 +413,6 @@ function focusSprint(sprints: readonly Sprint[] | undefined): Sprint | undefined
   const s = pickDefaultSprint(real(sprints), null);
   return s && isOpenSprint(s) ? s : undefined;
 }
-
-const unestimated = (s: Story) => !(typeof s.points === "number" && s.points > 0);
 
 /** Backlog stories: not done, not planned into a sprint. */
 const inBacklog = (s: Story) => !s.sprintId && s.status !== "done";
@@ -1524,7 +1523,7 @@ const RULES: Record<string, NextStepRule<object>> = {
         steps.push({
           id: "planning-refine-imported",
           label: "Refine the stories imported from Jira",
-          detail: `${plural(unsizedImports.length, "story", "stories")} imported from the Jira CSV ${be(unsizedImports.length)} in the backlog with no points. Check them against the Definition of Ready and size them before planning.`,
+          detail: `${plural(unsizedImports.length, "story", "stories")} imported from the Jira CSV ${be(unsizedImports.length)} in the backlog with no points. Check ${unsizedImports.length === 1 ? "it" : "them"} against the Definition of Ready and size ${unsizedImports.length === 1 ? "it" : "them"} before planning.`,
           href: "/refinement",
         });
       }

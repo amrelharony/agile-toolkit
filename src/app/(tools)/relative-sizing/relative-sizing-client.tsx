@@ -513,7 +513,7 @@ export function RelativeSizingClient() {
         return {
           src: {
             title: it.title,
-            ...(points !== undefined && points > 0 ? { points } : {}),
+            ...(points !== undefined ? { points } : {}),
             sourceRef: { tool: TOOL_ID, id: it.id, doc: b.id },
           },
           links: itemLinks(b.id, it.id),

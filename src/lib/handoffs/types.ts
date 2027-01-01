@@ -25,6 +25,7 @@ import type {
   HandoffRouteId,
   ImpedimentSeverity,
   InterruptKind,
+  StoryReadiness,
 } from "@/lib/stores/workspace-types";
 
 export type { HandoffLink, HandoffRef, HandoffRouteId };
@@ -45,6 +46,8 @@ export interface HandoffSource {
   mitigation?: string;
   /** An estimate a backlog story keeps (a Planning Poker result). */
   points?: number;
+  /** Checklist saved as part of the handoff from Refinement. */
+  readiness?: StoryReadiness;
   /** Which kind of retro column a topic belongs in: a concern (the
    *  default, e.g. a red health check), an appreciation (a kudos), or a
    *  question to talk over (a comic's question for the team), which is

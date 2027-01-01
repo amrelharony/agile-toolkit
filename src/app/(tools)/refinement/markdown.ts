@@ -2,7 +2,7 @@ import { isExampleId } from "@/components/tool-frame/example-data";
 import { multiTeamLines } from "@/lib/refinement/multi-team";
 import type { MultiTeamRefinement, Story } from "@/lib/stores/workspace-types";
 import { criteriaMarkdownLines, gwtLines } from "@/lib/stories/fields";
-import { metCriteria, readinessState, type RefinementSession } from "./session";
+import { isUnsized, metCriteria, readinessState, type RefinementSession } from "./session";
 import type { Criterion, StorySave } from "./store";
 import { refinementVerdict } from "./verdict";
 
@@ -90,8 +90,7 @@ function criteriaSection(stories: readonly Story[]): string[] {
   return ["", "## Acceptance criteria", ...out];
 }
 
-const points = (s: Story) =>
-  typeof s.points === "number" && s.points > 0 ? String(s.points) : "Unsized";
+const points = (s: Story) => (isUnsized(s) ? "Unsized" : String(s.points));
 
 /** The readiness badge's words, shared by the CSV and the Markdown. */
 export const STATE_LABEL = {

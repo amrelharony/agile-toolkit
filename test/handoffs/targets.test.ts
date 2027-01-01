@@ -145,9 +145,10 @@ describe("backlog-story", () => {
     expect("notes" in buildBacklogStory(src({ description: undefined }))).toBe(false);
   });
 
-  it("keeps a positive estimate only, and caps the title", () => {
+  it("keeps a finite nonnegative estimate, including zero, and caps the title", () => {
     expect(buildBacklogStory(src({ points: 5 })).points).toBe(5);
-    expect(buildBacklogStory(src({ points: 0 })).points).toBeUndefined();
+    expect(buildBacklogStory(src({ points: 0 })).points).toBe(0);
+    expect(buildBacklogStory(src({ points: -1 })).points).toBeUndefined();
     expect(buildBacklogStory(src({ points: Number.NaN })).points).toBeUndefined();
     expect(buildBacklogStory(src({ title: "x".repeat(500) })).title).toHaveLength(STORY_TITLE_MAX);
   });

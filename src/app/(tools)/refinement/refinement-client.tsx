@@ -587,11 +587,12 @@ export function RefinementClient() {
   };
 
   const addToBacklog = (h: StorySave) => {
-    const link = sendHandoff(
+    sendHandoff(
       "backlog-story",
       {
         title: h.storyName,
         description: h.description,
+        readiness: readinessFromCheck(h),
         sourceRef: { tool: "refinement", id: h.id },
       },
       {
@@ -599,10 +600,6 @@ export function RefinementClient() {
         setLinks: (update) => useRefinementStore.getState().setCheckLinks(h.id, update),
       }
     );
-    // The new story starts from the check's ticks rather than "Not checked".
-    // Undo of the hand-off removes the story, ticks and all.
-    const created = link ? findStory(link.targetId) : undefined;
-    if (created) putStory({ ...created, readiness: readinessFromCheck(h) });
   };
 
   // The workspace's own stories by title, so a check naming one that's

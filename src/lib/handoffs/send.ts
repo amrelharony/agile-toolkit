@@ -140,8 +140,8 @@ export interface HandoffBatchItem {
  * Send several items on one route with one toast and one Undo ("Sent 3
  * to the Risk Register"). Items with a blank title, a source the route
  * can't take yet, a live link on the route or no room for the link are
- * skipped, as `sendHandoff` would skip them. Undo removes every target and link this send made, and
- * puts back any dead link a send replaced. Should a send still throw, the
+ * skipped, as `sendHandoff` would skip them. Undo removes unchanged targets
+ * and their links, keeping work edited since. Should a send still throw, the
  * ones made before it are taken back first, so none is left with no Undo;
  * so are they when an item's store refuses its link, and nothing is sent.
  * Returns the new links, in the items' order.

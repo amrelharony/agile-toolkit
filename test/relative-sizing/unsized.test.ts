@@ -21,7 +21,7 @@ describe("unsizedBacklog", () => {
     expect(UNSIZED_BATCH_MIN).toBe(5);
   });
 
-  it("keeps the backlog's stories with no points above 0, in order", () => {
+  it("keeps the backlog's stories with missing or invalid points, in order", () => {
     const stories = [
       story("a"),
       story("b", { points: 3 }),
@@ -29,7 +29,7 @@ describe("unsizedBacklog", () => {
       story("d", { points: Number.NaN }),
       story("e", { points: 0.5 }),
     ];
-    expect(unsizedBacklog(stories).map((s) => s.id)).toEqual(["a", "c", "d"]);
+    expect(unsizedBacklog(stories).map((s) => s.id)).toEqual(["a", "d"]);
   });
 
   it("leaves out work that has started or is done, stories in a sprint and the example's", () => {
@@ -48,7 +48,7 @@ describe("unsizedBacklog", () => {
   it("counts the stories Refinement lists as unsized", () => {
     // Four backlog stories with no points, two at 0 points, and one in
     // progress on the flow board with no sprint and no points: Refinement
-    // lists six, so the link and next step say six.
+    // lists four. Explicit zeroes are already estimated.
     const stories = [
       ...["a", "b", "c", "d"].map((id) => story(id)),
       story("zero-1", { points: 0 }),
@@ -58,7 +58,7 @@ describe("unsizedBacklog", () => {
       story("sprint", { status: "todo", sprintId: "sprint_1" }),
     ];
     expect(unsizedBacklog(stories)).toEqual(stories.filter(isBacklogUnsized));
-    expect(unsizedBacklog(stories)).toHaveLength(6);
+    expect(unsizedBacklog(stories)).toHaveLength(4);
   });
 
   it("is empty for no stories", () => {

@@ -106,14 +106,14 @@ describe("sprint-planning", () => {
         id: "planning-refine-imported",
         label: "Refine the stories imported from Jira",
         detail:
-          "2 stories imported from the Jira CSV are in the backlog with no points. Check them against the Definition of Ready and size them before planning.",
+          "1 story imported from the Jira CSV is in the backlog with no points. Check it against the Definition of Ready and size it before planning.",
         href: "/refinement",
       },
     ]);
     expect(
       ids("sprint-planning", {
         sprints: [sprint({ status: "planned" })],
-        stories: [jira("3", { points: 5 })],
+        stories: [jira("3", { points: 5 }), jira("4", { points: 0 })],
       })
     ).toEqual([]);
   });
