@@ -361,6 +361,10 @@ function GateEditor({
   }, [formRef]);
   return (
     <div role="group" aria-label={`Edit gate ${gate.label}`}>
+      <p className="mb-2 text-xs text-sub">
+        A change to the name or passing criteria clears manual checks on releases in planning.
+        Shipped releases keep their original checks.
+      </p>
       <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label="Gate name" error={form.errors.label} required>

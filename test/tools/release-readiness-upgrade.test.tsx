@@ -326,12 +326,15 @@ describe("a release's gates", () => {
     expect(reopened.status).toBe("planning");
     expect(reopened.shippedDate).toBeUndefined();
     expect(reopened.gateIds).toBeUndefined();
+    expect(reopened.gateSnapshot).toBeUndefined();
+    expect(shipped.gateSnapshot?.map((g) => g.id)).toEqual([...RELEASE_GATE_IDS]);
     expect(reopened.previousShips).toEqual([
       {
         shippedDate: on(-4),
         plannedDate: on(3),
         rolledBackAt: on(-3),
         gateIds: [...RELEASE_GATE_IDS],
+        gateSnapshot: shipped.gateSnapshot,
         gates: Object.fromEntries(RELEASE_GATE_IDS.map((id) => [id, false])),
         gatesOpenAtShip: 9,
       },
@@ -1407,6 +1410,27 @@ describe("the gate list, by keyboard", () => {
     fireEvent.keyDown(screen.getByLabelText(/^Gate name/), { key: "Escape" });
     expect(screen.queryByRole("group", { name: "Edit gate Beta" })).not.toBeInTheDocument();
     expect(document.activeElement).toBe(gateButton("Rename Beta"));
+  });
+
+  it("a rename only changes pending checks and leaves shipped evidence intact", () => {
+    const gates = three.slice(0, 2);
+    const draft = release({ gates: { a: true, b: true } });
+    const shipped = shipRelease({ ...draft, id: "sent", name: "v0" }, { gates }, {}, on(-1));
+    seed({ releases: [shipped, draft], gates });
+    renderPage();
+    fireEvent.click(gateButton("Rename Alpha"));
+    const editor = within(screen.getByRole("group", { name: "Edit gate Alpha" }));
+    fireEvent.change(editor.getByLabelText(/^Gate name/), { target: { value: "Translation" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save" }));
+    expect(gateResults(releases()[0], doc(), {})[0]).toMatchObject({
+      label: "Alpha",
+      passed: true,
+    });
+    expect(gateResults(releases()[1], doc(), {})[0]).toMatchObject({
+      label: "Translation",
+      passed: false,
+    });
+    expect(releases()[1].gates.b).toBe(true);
   });
 
   it("a rename keeps the meaning another tab gave the gate meanwhile", () => {

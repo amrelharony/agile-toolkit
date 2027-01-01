@@ -137,6 +137,22 @@ describe("tool.release_readiness — hotfixes and moved dates", () => {
     expect((await rowOf(v1.id)).fixedBy).toBe(v2.id);
   });
 
+  it("allows same-day fixes but rejects a circular chain of fixes", async () => {
+    useWorkspaceStore.setState({ releaseReadinesses: [] });
+    const first = await add("one", on(-1));
+    const second = await add("two", on(-1));
+    for (const r of [first, second])
+      await run("ship_release", { releaseId: r.id, shippedDate: on(-1) });
+    expect(await run("update_release", { releaseId: second.id, fixes: first.id })).toMatchObject({
+      updated: true,
+    });
+    expect(await run("update_release", { releaseId: first.id, fixes: second.id })).toMatchObject({
+      updated: false,
+      reason: expect.stringMatching(/circular/),
+    });
+    expect((await list()).stats.fixed).toBe(1);
+  });
+
   it("keeps the first planned date when update_release moves it", async () => {
     useWorkspaceStore.setState({
       releaseReadinesses: [

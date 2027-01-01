@@ -38,6 +38,7 @@ import {
   rollBackRelease,
   shipRelease,
   storedGates,
+  withTeamGates,
   withRelease,
 } from "@/lib/releases/auto-gates";
 import { RELEASE_DOC_ID, teamGates } from "@/lib/releases/gates";
@@ -54,7 +55,8 @@ import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import type { AiSource } from "@/lib/ai/task-types";
 import { AMR_DORA } from "@/lib/mascot/pictures/dora";
 import { AMR_READY_TO_GO } from "@/lib/mascot/pictures/ready-to-go";
-import { releaseStats, shipEvents, wentOut } from "@/lib/releases/model";
+import { circularFix, fixChain, releaseStats, shipEvents, wentOut } from "@/lib/releases/model";
+import { toast } from "@/lib/utils/toast";
 import { movePlan, planMoves } from "@/lib/releases/plans";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -158,6 +160,7 @@ const SHIP_FIELDS: readonly (keyof Release)[] = [
   "shippedDate",
   "rolledBackAt",
   "gateIds",
+  "gateSnapshot",
   "gates",
   "gatesOpenAtShip",
   "previousShips",
@@ -247,6 +250,10 @@ export function ReleaseReadinessClient() {
   const stats = useMemo(() => releaseStats(doc), [doc]);
   const events = useMemo(() => shipEvents(doc), [doc]);
   // What went out, newest first: the releases another one may have been a fix for.
+  const predecessors = useMemo(
+    () => new Map(doc.releases.map((r) => [r.id, r.fixes])),
+    [doc.releases]
+  );
   const shippedList = useMemo(
     () =>
       doc.releases
@@ -257,10 +264,16 @@ export function ReleaseReadinessClient() {
             .map((d) => d.slice(0, 10));
           const day = days[days.length - 1] ?? "";
           const since = days.reduce((a, b) => (b < a ? b : a), day);
-          return { id: r.id, day, since, label: `${nameOf(r)} (${dayLabel(day)})` };
+          return {
+            id: r.id,
+            day,
+            since,
+            label: `${nameOf(r)} (${dayLabel(day)})`,
+            chain: fixChain(predecessors, r.id),
+          };
         })
         .sort((a, b) => b.day.localeCompare(a.day)),
-    [doc.releases]
+    [doc.releases, predecessors]
   );
   /** The hotfix each failed release needed: its latest ship's. */
   const fixedBy = new Map(events.map((e) => [e.releaseId, e.fixedBy] as const));
@@ -380,11 +393,17 @@ export function ReleaseReadinessClient() {
   };
 
   const save = (r: Release, v: ReleaseValues) => {
+    if (v.fixes && circularFix(doc, r.id, v.fixes)) {
+      toast.error("Choose another release. This fix would create a loop.");
+      return;
+    }
     const nextRelease = applyRelease(r, v, today);
     if (nextRelease === r) return;
     write((d) => {
       const cur = currentOf(r.id, d);
-      return cur ? withRelease(d, applyRelease(cur, v, today)) : d;
+      return cur && !(v.fixes && circularFix(d, r.id, v.fixes))
+        ? withRelease(d, applyRelease(cur, v, today))
+        : d;
     });
     record(RELEASE_READINESS_ACTIONS.RELEASE_UPDATED, { releaseId: r.id, name: v.name });
     announce(`Saved “${v.name}”`);
@@ -393,7 +412,9 @@ export function ReleaseReadinessClient() {
   const toggleGate = (r: Release, gateId: string, passed: boolean) => {
     write((d) => {
       const cur = currentOf(r.id, d);
-      return cur ? withRelease(d, { ...cur, gates: { ...cur.gates, [gateId]: passed } }) : d;
+      return cur?.status === "planning"
+        ? withRelease(d, { ...cur, gates: { ...cur.gates, [gateId]: passed } })
+        : d;
     });
     record(RELEASE_READINESS_ACTIONS.GATE_TOGGLED, { releaseId: r.id, gate: gateId, passed });
     announce(`${labelOf(gateId)} ${passed ? "passed" : "open again"} on ${nameOf(r)}`);
@@ -401,7 +422,17 @@ export function ReleaseReadinessClient() {
 
   const ship = (r: Release, day: string, fixes?: string) => {
     if (r.status !== "planning") return;
+    if (fixes && circularFix(doc, r.id, fixes)) {
+      toast.error("Choose another release. This fix would create a loop.");
+      return;
+    }
     const shipped = shipRelease(r, doc, releaseChecks(r, flags, dod, today, stories), day, fixes);
+    if (growsPastRow(doc, shipped)) {
+      toast.error(
+        "The shipment will not fit. Back up your data and shorten release notes before shipping."
+      );
+      return;
+    }
     const open = shipped.gatesOpenAtShip ?? 0;
     move(
       r,
@@ -545,7 +576,7 @@ export function ReleaseReadinessClient() {
   };
 
   const setGates = (fn: (list: ReleaseGateDef[]) => ReleaseGateDef[]) =>
-    write((d) => ({ ...d, gates: fn(storedGates(d)) }));
+    write((d) => withTeamGates(d, fn(storedGates(d))));
   const gatesChanged = (what: string) => {
     record(RELEASE_READINESS_ACTIONS.GATES_CHANGED, { change: what });
     announce(what);
@@ -764,7 +795,7 @@ export function ReleaseReadinessClient() {
                   verdict={verdicts.get(release.id) ?? ""}
                   unfinished={unfinishedText(withStories(release), notesStories)}
                   linkedFlags={flags.filter((f) => f.releaseId === release.id)}
-                  fixable={shippedList.filter((x) => x.id !== release.id)}
+                  fixable={shippedList.filter((x) => !x.chain.has(release.id))}
                   fixedBy={fixedBy.get(release.id)}
                   today={today}
                   preview={preview}

@@ -350,6 +350,7 @@ export function shipRelease(
     shippedDate,
     ...(fixes ? { fixes } : {}),
     gateIds: defs.map((g) => g.id),
+    gateSnapshot: snapshotOf(defs),
     gates,
     gatesOpenAtShip: defs.filter((g) => !gates[g.id]).length,
   };
@@ -378,10 +379,20 @@ export function reopenRelease(
   doc?: Pick<ReleaseReadiness, "gates">,
   now?: Date
 ): Release {
-  const { shippedDate, rolledBackAt, gateIds, gatesOpenAtShip, plans, fixes, ...rest } = release;
+  const {
+    shippedDate,
+    rolledBackAt,
+    gateIds,
+    gateSnapshot,
+    gatesOpenAtShip,
+    plans,
+    fixes,
+    ...rest
+  } = release;
   if (!wentOut(release) || !shippedDate) {
     return { ...rest, ...(plans ? { plans } : {}), status: "planning" };
   }
+  const frozen = gateSnapshot ?? snapshotOf(gatesOf(release, doc));
   const ship: ReleaseShip = {
     shippedDate,
     ...(typeof release.plannedDate === "string" && release.plannedDate
@@ -391,6 +402,7 @@ export function reopenRelease(
     ...(fixes ? { fixes } : {}),
     ...(release.status === "rolled_back" ? { rolledBackAt: rolledBackAt ?? shippedDate } : {}),
     ...(gateIds ? { gateIds: [...gateIds] } : {}),
+    gateSnapshot: frozen,
     gates: { ...(release.gates ?? {}) },
     ...(gatesOpenAtShip !== undefined ? { gatesOpenAtShip } : {}),
     ...(now ? { reopenedAt: now.toISOString() } : {}),
@@ -399,8 +411,12 @@ export function reopenRelease(
   const auto = new Set(
     [...gatesOf(release, doc), ...teamGates(doc)].filter((g) => g.auto).map((g) => g.id)
   );
+  const old = new Map(frozen.map((g) => [g.id, g]));
+  const current = new Map(teamGates(doc).map((g) => [g.id, g]));
   const ticks = Object.fromEntries(
-    Object.entries(release.gates ?? {}).filter(([id]) => !auto.has(id))
+    Object.entries(release.gates ?? {}).filter(
+      ([id]) => !auto.has(id) && (!doc || sameGate(old.get(id), current.get(id)))
+    )
   );
   return {
     ...rest,
@@ -430,6 +446,19 @@ export function storedGates(doc: Pick<ReleaseReadiness, "gates"> | undefined): R
   );
 }
 
+function snapshotOf(defs: readonly ReleaseGateDef[]): ReleaseGateDef[] {
+  return defs.map((g) => ({ ...describedGate(g) }));
+}
+
+function sameGate(a?: ReleaseGateDef, b?: ReleaseGateDef) {
+  if (!a || !b) return a === b;
+  return (
+    a.label.trim() === b.label.trim() &&
+    (describedGate(a).description ?? "").trim() === (describedGate(b).description ?? "").trim() &&
+    a.auto === b.auto
+  );
+}
+
 /**
  * `doc` with `next` as the team's gate list. A gate left out of `next` is
  * kept, archived, at the end: a shipped release that froze it still names it.
@@ -442,7 +471,25 @@ export function withTeamGates(
   const dropped = storedGates(doc)
     .filter((g) => !ids.has(g.id))
     .map((g) => ({ ...g, archived: true }));
-  return { ...doc, gates: [...next.map((g) => ({ ...g })), ...dropped] };
+  const gates = [...next.map((g) => ({ ...g })), ...dropped];
+  const prior = new Map(storedGates(doc).map((g) => [g.id, g]));
+  const changed = new Set(gates.filter((g) => !sameGate(prior.get(g.id), g)).map((g) => g.id));
+  if (!changed.size) return { ...doc, gates };
+  // Freeze the last known definition for older ships before the first edit.
+  const legacy = (s: Pick<ReleaseShip, "gateIds" | "gateSnapshot">) =>
+    s.gateSnapshot ?? snapshotOf(gatesOf({ status: "shipped", gateIds: s.gateIds }, doc));
+  const releases = doc.releases.map((r) => {
+    const updated = { ...r };
+    if (r.previousShips)
+      updated.previousShips = r.previousShips.map((s) => ({ ...s, gateSnapshot: legacy(s) }));
+    if (wentOut(r)) updated.gateSnapshot = legacy(r);
+    else if (r.status === "planning") {
+      updated.gates = { ...r.gates };
+      for (const id of Array.from(changed)) delete updated.gates[id];
+    }
+    return updated;
+  });
+  return { ...doc, gates, releases };
 }
 
 /**

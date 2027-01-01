@@ -66,7 +66,7 @@ import {
   isMovedMarker,
 } from "@/lib/dod/model";
 import { RELEASE_DOC_ID, gatesOf, teamGates } from "@/lib/releases/gates";
-import { releaseStats, shipEvents } from "@/lib/releases/model";
+import { circularFix, releaseStats, shipEvents } from "@/lib/releases/model";
 import { movePlan, planMoves } from "@/lib/releases/plans";
 import {
   describedGate,
@@ -263,7 +263,7 @@ async function listState(store: ReleaseStore) {
       ...stats,
       skippedByGate: stats.skippedByGate.map((g) => ({
         ...g,
-        label: labels.get(g.gateId) ?? g.gateId,
+        label: g.label ?? labels.get(g.gateId) ?? g.gateId,
       })),
       /** The page quotes % on time and the average only from this many ships. */
       minShipsForRates: MIN_SAMPLE.average,
@@ -450,6 +450,7 @@ registry.register({
 /** Why `fixes` can't be the release that `r`, out on `day`, was a fix for; null when it can. */
 function fixesError(doc: ReleaseReadiness, r: Release, fixes: string, day?: string): string | null {
   if (fixes === r.id) return "A release can't be a fix for itself.";
+  if (circularFix(doc, r.id, fixes)) return "The hotfix would create a circular chain of releases.";
   const ships = shipEvents(doc).filter((e) => e.releaseId === fixes);
   if (ships.length === 0) return "fixes must be the id of a release that went out.";
   if (day && !ships.some((e) => e.shippedDate.slice(0, 10) <= day))
@@ -488,10 +489,15 @@ async function ship(store: ReleaseStore, params: z.infer<typeof shipParams>) {
   const dateError = shipDateError(day, today);
   if (dateError) return { shipped: false as const, reason: dateError };
   const fixes = params.fixes || r.fixes;
-  const fixesWrong = params.fixes ? fixesError(doc, r, params.fixes, day) : null;
+  const fixesWrong = fixes ? fixesError(doc, r, fixes, day) : null;
   if (fixesWrong) return { shipped: false as const, reason: fixesWrong };
   const checksOf = await checker(store, today);
   const next = shipRelease(r, doc, checksOf(r), day, fixes);
+  if (growsPastRow(doc, next))
+    return {
+      shipped: false as const,
+      reason: "The shipment is too large to sync. Shorten release notes first.",
+    };
   await store.putDoc(withRelease(doc, next));
   const labels = gateLabels(doc);
   return {

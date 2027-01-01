@@ -176,7 +176,7 @@ function skippedMost(stats: ReleaseStats, labelOf: (gateId: string) => string): 
   );
   if (most.length === 0) return "no gate was skipped";
   if (most.length > 3) return `${most.length} gates tie as the most skipped`;
-  return `${listAnd(most.map((g) => labelOf(g.gateId)))} ${most.length === 1 ? "is" : "are"} skipped most`;
+  return `${listAnd(most.map((g) => g.label ?? labelOf(g.gateId)))} ${most.length === 1 ? "is" : "are"} skipped most`;
 }
 
 /** Shown with the % on time while it's hidden. */

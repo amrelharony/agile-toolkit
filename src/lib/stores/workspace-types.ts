@@ -1549,6 +1549,7 @@ export interface ReleaseShip {
   rolledBackAt?: string;
   /** The gates that applied, frozen at ship. */
   gateIds?: string[];
+  gateSnapshot?: ReleaseGateDef[];
   gates?: Record<string, boolean>;
   gatesOpenAtShip?: number;
   /** When the release was reopened after this ship (ISO time): notes saved before it were written for this ship. */
@@ -1568,6 +1569,8 @@ export interface Release {
   description?: string;
   /** The gates that applied, frozen at ship (absent: the built-in `RELEASE_GATE_IDS`). */
   gateIds?: string[];
+  /** Definitions at shipment. An id alone cannot preserve a renamed gate. */
+  gateSnapshot?: ReleaseGateDef[];
   /** When it was rolled back (YYYY-MM-DD). */
   rolledBackAt?: string;
   /** Earlier ships, oldest first, kept when a shipped release is reopened. */

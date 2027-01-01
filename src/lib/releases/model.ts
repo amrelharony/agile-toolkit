@@ -7,7 +7,7 @@
 
 import type { Release, ReleaseReadiness } from "@/lib/stores/workspace-types";
 import { isoDayNumber } from "@/lib/sprints/calendar";
-import { gatesOf } from "./gates";
+import { gatesOf, teamGates } from "./gates";
 import { planMoves } from "./plans";
 
 /**
@@ -58,6 +58,7 @@ interface Ship {
   rolledBack: boolean;
   rolledBackAt?: string;
   gateIds?: string[];
+  gateSnapshot?: Release["gateSnapshot"];
   gates: Record<string, boolean>;
   gatesOpenAtShip?: number;
 }
@@ -73,6 +74,7 @@ function shipsOf(r: Release): Ship[] {
     rolledBack: Boolean(s.rolledBackAt),
     rolledBackAt: s.rolledBackAt,
     gateIds: s.gateIds,
+    gateSnapshot: s.gateSnapshot,
     gates: s.gates ?? {},
     gatesOpenAtShip: s.gatesOpenAtShip,
   }));
@@ -85,6 +87,7 @@ function shipsOf(r: Release): Ship[] {
       rolledBack: r.status === "rolled_back",
       rolledBackAt: r.rolledBackAt,
       gateIds: r.gateIds,
+      gateSnapshot: r.gateSnapshot,
       gates: r.gates ?? {},
       gatesOpenAtShip: r.gatesOpenAtShip,
     });
@@ -92,12 +95,31 @@ function shipsOf(r: Release): Ship[] {
   return ships.filter((s) => Boolean(s.shippedDate));
 }
 
+/** A chain of current fixes may never lead back to the release being edited. */
+export function fixChain(predecessors: ReadonlyMap<string, string | undefined>, fixes: string) {
+  const seen = new Set<string>();
+  let current: string | undefined = fixes;
+  while (current) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    current = predecessors.get(current);
+  }
+  return seen;
+}
+
+export function circularFix(doc: ReleaseReadiness, id: string, fixes: string): boolean {
+  return fixChain(new Map(doc.releases.map((r) => [r.id, r.fixes])), fixes).has(id);
+}
+
 /** Every ship, oldest first by ship date. */
 export function shipEvents(doc: ReleaseReadiness | undefined): ShipEvent[] {
   const events: ShipEvent[] = [];
   for (const r of doc?.releases ?? []) {
     for (const ship of shipsOf(r)) {
-      const defs = gatesOf({ status: "shipped", gateIds: ship.gateIds }, doc);
+      const defs = gatesOf(
+        { status: "shipped", gateIds: ship.gateIds, gateSnapshot: ship.gateSnapshot },
+        doc
+      );
       const skipped = defs.filter((g) => !ship.gates[g.id]).map((g) => g.id);
       const plan = planMoves(ship, ship.shippedDate);
       events.push({
@@ -118,12 +140,23 @@ export function shipEvents(doc: ReleaseReadiness | undefined): ShipEvent[] {
   }
   events.sort((a, b) => a.shippedDate.localeCompare(b.shippedDate));
   // A fix marks the last ship of the release it names, up to its own day.
+  const predecessor = new Map<ShipEvent, ShipEvent>();
   for (const fix of events) {
     if (!fix.fixes) continue;
     const failed = events
       .filter((e) => e.releaseId === fix.fixes && day(e.shippedDate) <= day(fix.shippedDate))
       .pop();
-    if (failed && !failed.fixedBy) {
+    // Older imports can contain loops. Count only links that do not close
+    // a cycle, using actual shipments so a reopened release is distinct.
+    if (!failed) continue;
+    let cursor: ShipEvent | undefined = failed;
+    while (cursor && cursor !== fix) cursor = predecessor.get(cursor);
+    if (cursor === fix) {
+      delete fix.fixes;
+      continue;
+    }
+    predecessor.set(fix, failed);
+    if (!failed.fixedBy) {
       failed.fixedBy = { releaseId: fix.releaseId, name: fix.name, shippedDate: fix.shippedDate };
     }
   }
@@ -188,20 +221,26 @@ export interface ReleaseStats extends OnTimeRate {
   /** Mean gates still open at ship; null with no ships. */
   avgGatesOpen: number | null;
   /** How often each gate was open at ship, out of the ships it applied to; most skipped first. */
-  skippedByGate: { gateId: string; skipped: number; of: number }[];
+  skippedByGate: { gateId: string; label?: string; skipped: number; of: number }[];
 }
 
 /** The numbers Release Readiness shows, over every ship. */
 export function releaseStats(doc: ReleaseReadiness | undefined): ReleaseStats {
   const events = shipEvents(doc);
-  const tally = new Map<string, { skipped: number; of: number }>();
+  const labels = new Map(teamGates(doc).map((g) => [g.id, g.label]));
+  const tally = new Map<string, ReleaseStats["skippedByGate"][number]>();
   for (const r of doc?.releases ?? []) {
     for (const ship of shipsOf(r)) {
-      for (const g of gatesOf({ status: "shipped", gateIds: ship.gateIds }, doc)) {
-        const t = tally.get(g.id) ?? { skipped: 0, of: 0 };
+      for (const g of gatesOf(
+        { status: "shipped", gateIds: ship.gateIds, gateSnapshot: ship.gateSnapshot },
+        doc
+      )) {
+        const key = JSON.stringify([g.id, g.label]);
+        const label = ship.gateSnapshot && labels.get(g.id) !== g.label ? { label: g.label } : {};
+        const t = tally.get(key) ?? { gateId: g.id, ...label, skipped: 0, of: 0 };
         t.of++;
         if (!ship.gates[g.id]) t.skipped++;
-        tally.set(g.id, t);
+        tally.set(key, t);
       }
     }
   }
@@ -209,8 +248,8 @@ export function releaseStats(doc: ReleaseReadiness | undefined): ReleaseStats {
     ...onTimeRate(events),
     avgGatesOpen:
       events.length === 0 ? null : events.reduce((a, e) => a + e.gatesOpen, 0) / events.length,
-    skippedByGate: Array.from(tally.entries())
-      .map(([gateId, t]) => ({ gateId, ...t }))
-      .sort((a, b) => b.skipped - a.skipped || a.gateId.localeCompare(b.gateId)),
+    skippedByGate: Array.from(tally.values()).sort(
+      (a, b) => b.skipped - a.skipped || a.gateId.localeCompare(b.gateId)
+    ),
   };
 }

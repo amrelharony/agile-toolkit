@@ -28,7 +28,7 @@ export function skippedRows(
   stats: ReleaseStats,
   labelOf: (gateId: string) => string
 ): SkippedRow[] {
-  return stats.skippedByGate.map((g) => ({ ...g, label: labelOf(g.gateId) }));
+  return stats.skippedByGate.map((g) => ({ ...g, label: g.label ?? labelOf(g.gateId) }));
 }
 
 export function skippedChartText(rows: readonly SkippedRow[]): ChartText {
