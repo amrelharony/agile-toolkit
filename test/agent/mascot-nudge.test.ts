@@ -152,6 +152,34 @@ describe("controlsUnder", () => {
     expect(controlsUnder(plate, input()).map((c) => c.control)).toEqual([history]);
     expect(elementsFromPoint).toHaveBeenCalledTimes(15);
   });
+  it("keeps the 16 px remove action on Model Migration clear with a mouse", () => {
+    setup();
+    const remove = control("button", { left: 1201, top: 786, width: 16, height: 16 });
+    for (const home of [
+      { left: 1164, top: 761, width: 109, height: 46 },
+      { left: 1177, top: 684, width: 58, height: 122 },
+    ]) {
+      const desktop = input({
+        home,
+        viewport: { width: 1280, height: 810, minTop: 56 },
+        finePointer: true,
+        allowFlip: false,
+      });
+      expect(controlsUnder(home, desktop).map((c) => c.control)).toEqual([remove]);
+      const move = chooseNudge(desktop);
+      expect(move.flip).toBe(false);
+      expect(move.lift).toBeGreaterThan(0);
+      expect(controlsUnder(placeRect(home, move, "bottom", 1280), desktop)).toEqual([]);
+    }
+  });
+
+  it("bounds the mouse hit tests even with oversized launcher text", () => {
+    setup();
+    const large = { left: 0, top: 0, width: 300, height: 180 };
+    expect(controlsUnder(large, input({ finePointer: true }))).toEqual([]);
+    expect(elementsFromPoint.mock.calls.length).toBeLessThanOrEqual(100);
+  });
+
   it("finds a small focused button that lies between the sampled points", () => {
     setup();
     // An "x" of 14 px, below one row of points and above the next.

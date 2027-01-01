@@ -1412,6 +1412,7 @@ function useStepAside({
         current,
         edge: side,
         allowFlip: flip && (!desktop || !!shown),
+        finePointer: desktop && !shown,
         viewport: { width: vw, height: vh, minTop: Math.max(0, header?.bottom ?? 0) },
         insets,
         elementsFromPoint: (x, y) => document.elementsFromPoint(x, y),
