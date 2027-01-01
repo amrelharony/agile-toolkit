@@ -185,6 +185,32 @@ describe("Capacity Planner — Sync from team", () => {
     expect(screen.queryByRole("button", { name: /Sync from team/ })).toBeNull();
   });
 
+  it("flags over-allocation to the same member after sync without dropping split rows", () => {
+    seed(
+      [
+        row("r1", "Ana", { teamMemberId: "t1", availability: 50 }),
+        row("r2", "Ana", { teamMemberId: "t1", availability: 100 }),
+      ],
+      ROSTER
+    );
+    render(<CapacityPlannerClient />);
+    fireEvent.click(screen.getByRole("button", { name: /Sync from team/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Ana has 150% availability across 2 rows");
+    expect(plan()?.members.filter((m) => m.teamMemberId === "t1")).toHaveLength(2);
+  });
+
+  it("accepts an intentional split within the allocation", () => {
+    seed(
+      [
+        row("r1", "Ana", { teamMemberId: "t1", availability: 40 }),
+        row("r2", "Ana", { teamMemberId: "t1", availability: 60 }),
+      ],
+      ROSTER
+    );
+    render(<CapacityPlannerClient />);
+    expect(screen.queryByText(/across 2 rows/)).toBeNull();
+  });
+
   it("sets teamMemberId, adds missing rows, deletes none; syncing again changes nothing", () => {
     const original = [row("r1", "ANA", { daysOff: 1 }), row("r2", "Dee")];
     seed(original, ROSTER);

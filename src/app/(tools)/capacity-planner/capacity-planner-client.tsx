@@ -93,6 +93,7 @@ import { MemberAddForm, MemberRow } from "./member-row";
 import {
   MAX_SPRINT_DAYS,
   capacityVerdict,
+  allocationWarnings,
   configPutBack,
   emptyPlan,
   fmt,
@@ -678,6 +679,7 @@ function PlanEditor({
   // count (a blank row is nobody), as Sprint Planning does.
   const counted = useMemo(() => countedPlan(plan), [plan]);
   const summary = useMemo(() => planCapacity(counted), [counted]);
+  const warnings = useMemo(() => allocationWarnings(counted.members), [counted]);
   const breakdown = useMemo(() => hoursBreakdown(counted), [counted]);
   const hoursById = useMemo(
     () => new Map(summary.perMember.map((m) => [m.id, m.effectiveHours])),
@@ -729,6 +731,7 @@ function PlanEditor({
       [
         sprint ? `Sprint Capacity Planner — ${sprint.name}` : "Sprint Capacity Planner",
         `Sprint: ${config.sprintDays} days | Ceremony: ${config.ceremonyOverhead}% | Focus: ${config.focusFactor} | Hours/day: ${config.hoursPerDay}`,
+        ...warnings,
         "",
         ...counted.members.map((m) => {
           const off = appliedDaysOff(m, counted.config);
@@ -737,7 +740,7 @@ function PlanEditor({
         "",
         `Total Capacity: ${summary.totalHours} hours`,
       ].join("\n"),
-    [sprint, config, counted, hoursById, summary]
+    [sprint, config, counted, hoursById, summary, warnings]
   );
 
   const markdown = useMemo(
@@ -919,6 +922,16 @@ function PlanEditor({
       {hasExampleItems(members) && <ExampleNotice onClear={clearExample} />}
       <div ref={exportRef} className="space-y-6">
         {teamFirst && team}
+        {warnings.length > 0 && (
+          <div
+            role="alert"
+            className="space-y-1 rounded-md border border-warning p-3 text-sm text-warning"
+          >
+            {warnings.map((warning, i) => (
+              <p key={i}>{warning}</p>
+            ))}
+          </div>
+        )}
 
         {/* ---- Summary ---- */}
         {/* Two to a row on a phone: one column stacked four tiles, 855 px. */}
@@ -974,7 +987,7 @@ function PlanEditor({
               onCommit={(v) => updateConfig({ sprintDays: v })}
               rule={{
                 name: "sprint length",
-                min: 0,
+                min: 1,
                 max: MAX_SPRINT_DAYS,
                 unit: " days",
                 one: " day",

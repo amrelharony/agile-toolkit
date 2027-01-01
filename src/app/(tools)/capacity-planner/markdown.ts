@@ -6,7 +6,14 @@ import {
   planCapacity,
   type ForecastContext,
 } from "@/lib/sprints/capacity";
-import { capacityVerdict, fmt, forecastSentence, hoursBreakdown, interruptionLabel } from "./model";
+import {
+  allocationWarnings,
+  capacityVerdict,
+  fmt,
+  forecastSentence,
+  hoursBreakdown,
+  interruptionLabel,
+} from "./model";
 
 /** "18 Oct 2026" */
 function mdDate(d: Date): string {
@@ -60,6 +67,8 @@ export function toMarkdown(
 
   const lines = [title, ""];
   if (sprintName) lines.push(`**For:** ${cell(sprintName)}`, "");
+  for (const warning of allocationWarnings(plan.members))
+    lines.push(`**Check availability** ${cell(warning)}`, "");
   lines.push(
     `**Sprint:** ${config.sprintDays} days · ${config.hoursPerDay} h/day · focus factor ${config.focusFactor} · ceremony overhead ${config.ceremonyOverhead}%`,
     "",
