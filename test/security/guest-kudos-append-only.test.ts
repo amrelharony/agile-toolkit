@@ -92,6 +92,17 @@ beforeEach(() => {
 });
 
 describe("guest kudos append-only write", () => {
+  it.each([
+    ["23503", "kudos.invalid_reply", "invalid_reply"],
+    ["42501", "kudos.invalid_profile", "invalid_profile"],
+  ])("reports a stale card reference without details (%s)", async (code, message, error) => {
+    h.insertResult = { error: { code, message } };
+    const res = await POST(req(kudosBody("kud_new")) as never);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error });
+    expect(h.inserts).toHaveLength(1);
+  });
+
   it("INSERTs a brand-new kudos (no existing row)", async () => {
     const res = await POST(req(kudosBody("kud_new")) as never);
     expect(res.status).toBe(200);

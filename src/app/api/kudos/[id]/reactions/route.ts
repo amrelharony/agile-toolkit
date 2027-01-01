@@ -1,24 +1,14 @@
 /**
- * Owner-side reaction append (Phase 5 surface; the endpoint ships in
- * Phase 1 so the cloud schema + RPC are exercised end-to-end).
+ * POST /api/kudos/[id]/reactions { emoji }
  *
- *   POST /api/kudos/[id]/reactions { emoji }
- *
- * Delegates to the `kudos_add_reaction` SECURITY DEFINER RPC defined in
- * migration 0016 — that's the same code path the guest route will use,
- * so reaction-cap enforcement and idempotency live in ONE place.
- *
- * Owners react as themselves; we resolve their owner-side squad-profile
- * to attribute the row. If the owner has no squad profile (no squads
- * yet) the reaction is attributed to a synthetic owner identity — the
- * RPC requires SOME profile uuid so we pass the owner's `auth.uid()`
- * directly; the RPC tolerates any uuid that satisfies its type check.
+ * Owners react with their authenticated id. The database checks both the
+ * owner and the reacting identity and appends the reaction atomically.
  */
 
 import type { NextRequest } from "next/server";
 import { requireAuthorizedUser } from "@/lib/auth/require-user";
 
-const REACTION_EMOJI_MAX = 32; // bytes; the RPC has the same ceiling
+const REACTION_EMOJI_MAX = 32; // Unicode code points, matching the database check
 const MAX_BODY_BYTES = 4_096;
 
 function countCodepoints(s: string): number {
@@ -64,13 +54,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return Response.json({ error: "invalid_emoji" }, { status: 400 });
   }
 
-  // Ownership gate BEFORE the SECURITY DEFINER RPC. `kudos_add_reaction`
-  // bypasses RLS and looks the row up by id alone, so without this an
-  // authorized owner could append a reaction to ANOTHER owner's kudos
-  // (cross-tenant write) — multiple owners can share one Supabase project
-  // via AUTHORIZED_EMAILS. This SELECT runs on the RLS-bound client, so a
-  // foreign id is invisible (returns null → 404); the explicit owner_id
-  // predicate is belt-and-braces over the RLS policy.
+  // Enforce ownership at the API boundary as well as in the database.
+  // Keep the same 404 for a missing card and a card owned by someone else.
   const { data: owned, error: ownErr } = await supabase
     .from("kudos")
     .select("id")

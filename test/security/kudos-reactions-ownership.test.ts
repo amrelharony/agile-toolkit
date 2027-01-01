@@ -1,9 +1,6 @@
 /**
- * Security regression: POST /api/kudos/[id]/reactions must verify the kudos
- * belongs to the caller BEFORE invoking the SECURITY DEFINER `kudos_add_reaction`
- * RPC (which bypasses RLS and looks the row up by id alone). Otherwise an
- * authorized owner could append a reaction to another owner's kudos — multiple
- * owners can share one Supabase project via AUTHORIZED_EMAILS.
+ * Check ownership in the route even when the database also enforces it.
+ * A missing or inaccessible card should return 404 before the RPC runs.
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
