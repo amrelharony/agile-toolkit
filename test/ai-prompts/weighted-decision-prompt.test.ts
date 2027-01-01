@@ -55,7 +55,9 @@ describe("generateWeightedPrompts", () => {
     expect(prompt.prompt).toContain("| Legacy fit | 0 | not counted |");
     expect(prompt.prompt).toContain(`Verdict: ${result.verdict}`);
     expect(result.verdict).toMatch(/^Vendor A leads with 36/);
-    expect(prompt.prompt).toContain("- Weighting Cost 34% less makes Vendor B the winner.");
+    expect(prompt.prompt).toContain(
+      "- Vendor B ties the leader at a Cost weight of 2 (≈33.333% less)."
+    );
   });
 
   it("stars every option in a tie, and says how small a gap that is here", () => {

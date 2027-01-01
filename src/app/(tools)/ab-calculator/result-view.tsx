@@ -163,11 +163,13 @@ export function ResultView({
           <dd className="text-text">
             {analysisPText(r)}{" "}
             <span className="text-sub">
-              {splitOff
-                ? "not to be read until the split is explained"
-                : r.significant
-                  ? `significant at ${percentText(r.confidence)}`
-                  : `not significant at ${percentText(r.confidence)}`}
+              {r.sparse
+                ? ""
+                : splitOff
+                  ? "not to be read until the split is explained"
+                  : r.significant
+                    ? `significant at ${percentText(r.confidence)}`
+                    : `not significant at ${percentText(r.confidence)}`}
             </span>
           </dd>
         </div>

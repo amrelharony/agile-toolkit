@@ -274,7 +274,9 @@ export interface ConversionAnalysis {
   confidence: number;
   /** The two-sided level of every interval here (see intervalLevel). */
   level: number;
-  /** p below 1 − confidence. */
+  /** When true, the pooled normal approximation cannot support a verdict. */
+  sparse: boolean;
+  /** Enough observations for the approximation and p below 1 − confidence. */
   significant: boolean;
   /** A significant difference read in the plan's direction; "unclear" without one. */
   outcome: "better" | "worse" | "unclear";
@@ -316,7 +318,10 @@ export function analyzeConversion(
   const sign = directionSign(opts.direction);
   const p = opts.sided === "two" ? Math.min(1, 2 * normalSf(Math.abs(z))) : normalSf(sign * z);
   const difference = rb.rate - ra.rate;
-  const significant = p < alphaOf(opts.confidence);
+  // Penn State STAT 200, 9.1.2. Check both outcomes in each group.
+  // https://online.stat.psu.edu/stat200/Lesson09
+  const sparse = [a, b].some((c) => Math.min(c.conversions, c.visitors - c.conversions) < 10);
+  const significant = !sparse && p < alphaOf(opts.confidence);
   return {
     a: ra,
     b: rb,
@@ -330,6 +335,7 @@ export function analyzeConversion(
     direction: opts.direction ?? "increase",
     confidence: opts.confidence,
     level,
+    sparse,
     significant,
     outcome:
       !significant || difference === 0 ? "unclear" : sign * difference > 0 ? "better" : "worse",
@@ -404,8 +410,28 @@ export function digitsFor(rates: readonly number[], change = 0): number {
 }
 
 /** The decimals a result's rates, difference and intervals are shown with. */
-export const resultDigits = (r: Pick<ConversionAnalysis, "a" | "b" | "difference">) =>
-  digitsFor([r.a.rate, r.b.rate], r.difference);
+export function resultDigits(
+  r: Pick<ConversionAnalysis, "a" | "b" | "difference"> &
+    Partial<Pick<ConversionAnalysis, "differenceInterval">>
+) {
+  let digits = digitsFor([r.a.rate, r.b.rate, 1 - r.a.rate, 1 - r.b.rate], r.difference);
+  // Rates at zero or one still have uncertainty. Keep the interval and
+  // small nonzero bounds visible, even when both arms have identical rates.
+  const endpoints = [...r.a.interval, ...r.b.interval, ...(r.differenceInterval ?? [])];
+  for (const bound of endpoints) {
+    const magnitude = Math.min(Math.abs(bound), Math.abs(1 - Math.abs(bound)));
+    if (magnitude > 1e-15 && toPct(magnitude, digits) === 0)
+      digits = Math.max(digits, digitsFor([magnitude]));
+  }
+  for (const [lo, hi] of [
+    r.a.interval,
+    r.b.interval,
+    ...(r.differenceInterval ? [r.differenceInterval] : []),
+  ]) {
+    while (digits < DIGITS_MAX && hi > lo && toPct(lo, digits) === toPct(hi, digits)) digits++;
+  }
+  return digits;
+}
 
 /** The decimals of a lift and its interval: a small one never reads 0.0%. */
 export const liftDigits = (lift: number | null) => digitsFor([], lift ?? 0);
@@ -456,8 +482,9 @@ export function pText(p: number, line?: number): string {
 }
 
 /** The p of a reading, judged against its own α (see pText). */
-export const analysisPText = (r: Pick<ConversionAnalysis, "p" | "confidence">) =>
-  pText(r.p, alphaOf(r.confidence));
+export const analysisPText = (
+  r: Pick<ConversionAnalysis, "p" | "confidence"> & { sparse?: boolean }
+) => (r.sparse ? "Withheld for sparse counts" : pText(r.p, alphaOf(r.confidence)));
 
 /** The split check's p, judged against SPLIT_FLAG_P (see pText). */
 export const splitPText = (s: Pick<SplitCheck, "p">) => pText(s.p, SPLIT_FLAG_P);
@@ -471,6 +498,8 @@ function pClause(label: string, text: string): string {
 function detailOf(r: ConversionAnalysis): string {
   const [lo, hi] = r.differenceInterval;
   const digits = resultDigits(r);
+  if (r.sparse)
+    return `(${percentText(r.level)} interval ${pointsText(lo, digits)} to ${pointsText(hi, digits)} points)`;
   const pPart = pClause(r.sided === "one" ? "one-sided p" : "p", analysisPText(r));
   return `(${percentText(r.level)} interval ${pointsText(lo, digits)} to ${pointsText(hi, digits)} points; ${pPart})`;
 }
@@ -487,6 +516,8 @@ export const differenceSentence = (r: ConversionAnalysis) =>
  *   "B did better than A: its rate is 2.0 points lower (95% interval −3.3 to −0.7 points; p = 0.0018), significant at 95% confidence."
  */
 export function resultSentence(r: ConversionAnalysis): string {
+  if (r.sparse)
+    return `No winner called. This test needs at least 10 conversions and 10 non-conversions in each version for its normal approximation. Use an exact test for sparse counts. ${differenceSentence(r)}`;
   const detail = detailOf(r);
   const conf = percentText(r.confidence);
   const digits = resultDigits(r);

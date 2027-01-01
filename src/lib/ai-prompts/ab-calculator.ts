@@ -84,9 +84,11 @@ export function generateAbCalculatorPrompts(tests: readonly AbTest[]): PromptDef
         r
           ? r.held === "split"
             ? "don't read: the visitors didn't split as planned"
-            : r.early.met
-              ? `yes${r.againstPlan ? `. ${r.againstPlan}` : ""}`
-              : "not yet"
+            : r.analysis.sparse
+              ? "withheld, sparse counts need an exact test"
+              : r.early.met
+                ? `yes${r.againstPlan ? `. ${r.againstPlan}` : ""}`
+                : "not yet"
           : "-",
         t.decision ? DECISION_LABEL[t.decision] : "-",
         t.question || "-",

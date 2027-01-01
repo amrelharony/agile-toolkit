@@ -490,7 +490,7 @@ export interface ResultReading {
   analysis: ConversionAnalysis;
   early: EarlyLook;
   /** Why the result can't be read yet: the split check failed, or the sample isn't in. Null when it can. */
-  held: "split" | "early" | null;
+  held: "split" | "early" | "sparse" | null;
   /** The result sentence; "Don't read this result yet: …" when the split check failed, else "Too early to call: …" below the planned sample. */
   verdict: string;
   /** The result sentence (it shows even when it is too early); only the difference when the split check failed. */
@@ -515,7 +515,7 @@ export interface ResultReading {
  */
 export function againstPlanText(r: ConversionAnalysis, plan: AbTestPlan): string | null {
   const size = plan.mdeMode === "relative" ? r.a.rate * plan.mde : plan.mde;
-  if (!(size > 0) || r.outcome === "worse") return null;
+  if (r.sparse || !(size > 0) || r.outcome === "worse") return null;
   // The decimals the rate and the change are shown with beside it: "+2.0", and "+0.04" for a low rate.
   const relative = plan.mdeMode === "relative";
   const rd = resultDigits(r);
@@ -561,7 +561,9 @@ export function readResult(
     ? "split"
     : early.planned !== null && !early.met
       ? "early"
-      : null;
+      : analysis.sparse
+        ? "sparse"
+        : null;
   const splitWarning = held === "split" ? splitHeldText(counts, by) : null;
   const sentence = splitWarning ? differenceSentence(analysis) : resultSentence(analysis);
   return {

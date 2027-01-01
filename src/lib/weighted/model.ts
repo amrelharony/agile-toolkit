@@ -47,7 +47,7 @@ export { DEFAULT_WEIGHTED_MATRIX_ID };
 /** Every cell is scored on this scale; an empty cell is "not scored". */
 export const SCORE_MIN = 1;
 export const SCORE_MAX = 10;
-/** A weight change up to this share (either way) that flips the leader is worth a warning. */
+/** A weight change up to this share (either way) that ties the leader is worth a warning. */
 export const SENSITIVITY_LIMIT = 0.5;
 
 export const MATRIX_NAME_MAX = 120;
@@ -192,7 +192,7 @@ export interface OptionResult {
 export interface SensitivityFlip {
   criterionId: string;
   criterion: string;
-  /** The weight change that flips the leader, as a signed share of the weight (−0.2 = 20 % less). */
+  /** The weight change that ties the leader, as a signed share of the weight (−0.2 = 20 % less). */
   changePct: number;
   /** Which way the weight moves: more helps an option that scores higher on it than the leader. */
   direction: "more" | "less";
@@ -232,7 +232,7 @@ export interface MatrixResult {
   } | null;
   /** Unfinished options certain to overtake the leader once scored, surest first (none without a leader). */
   overtakers: Overtaker[];
-  /** Per criterion, the smallest weight change within ±50 % that flips the leader (smallest first). */
+  /** Per criterion, the smallest weight change within ±50 % that ties the leader (smallest first). */
   sensitivity: SensitivityFlip[];
   /** Whether sensitivity was worked out (2+ complete options and 2+ weighted criteria). */
   sensitivityChecked: boolean;
@@ -326,7 +326,7 @@ function scoresToClose(
 /**
  * Everything the page and the agent say about one matrix: each criterion's
  * share, each option's total (or partial total and what's missing), the
- * leader, a tie, the weight changes that would flip the result, and the
+ * leader, a tie, the weight changes that would tie the result, and the
  * one-sentence verdict. `criteria` and `options` may be every row in the
  * workspace: only the matrix's own are read.
  */
@@ -478,7 +478,7 @@ function flips(
       const sJ = scoreOn(j.id, c.id);
       if (sJ === sL) continue;
       const delta = (leader.total - j.total) / (sJ - sL);
-      if (c.weight + delta < 0) continue;
+      if (c.weight + delta < 0 || c.weight + delta > WEIGHT_MAX + 1e-12) continue;
       if (Math.abs(delta) > SENSITIVITY_LIMIT * c.weight + 1e-12) continue;
       if (!best || Math.abs(delta) < Math.abs(best.delta)) best = { delta, j, up: sJ > sL };
     }
@@ -488,7 +488,7 @@ function flips(
         criterion: c.name,
         changePct: best.delta / c.weight,
         direction: best.up ? "more" : "less",
-        weightAt: c.weight + best.delta,
+        weightAt: Math.min(WEIGHT_MAX, c.weight + best.delta),
         newLeaderId: best.j.id,
         newLeader: best.j.name,
       });
@@ -502,14 +502,19 @@ export function formatTotal(n: number): string {
   return fmt(n, 2);
 }
 
-/** A change as a whole percent, rounded up so the flip has happened at it: 20. */
+/** A change to the break-even point, as a percentage. */
 export function changePercent(changePct: number): number {
-  return Math.max(1, Math.ceil(Math.abs(changePct) * 100 - 1e-9));
+  return Number((Math.abs(changePct) * 100).toPrecision(5));
 }
 
-/** "Weighting Cost 20% less makes Vendor B the winner." */
+/** The intersection is an exact tie. Never promise a win at that weight. */
 export function sensitivityText(f: SensitivityFlip): string {
-  return `Weighting ${f.criterion} ${changePercent(f.changePct)}% ${f.direction} makes ${f.newLeader} the winner.`;
+  if (f.changePct === 0) return `${f.newLeader} is already level with the leader.`;
+  const weight = Number(f.weightAt.toPrecision(8));
+  const approx = Math.abs(weight - f.weightAt) > 1e-12 ? "about " : "";
+  const percent = changePercent(f.changePct);
+  const rounded = Math.abs(percent - Math.abs(f.changePct) * 100) > 1e-9 ? "≈" : "";
+  return `${f.newLeader} ties the leader at a ${f.criterion} weight of ${approx}${weight} (${rounded}${percent}% ${f.direction}).`;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -563,10 +568,7 @@ function matrixVerdict(r: Omit<MatrixResult, "verdict">): string {
       ? `; ${second.name} is ${formatTotal(leader.total - second.total)} behind`
       : "";
   const flip = r.sensitivity[0];
-  const sens = flip
-    ? `, and weighting ${flip.criterion} ${changePercent(flip.changePct)}% ${flip.direction} would flip it`
-    : "";
-  return `${lead}${gap}${sens}.${rest}`;
+  return `${lead}${gap}.${flip ? ` ${sensitivityText(flip)}` : ""}${rest}`;
 }
 
 /**

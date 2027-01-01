@@ -359,10 +359,22 @@ describe("totals, the leader and ties", () => {
       expect(ten.verdict).toBe("A leads with 90; B is 4 behind.");
     });
 
-    it("keeps the weight that would flip it, which a tie used to hide", () => {
+    it("labels the boundary as a tie and excludes weights over the editor maximum", () => {
+      const scores = { Alpha: [9, 5], Beta: [1, 9] };
+      const original = result([10, 10], scores);
+      expect(original.verdict).toContain("Beta ties the leader at a C1 weight of 5 (50% less).");
+      expect(original.verdict).not.toMatch(/winner|flip/i);
+      expect(original.sensitivity).toHaveLength(1);
+      expect(result([5, 10], scores).tie?.gap).toBe(0);
+      expect(
+        result([1000, 1000], { Alpha: [6, 5], Beta: [1, 9] }).sensitivity.map((f) => f.weightAt)
+      ).toEqual([800]);
+    });
+
+    it("keeps the weight that would tie it, which a tie used to hide", () => {
       const r = result([3, 2], { A: [8, 6], B: [6, 8] });
       expect(r.verdict).toBe(
-        "A and B are too close to call: 2 apart, and one point on one score would close that. Weighting C1 34% less makes B the winner."
+        "A and B are too close to call: 2 apart, and one point on one score would close that. B ties the leader at a C1 weight of 2 (≈33.333% less)."
       );
       // Equal totals: any change of weight picks a winner, so none is singled out.
       const level = result([2, 2], { A: [8, 6], B: [6, 8] });
@@ -441,7 +453,7 @@ describe("totals, the leader and ties", () => {
 });
 
 describe("sensitivity", () => {
-  it("finds the exact weight change that flips the leader (the example: Self-hosting 13% less)", () => {
+  it("finds the exact change to a tie (the example: Self-hosting 12.5% less)", () => {
     const ex = buildExample("2026-10-27T09:00:00.000Z");
     const r = matrixResult(ex.matrix.id, ex.criteria, ex.options);
     expect(r.leaderId).toBe("example-opt-unleash");
@@ -460,7 +472,7 @@ describe("sensitivity", () => {
     expect(first.changePct).toBeCloseTo(-0.125, 10);
     expect(first.weightAt).toBeCloseTo(1.75, 10);
     expect(sensitivityText(first)).toBe(
-      "Weighting Self-hosting 13% less makes LaunchDarkly the winner."
+      "LaunchDarkly ties the leader at a Self-hosting weight of 1.75 (12.5% less)."
     );
     expect(r.sensitivity.map((s) => s.criterion)).toEqual([
       "Self-hosting",
@@ -468,7 +480,7 @@ describe("sensitivity", () => {
       "Cost",
       "SDK coverage",
     ]);
-    expect(changePercent(-0.1666666)).toBe(17);
+    expect(changePercent(-0.1666666)).toBe(16.667);
   });
 
   it("is only worked out with 2 complete options and 2 weighted criteria, within ±50%", () => {
@@ -682,7 +694,9 @@ describe("Markdown and the chart's text", () => {
     expect(md).toContain("| Unleash | 8 | 7 | 9 | 3 | 59 ★ |");
     expect(md).toContain("| Build our own | 6 | 4 | 10 | — | partial 46 (1 not scored) |");
     expect(md).toContain("| Cost | 3 | 38% | Over budget | Well under budget |");
-    expect(md).toContain("- Weighting Self-hosting 13% less makes LaunchDarkly the winner.");
+    expect(md).toContain(
+      "- LaunchDarkly ties the leader at a Self-hosting weight of 1.75 (12.5% less)."
+    );
     const text = totalsChartText(r);
     expect(text.table.rows).toEqual([
       ["Unleash", "59", 1],
