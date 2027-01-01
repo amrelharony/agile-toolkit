@@ -30,6 +30,6 @@ export function labelInSentence(label: string): string {
 }
 
 /** "4 people answered" / "1 person answered". */
-export function answeredText(n: number): string {
-  return `${n} ${n === 1 ? "person" : "people"} answered`;
+export function answeredText(n: number, minimumOnly = false): string {
+  return `${minimumOnly ? "At least " : ""}${n} ${n === 1 ? "person" : "people"} answered`;
 }

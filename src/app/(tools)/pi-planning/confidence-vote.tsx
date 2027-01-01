@@ -186,6 +186,7 @@ export function ConfidenceVote({
         tool="quick-vote"
         kind="scale"
         toolName="PI Planning"
+        tallyDraftKey={scope}
         questionnaire={round?.questionnaire ?? null}
         minN={round?.minN}
         onSave={save}

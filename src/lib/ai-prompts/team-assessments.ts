@@ -47,7 +47,7 @@ export function generateTeamAssessmentPrompts(
   );
   const table = `${scores}${heldList}`;
   const overall = score.overall ? ` Overall: ${two(score.overall.score)} of ${max}.` : "";
-  const context = `Check: "${name}" (${sanitizePromptCell(instrument.about, 300)}). ${score.responses} people answered; only the totals per statement are kept, never anyone's own answers. Scores run from ${two(score.range.min)} to ${max}.${overall} These are conversation starters, not validated test scores: never rank teams or people with them.`;
+  const context = `Check: "${name}" (${sanitizePromptCell(instrument.about, 300)}). ${score.minimumResponses ? "At least " : ""}${score.responses} people answered; only the totals per statement are kept, never anyone's own answers. Scores run from ${two(score.range.min)} to ${max}.${overall} These are conversation starters, not validated test scores: never rank teams or people with them.`;
 
   return [
     {

@@ -930,6 +930,11 @@ describe("Feedback Studio: the Ask tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fake save" }));
     expect(ws().assessmentRounds).toHaveLength(1);
     expect(ws().assessmentRounds![0]).toMatchObject({ source: "count", pairId: "fbask_me" });
+    await waitFor(() =>
+      expect(h.exported["feedback-studio-rounds"]).toContain(
+        `At least ${ws().assessmentRounds![0].responses} people answered`
+      )
+    );
     expect(fs().asks[0].askedAt).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId("vote-round-panel")).toBeNull());
   });

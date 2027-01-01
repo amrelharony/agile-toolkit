@@ -65,6 +65,8 @@ export interface RoundScore {
   version: number;
   /** The round was taken on another version: "Some questions changed since this round." */
   versionDiffers: boolean;
+  /** Separate paper question totals only establish a minimum turnout. */
+  minimumResponses?: boolean;
   responses: number;
   minN: number;
   /** The round has `minN` answers (a self round always does). */
@@ -83,7 +85,8 @@ export interface RoundScore {
 export type ScorableRound = Pick<
   AssessmentRound,
   "instrumentId" | "version" | "responses" | "minN" | "counts"
->;
+> &
+  Partial<Pick<AssessmentRound, "source">>;
 
 const pctOf = (score: number, range: { min: number; max: number }) =>
   range.max === range.min ? 0 : ((score - range.min) / (range.max - range.min)) * 100;
@@ -162,6 +165,7 @@ export function scoreRound(inst: AssessmentInstrument, round: ScorableRound): Ro
     instrumentId: inst.id,
     version: round.version,
     versionDiffers: round.version !== inst.version,
+    ...(round.source === "count" && inst.items.length > 1 ? { minimumResponses: true } : {}),
     responses,
     minN,
     shown,

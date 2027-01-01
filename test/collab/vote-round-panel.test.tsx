@@ -180,8 +180,11 @@ describe("VoteRoundPanel: the two ways to run a round", () => {
     expect(screen.getByRole("button", { name: "Show totals" })).toBeInTheDocument();
     expect(fakeRealtime.client.channel).not.toHaveBeenCalled();
 
+    fireEvent.change(screen.getAllByRole("spinbutton")[0], { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Hide count entry" }));
     expect(screen.queryByRole("button", { name: "Show totals" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Enter counts" }));
+    expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(4);
   });
 
   it("names neither way when live rounds are off: the count entry shows on its own", async () => {

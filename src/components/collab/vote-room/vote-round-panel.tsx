@@ -201,6 +201,8 @@ interface VoteRoundPanelBase {
    * around it say; the other kinds' count entries already ask for paper.
    */
   paperOnly?: boolean;
+  /** Keep unsaved paper counts separate when the facilitator switches teams. */
+  tallyDraftKey?: string;
 }
 
 /** See `onLiveChange`: the open room's minN and whether its results are unsaved. */
@@ -423,6 +425,7 @@ function CountEntry({
         questionnaire={round as Questionnaire}
         minN={need}
         paperOnly={props.paperOnly}
+        draftKey={props.tallyDraftKey}
         ledIn={ledIn}
         onSave={props.onSave}
         renderResults={props.renderResults}
@@ -444,7 +447,8 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
   const availability = useVoteRoomsAvailable(crypto);
   const [consentOpen, setConsentOpen] = useState(false);
   const [live, setLive] = useState<HostVoteSession | null>(null);
-  const [tally, setTally] = useState(false);
+  // Mount only after first use. Collapsing must not discard paper ballots.
+  const [tally, setTally] = useState<boolean | null>(null);
   const runRef = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const need = effectiveMinN(minN, tool);
@@ -666,7 +670,7 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
       type="button"
       variant="outline"
       className="gap-1.5"
-      aria-expanded={tally}
+      aria-expanded={!!tally}
       onClick={() => setTally((t) => !t)}
     >
       <Calculator className="h-4 w-4" aria-hidden="true" />
@@ -708,7 +712,11 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
           Checking whether live rounds work here…
         </p>
       )}
-      {tally && <CountEntry props={props} round={round} need={need} />}
+      {tally !== null && (
+        <div hidden={!tally}>
+          <CountEntry props={props} round={round} need={need} />
+        </div>
+      )}
       <VisitorRoomConsent
         open={consentOpen}
         onOpenChange={setConsentOpen}
@@ -723,7 +731,7 @@ export function VoteRoundPanel(props: VoteRoundPanelProps) {
             return;
           }
           setConsentOpen(false);
-          setTally(false);
+          setTally(null);
           setLive({ code, identity, startedAt: Date.now() });
           signalGamification("invite-created", { toolId: tool });
         }}

@@ -61,6 +61,7 @@ export interface FacilitatorTallyProps {
    * same instruction isn't read twice in a row.
    */
   ledIn?: boolean;
+  draftKey?: string;
 }
 
 type Cells = Record<string, string[]>;
@@ -81,6 +82,7 @@ export function FacilitatorTally({
   renderResults,
   paperOnly = false,
   ledIn = false,
+  draftKey,
 }: FacilitatorTallyProps) {
   const need = effectiveMinN(minN, tool);
   const [cells, setCells] = useState<Cells>(() => blankCells(questionnaire));
@@ -93,14 +95,23 @@ export function FacilitatorTally({
   const againRef = useRef<HTMLButtonElement>(null);
   const saved = isSaved(result?.roundId);
 
-  const signature = questionnaire.id + questionnaire.questions.map((x) => x.id).join("|");
+  const drafts = useRef(new Map<string, Cells>());
+  const signature = JSON.stringify([
+    draftKey,
+    questionnaire.id,
+    questionnaire.questions.map((x) => x.id),
+  ]);
   useEffect(() => {
-    setCells(blankCells(questionnaire));
+    setCells(drafts.current.get(signature) ?? blankCells(questionnaire));
     setErrors({});
     setFormError(null);
     setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
+
+  useEffect(() => {
+    if (saved && result?.questionnaireId === questionnaire.id) drafts.current.delete(signature);
+  }, [saved, signature, result?.questionnaireId, questionnaire.id]);
 
   // A custom scale changed under the form has other boxes: each answer that
   // is still there keeps its counts, and so does one that was reworded.
@@ -145,7 +156,9 @@ export function FacilitatorTally({
 
   const setCell = (qid: string, i: number, value: string) => {
     if (saved) return;
-    setCells((c) => ({ ...c, [qid]: c[qid].map((v, j) => (j === i ? value : v)) }));
+    const nextCells = { ...cells, [qid]: cells[qid].map((v, j) => (j === i ? value : v)) };
+    if (draftKey) drafts.current.set(signature, nextCells);
+    setCells(nextCells);
     setErrors((e) => {
       if (!e[cellKey(qid, i)]) return e;
       const next = { ...e };
@@ -192,7 +205,7 @@ export function FacilitatorTally({
       setFocusPending(true);
       return;
     }
-    // People who answered: the question with the most answers.
+    // With skipped questions this is a lower bound, not unique turnout.
     const ballots = Math.max(0, ...counts.map((row) => row.reduce((a, b) => a + b, 0)));
     const tally = foldCounts(emptyTally("facilitator", questionnaire), counts, ballots);
     if (!tally) {
@@ -220,6 +233,7 @@ export function FacilitatorTally({
   };
 
   const startOver = () => {
+    drafts.current.delete(signature);
     setCells(blankCells(questionnaire));
     setErrors({});
     setFormError(null);
@@ -237,6 +251,8 @@ export function FacilitatorTally({
               ? "Collect paper slips, so nobody's answer is seen, count them, then enter how many people chose each answer."
               : "Count hands or collect paper answers, then enter how many people chose each answer."}{" "}
           A blank box counts as nobody. Results show from {need} answers.
+          {questionnaire.questions.length > 1 &&
+            " People can skip questions, so the largest question total gives only a minimum turnout."}
         </p>
         <ol className="space-y-3">
           {questionnaire.questions.map((q, qi) => (
@@ -308,6 +324,7 @@ export function FacilitatorTally({
             }))}
             minN={result.minN}
             ballots={result.ballots}
+            minimumOnly={questionnaire.questions.length > 1}
           />
           {renderResults?.(result)}
           <div className="flex flex-wrap gap-2">

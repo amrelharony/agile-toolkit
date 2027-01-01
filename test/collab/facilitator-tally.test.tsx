@@ -38,6 +38,33 @@ describe("a round changed while its counts are typed", () => {
     <FacilitatorTally tool="quick-vote" questionnaire={questionnaire} minN={3} onSave={onSave} />
   );
 
+  it("keeps PI team paper drafts separate and drops the saved draft", () => {
+    const save = vi.fn();
+    const team = (id: string) => (
+      <FacilitatorTally
+        tool="quick-vote"
+        draftKey={id}
+        questionnaire={{ ...QUESTIONNAIRE, id }}
+        onSave={save}
+      />
+    );
+    const { rerender } = render(team("pay"));
+    const input = () => box(/Fun/, "Green");
+    fireEvent.change(input(), { target: { value: "5" } });
+    rerender(team("mobile"));
+    expect(input()).toHaveValue(null);
+    fireEvent.change(input(), { target: { value: "7" } });
+    rerender(team("pay"));
+    expect(input()).toHaveValue(5);
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    expect(screen.getByText(/At least 5 people answered/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    rerender(team("mobile"));
+    expect(input()).toHaveValue(7);
+    rerender(team("pay"));
+    expect(input()).toHaveValue(null);
+  });
+
   it("gives a scale with more answers a box for each that can be typed in", () => {
     const { rerender } = render(view(QUESTIONNAIRE));
     const points = [...QUESTIONNAIRE.scale.points, { value: 9, label: "Violet" }];
@@ -192,7 +219,7 @@ describe("FacilitatorTally", () => {
     show();
     expect(
       screen.getByText(
-        "4 people answered; 2 of 3 questions have enough answers to show (3 or more)."
+        "At least 4 people answered; 2 of 3 questions have enough answers to show (3 or more)."
       )
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save round" }));
