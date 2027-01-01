@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { parseReviewCsv } from "@/lib/quality/review";
+import { draftFromSample, validateSample } from "@/app/(tools)/code-review-metrics/sample-form";
+import { reviewTimes, parseReviewCsv } from "@/lib/quality/review";
 import { csvCell } from "@/lib/utils/csv";
 import type { CodeReviewLog } from "@/lib/stores/workspace-types";
 
@@ -92,6 +93,30 @@ describe("Code Review Metrics exports say what working hours count (E05)", () =>
         window: { start: "09:00", end: "17:00" },
       },
     });
+  });
+
+  it("retains both repeated hours through an unrelated edit, CSV export and reimport", () => {
+    const original = {
+      ...LOG.samples[0],
+      openedAt: "2026-11-01T01:45-04:00",
+      firstReviewAt: "2026-11-01T01:00-05:00",
+      mergedAt: "2026-11-01T01:15-05:00",
+    };
+    const edit = validateSample(
+      { ...draftFromSample(original), author: "Jo" },
+      "2026-12-29T10:00",
+      [original],
+      original.id
+    );
+    expect(edit.ok && edit.values.openedAt).toBe(original.openedAt);
+    expect(edit.ok && edit.values.mergedAt).toBe(original.mergedAt);
+    useWorkspaceStore.setState({ codeReviewLogs: [{ ...LOG, samples: [original] }] });
+    renderPage();
+    const csv = exported.last!.csvData!;
+    const text = [csv.headers, ...csv.rows].map((r) => r.map(csvCell).join(",")).join("\n");
+    const back = parseReviewCsv(text, { localize: true });
+    expect(back.errors).toEqual([]);
+    expect(reviewTimes(back.samples[0])).toMatchObject({ cycleH: 0.5, toFirstReviewH: 0.25 });
   });
 
   it("leaves the new column out when the CSV is imported again", () => {

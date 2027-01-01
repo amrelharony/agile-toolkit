@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useHydrated } from "@/hooks/use-hydrated";
 import {
   nowWallClock,
+  withLocalOffset,
   sampleErrors,
   toWallClock,
   type SampleDraft,
@@ -63,11 +64,27 @@ export function validateSample(
   samples: readonly PrSample[],
   editingId?: string
 ): Validation<SampleDraftText, SampleField> {
-  const errors: FormErrors<SampleField> = sampleErrors(draft, now, {
+  // A datetime-local control can't display the offset. Retain the exact
+  // instant when a user edits only the author, comments or another field.
+  const original = editingId ? samples.find((s) => s.id === editingId) : undefined;
+  const values = { ...draft };
+  const dates = ["openedAt", "firstReviewAt", "mergedAt"] as const;
+  const hasOffsets = dates.some((k) => original?.[k] && original[k] !== toWallClock(original[k]));
+  const offsets = new Set(
+    dates.map((k) => new Date(draft[k]).getTimezoneOffset()).filter(Number.isFinite)
+  );
+  if (hasOffsets || offsets.size > 1) {
+    for (const field of dates) {
+      const old = original?.[field];
+      values[field] =
+        old && toWallClock(old) === draft[field] ? old : withLocalOffset(draft[field]);
+    }
+  }
+  const errors: FormErrors<SampleField> = sampleErrors(values, withLocalOffset(now), {
     existing: samples,
     editingId,
   });
-  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values: draft };
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values };
 }
 
 const COUNT_FIELDS = [

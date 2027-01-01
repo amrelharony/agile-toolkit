@@ -58,7 +58,7 @@ export function buildExample(today: string): CodeReviewLog {
           ? { openAsOf: at(today, 0, "09:00") }
           : { mergedAt: at(monday, 3, `16:${drift}`) }),
         reviewerCount: 2,
-        commentCount: 5 + (w % 4),
+        commentCount: lastWeek ? 0 : 5 + (w % 4),
         linesChanged: 180 + w * 20,
       }),
       pr(2, {

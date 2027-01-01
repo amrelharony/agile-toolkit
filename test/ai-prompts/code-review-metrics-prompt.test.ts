@@ -52,7 +52,7 @@ const SAMPLES: PrSample[] = [
     commentCount: 0,
     description: "Big `refactor`",
   }),
-  pr("p5", { prNumber: "105", openedAt: "2026-10-26T09:00", linesChanged: 120 }),
+  pr("p5", { prNumber: "105", commentCount: 0, openedAt: "2026-10-26T09:00", linesChanged: 120 }),
 ];
 
 const WINDOW = { start: "09:00", end: "17:00" };
@@ -89,7 +89,7 @@ describe("generateCodeReviewPrompts", () => {
       "| 104 | Over 400 lines | 600 | — | 24 h | 1 | 0 | Big 'refactor' |"
     );
     expect(bottlenecks.prompt).toContain(
-      "| 105 | 101–400 lines | 120 | Waiting | Open | 1 | 1 | — |"
+      "| 105 | 101–400 lines | 120 | Waiting | Open | 1 | 0 | — |"
     );
   });
 

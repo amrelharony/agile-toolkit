@@ -8,10 +8,9 @@
  * Pure and server-safe: no React, nothing from components (the agent's
  * server bundle imports it).
  *
- *   - Times are wall-clock "YYYY-MM-DDTHH:MM" (the page's datetime-local
- *     values), read as written, never through the host's time zone, so the
- *     browser and the server agree (lib/sprints/calendar parseWallClock). A
- *     zone suffix on a stored value is ignored.
+ *   - Calendar time is the written local minute. For elapsed time and
+ *     order, retain explicit UTC offsets on imports, including the two
+ *     occurrences of a repeated hour. Unzoned pairs use wall time as before.
  *   - Working hours count the team's working days (the ceremony cadence's
  *     weekdays, minus its holidays), clipped to the log's working window
  *     when one is set; whole working days otherwise. Elapsed hours count
@@ -37,6 +36,7 @@ import type { CodeReviewWorkingWindow, PrSample } from "@/lib/stores/workspace-t
 import {
   DEFAULT_CALENDAR,
   isoDayNumber,
+  isWorkingDay,
   parseClockTime,
   parseWallClock,
   workingHoursBetween,
@@ -117,17 +117,59 @@ export function workingWindowError(start: string, end: string): string | null {
   return null;
 }
 
-/** A wall-clock value as minutes from day 0, for ordering; null when it isn't one. */
-function wallMinutes(value: string | null | undefined): number | null {
+type ReviewPoint = { wall: number; offset: number | null };
+function point(value: string | null | undefined): ReviewPoint | null {
   const w = parseWallClock(value);
-  return w === null ? null : (isoDayNumber(w.day) as number) * MINUTES_PER_DAY + w.minute;
+  if (!w) return null;
+  const suffix = value
+    ?.trim()
+    .slice(16)
+    .match(/(Z|([+-])(\d{2})(?::?(\d{2}))?)$/i);
+  const hours = Number(suffix?.[3] ?? 0);
+  const minutes = Number(suffix?.[4] ?? 0);
+  if (hours > 23 || minutes > 59) return null;
+  return {
+    wall: (isoDayNumber(w.day) as number) * MINUTES_PER_DAY + w.minute,
+    offset: suffix ? (suffix[2] === "-" ? -1 : 1) * (hours * 60 + minutes) : null,
+  };
 }
 
-/** Every hour from `start` to `end`, read as wall-clock; null when either can't be read or end comes first. */
+// With only one offset we don't know the other's zone. Preserve the
+// written calendar comparison used for legacy and agent-entered samples.
+function difference(end: ReviewPoint, start: ReviewPoint) {
+  return (
+    end.wall -
+    start.wall +
+    (start.offset === null || end.offset === null ? 0 : start.offset - end.offset)
+  );
+}
+
 export function elapsedHours(start: string, end: string): number | null {
-  const a = wallMinutes(start);
-  const b = wallMinutes(end);
-  return a === null || b === null || b < a ? null : (b - a) / 60;
+  const a = point(start);
+  const b = point(end);
+  if (!a || !b) return null;
+  const minutes = difference(b, a);
+  return minutes < 0 ? null : minutes / 60;
+}
+
+// Working hours still follow the team's wall-clock window. In a repeated
+// hour a merge can have an earlier clock reading and still be in order.
+function reviewWorkingHours(
+  start: string,
+  end: string,
+  calendar: WorkingCalendar,
+  window?: WorkingWindowMinutes
+) {
+  const working = workingHoursBetween(start, end, calendar, window);
+  if (working !== null) return working;
+  const elapsed = elapsedHours(start, end);
+  if (elapsed === null || start.slice(0, 10) !== end.slice(0, 10)) return null;
+  if (!isWorkingDay(start.slice(0, 10), calendar)) return 0;
+  if (!window) return elapsed;
+  const a = parseWallClock(start)!.minute;
+  const b = parseWallClock(end)!.minute;
+  if (a < window.startMinute || b >= window.endMinute) return 0;
+  return b >= window.startMinute && a < window.endMinute ? elapsed : null;
 }
 
 const formatWallClock = (y: number, mo: number, d: number, h: number, mi: number) =>
@@ -194,6 +236,30 @@ export function toWallClock(
   return `${w.day}T${pad2(Math.floor(w.minute / 60))}:${pad2(w.minute % 60)}`;
 }
 
+function zone(offset: number) {
+  const minutes = Math.abs(offset);
+  return offset === 0
+    ? "Z"
+    : `${offset < 0 ? "-" : "+"}${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+}
+
+/** Preserve the instant while displaying and scheduling against local time. */
+function reviewStamp(value?: string | null, localize = false): string | null {
+  const p = point(value);
+  if (!p) return null;
+  if (p.offset === null) return toWallClock(value);
+  if (!localize) return toWallClock(value) + zone(p.offset);
+  const local = new Date((p.wall - p.offset) * 60_000);
+  return nowWallClock(local) + zone(-local.getTimezoneOffset());
+}
+
+export function withLocalOffset(value: string): string {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && point(value)?.offset === null
+    ? value + zone(-date.getTimezoneOffset())
+    : value;
+}
+
 export type ReviewStatus = "merged" | "open" | "invalid";
 
 export interface ReviewTimes {
@@ -213,11 +279,11 @@ export function reviewTimes(
   calendar: WorkingCalendar = DEFAULT_CALENDAR,
   window?: WorkingWindowMinutes
 ): ReviewTimes {
-  const opened = wallMinutes(s.openedAt);
+  const opened = point(s.openedAt);
   const hasMerge = typeof s.mergedAt === "string" && s.mergedAt.trim() !== "";
-  const merged = hasMerge ? wallMinutes(s.mergedAt) : null;
+  const merged = hasMerge ? point(s.mergedAt) : null;
   const status: ReviewStatus =
-    opened === null || (hasMerge && (merged === null || merged < opened))
+    opened === null || (hasMerge && (merged === null || difference(merged, opened) < 0))
       ? "invalid"
       : hasMerge
         ? "merged"
@@ -230,22 +296,24 @@ export function reviewTimes(
   };
   if (status === "invalid") return { status, reviewOutOfOrder: false, ...none };
   const hasReview = typeof s.firstReviewAt === "string" && s.firstReviewAt.trim() !== "";
-  const review = hasReview ? wallMinutes(s.firstReviewAt) : null;
+  const review = hasReview ? point(s.firstReviewAt) : null;
   const reviewOutOfOrder =
     hasReview &&
-    (review === null || review < (opened as number) || (merged !== null && review > merged));
+    (review === null ||
+      difference(review, opened!) < 0 ||
+      (merged !== null && difference(review, merged) > 0));
   const reviewOk = hasReview && !reviewOutOfOrder;
   return {
     status,
     reviewOutOfOrder,
     toFirstReviewH: reviewOk ? elapsedHours(s.openedAt, s.firstReviewAt as string) : null,
     toFirstReviewWorkingH: reviewOk
-      ? workingHoursBetween(s.openedAt, s.firstReviewAt as string, calendar, window)
+      ? reviewWorkingHours(s.openedAt, s.firstReviewAt as string, calendar, window)
       : null,
     cycleH: status === "merged" ? elapsedHours(s.openedAt, s.mergedAt as string) : null,
     cycleWorkingH:
       status === "merged"
-        ? workingHoursBetween(s.openedAt, s.mergedAt as string, calendar, window)
+        ? reviewWorkingHours(s.openedAt, s.mergedAt as string, calendar, window)
         : null,
   };
 }
@@ -262,7 +330,7 @@ export function openFor(
 ): { elapsedH: number; workingH: number } | null {
   if (!s.openAsOf || reviewTimes(s, calendar, window).status !== "open") return null;
   const elapsedH = elapsedHours(s.openedAt, s.openAsOf);
-  const workingH = workingHoursBetween(s.openedAt, s.openAsOf, calendar, window);
+  const workingH = reviewWorkingHours(s.openedAt, s.openAsOf, calendar, window);
   return elapsedH === null || workingH === null ? null : { elapsedH, workingH };
 }
 
@@ -367,6 +435,8 @@ export interface ReviewSummary {
    * export without that column, say), so who waits for one can't be told.
    */
   awaitingReview: number | null;
+  /** Open PRs with a comment but no recorded time for their first review. */
+  missingReviewTime: number;
   /** Merged PRs with no first review recorded: left out of that median. */
   mergedWithoutReview: number;
   /** The latest time an open PR was last saved: what the waits count up to. Null with none. */
@@ -459,7 +529,8 @@ export function reviewSummary(
   const hasReview = (r: Row) => (r.s.firstReviewAt ?? "").trim() !== "";
   // PRs merged and no review anywhere: nobody is said to wait (see awaitingReview).
   const recorded = merged.length === 0 || rows.some(hasReview);
-  const awaitsReview = (r: Row) => recorded && r.t.status === "open" && !hasReview(r);
+  const awaitsReview = (r: Row) =>
+    recorded && r.t.status === "open" && !hasReview(r) && !(r.s.commentCount > 0);
   const firstReviews = (xs: readonly Row[]) =>
     reviewWait(
       xs
@@ -508,6 +579,9 @@ export function reviewSummary(
     open: rows.filter((r) => r.t.status === "open").length,
     invalid: rows.length - valid.length,
     awaitingReview: recorded ? valid.filter(awaitsReview).length : null,
+    missingReviewTime: valid.filter(
+      (r) => r.t.status === "open" && !hasReview(r) && r.s.commentCount > 0
+    ).length,
     mergedWithoutReview: merged.filter((r) => !hasReview(r)).length,
     asOf: stamps.reduce<string | null>((a, b) => (a === null || b > a ? b : a), null),
     stale: staleOpen(stamps, now, calendar, window),
@@ -761,19 +835,19 @@ export function sampleErrors(
   if ((draft.description ?? "").trim().length > REVIEW_DESCRIPTION_MAX) {
     errors.description = `Keep the description to ${REVIEW_DESCRIPTION_MAX} characters.`;
   }
-  const latest = wallMinutes(now);
+  const latest = point(now);
   const time = (field: "openedAt" | "firstReviewAt" | "mergedAt", required: string | null) => {
     const raw = (draft[field] ?? "").trim();
     if (!raw) {
       if (required) errors[field] = required;
       return null;
     }
-    const m = wallMinutes(raw);
+    const m = point(raw);
     if (m === null) {
       errors[field] = "Enter a date and time as YYYY-MM-DDTHH:MM.";
       return null;
     }
-    if (latest !== null && m > latest) {
+    if (latest !== null && difference(m, latest) > 0) {
       errors[field] = "That's in the future.";
       return null;
     }
@@ -782,13 +856,13 @@ export function sampleErrors(
   const opened = time("openedAt", "Enter when it was opened.");
   const review = time("firstReviewAt", null);
   const merged = time("mergedAt", null);
-  if (opened !== null && merged !== null && merged < opened) {
+  if (opened !== null && merged !== null && difference(merged, opened) < 0) {
     errors.mergedAt = "It can't be merged before it was opened.";
   }
   if (review !== null) {
-    if (opened !== null && review < opened) {
+    if (opened !== null && difference(review, opened) < 0) {
       errors.firstReviewAt = "The first review can't come before it was opened.";
-    } else if (merged !== null && review > merged) {
+    } else if (merged !== null && difference(review, merged) > 0) {
       errors.firstReviewAt = "The first review can't come after the merge.";
     }
   }
@@ -816,15 +890,18 @@ export function sampleFromDraft(
     const t = (v ?? "").trim();
     return t ? t : undefined;
   };
-  const firstReviewAt = toWallClock(opt(draft.firstReviewAt), { localize }) ?? undefined;
-  const mergedAt = toWallClock(opt(draft.mergedAt), { localize }) ?? undefined;
+  const firstReviewAt = reviewStamp(opt(draft.firstReviewAt), localize) ?? undefined;
+  const mergedAt = reviewStamp(opt(draft.mergedAt), localize) ?? undefined;
   const prNumber = opt(draft.prNumber);
   const description = opt(draft.description);
-  const openedAt = toWallClock(draft.openedAt, { localize }) as string;
-  const stamp = mergedAt ? null : toWallClock(now);
-  // Wall-clock values of one format: text order is time order.
+  const openedAt = reviewStamp(draft.openedAt, localize) as string;
+  const stamp = mergedAt ? null : reviewStamp(now);
   const openAsOf =
-    stamp && [stamp, openedAt, firstReviewAt ?? ""].reduce((a, b) => (b > a ? b : a));
+    stamp &&
+    [openedAt, firstReviewAt].reduce<string>(
+      (last, t) => (t && difference(point(t)!, point(last)!) > 0 ? t : last),
+      stamp
+    );
   return {
     id,
     author: cleanAuthor(draft.author ?? ""),
@@ -941,10 +1018,9 @@ function saysClosed(
 ): boolean {
   const text = (cell ?? "").trim();
   if (text.toLowerCase() === "true") return true;
-  // Wall-clock values of one format: text order is time order.
-  const at = toWallClock(text, { localize });
+  const at = reviewStamp(text, localize);
   const from = text.length === 10 ? openedAt.slice(0, 10) : openedAt;
-  return at !== null && at >= from && at <= latest;
+  return at !== null && elapsedHours(from, at) !== null && elapsedHours(at, latest) !== null;
 }
 
 /**
@@ -1024,7 +1100,7 @@ export function parseReviewCsv(
   );
   const seen = new Set<string>();
   // Far in the future by default, so nothing is refused for being after "now".
-  const latest = now ?? "9999-12-31T23:59";
+  const latest = (now && localize ? withLocalOffset(now) : now) ?? "9999-12-31T23:59";
   for (const row of body.slice(0, REVIEW_IMPORT_MAX)) {
     if (!hasHeader && row.cells.length < 7) {
       result.errors.push({
@@ -1042,7 +1118,7 @@ export function parseReviewCsv(
     // on the values stored; one that can't be read stays as typed for its error.
     const time = (f: "openedAt" | "firstReviewAt" | "mergedAt") => {
       const raw = cell(f);
-      return raw && localize ? (toWallClock(raw, { localize }) ?? raw) : raw;
+      return raw ? (reviewStamp(raw, localize) ?? raw) : raw;
     };
     const draft: SampleDraft = {
       prNumber: cell("prNumber"),
@@ -1068,7 +1144,7 @@ export function parseReviewCsv(
       continue;
     }
     if (key) seen.add(key);
-    const openedAt = toWallClock(draft.openedAt) as string;
+    const openedAt = draft.openedAt as string;
     if (
       !draft.mergedAt &&
       closedAt.some((k) => saysClosed(row.cells[k], openedAt, latest, localize))
@@ -1077,9 +1153,13 @@ export function parseReviewCsv(
       else result.closed += 1;
       continue;
     }
-    const written = asOfAt < 0 ? null : toWallClock(row.cells[asOfAt], { localize });
-    const asOf = written !== null && written <= latest ? written : now;
-    // Already localised above: the zone is gone, so this keeps the times.
+    const written = asOfAt < 0 ? null : reviewStamp(row.cells[asOfAt], localize);
+    const asOf =
+      written !== null && elapsedHours(written, latest) !== null
+        ? written
+        : localize && now && point(openedAt)?.offset != null
+          ? latest
+          : now;
     if (!before) {
       result.samples.push(sampleFromDraft(draft, newId(), { now: asOf }));
       continue;
@@ -1112,8 +1192,8 @@ function updatedSample(
   latest: string,
   asOf: string | undefined
 ): PrSample {
-  const had = toWallClock(before.openAsOf);
-  const now = had !== null && (!asOf || had > asOf) ? had : asOf;
+  const had = reviewStamp(before.openAsOf);
+  const now = had !== null && (!asOf || elapsedHours(had, asOf) === null) ? had : asOf;
   const fresh: SampleDraft = { ...row, prNumber: before.prNumber };
   const kept: SampleDraft = {
     ...fresh,

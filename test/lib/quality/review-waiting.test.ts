@@ -40,7 +40,7 @@ const pr = (over: Partial<PrSample> = {}): PrSample => ({
   author: "Alice",
   openedAt: "2026-12-14T09:00",
   reviewerCount: 1,
-  commentCount: 2,
+  commentCount: 0,
   linesChanged: 50,
   ...over,
 });
@@ -163,7 +163,7 @@ describe("a log that records no first reviews", () => {
     ["01", "02", "03", "04", "07", "08", "09", "10", "11", "14"].map(
       (d, i) => `${100 + i},alice,2026-12-${d}T09:00,2026-12-${d}T${at},2,4,80`
     );
-  const openRows = (...opened: string[]) => opened.map((at, i) => `${120 + i},bob,${at},,2,4,80`);
+  const openRows = (...opened: string[]) => opened.map((at, i) => `${120 + i},bob,${at},,2,0,80`);
   const imported = (...rows: string[]) =>
     parseReviewCsv([HEADER, ...rows].join("\n"), { now: NOW }).samples;
   const NONE_RECORDED =
@@ -357,6 +357,7 @@ describe("importing an export again", () => {
       prNumber: "7",
       openedAt: "2026-12-15T09:00",
       openAsOf: "2026-12-15T09:05",
+      commentCount: 2,
       description: "Search filters",
     }),
     pr({ id: "done", prNumber: "8", mergedAt: "2026-12-14T15:00" }),
