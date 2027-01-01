@@ -125,7 +125,7 @@ import { sayGoodbye } from "@/lib/agent/mascot/drawn-moments";
 import { createClickInteraction } from "./engine/interactions/clicks";
 import { createTouchInteraction, zoneAt, type TouchPoint } from "./engine/interactions/touch";
 import { part } from "@/components/shared/page-part";
-import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { useMediaQuery, usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
@@ -633,20 +633,8 @@ function sideTailAt(c: Corner, boxH: number, lift: number): string {
   return `calc(${button} + ${fromEdge.toFixed(2)}px - ${panel} - 0.4rem - var(--panel-w))`;
 }
 
-/** Whether a media query matches, kept up to date (false on the server). */
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const update = () => setMatches(mq.matches);
-    update();
-    mq.addEventListener?.("change", update);
-    return () => mq.removeEventListener?.("change", update);
-  }, [query]);
-  return matches;
-}
-
+// The app shell mounts the launcher after hydration. Read its media queries
+// on that first render so the first layout already knows about touch targets.
 /** True at phone width (`PHONE_MAX_PX`, below Tailwind's `sm`). */
 function useIsPhone(): boolean {
   return useMediaQuery(PHONE_MEDIA_QUERY);

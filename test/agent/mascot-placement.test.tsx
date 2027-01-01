@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { CSSProperties } from "react";
+import { useLayoutEffect, type CSSProperties } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 /**
@@ -515,14 +515,30 @@ describe("stepping aside", () => {
       toJSON: () => ({}),
     });
     document.body.appendChild(zone);
+    let checked = false;
+    let firstLayout = false;
     Object.defineProperty(document, "elementsFromPoint", {
       configurable: true,
-      value: (x: number, y: number) =>
-        x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height
+      value: (x: number, y: number) => {
+        checked = true;
+        return x >= box.left &&
+          x <= box.left + box.width &&
+          y >= box.top &&
+          y <= box.top + box.height
           ? [zone, document.body]
-          : [document.body],
+          : [document.body];
+      },
     });
-    render(<MascotAssistant />);
+    // Rendering Library also flushes passive effects. Check the first layout
+    // separately so a tap during the previous frame cannot reach the launcher.
+    function FirstFrame() {
+      useLayoutEffect(() => {
+        firstLayout = checked;
+      }, []);
+      return <MascotAssistant />;
+    }
+    render(<FirstFrame />);
+    expect(firstLayout).toBe(true);
     expect(amrButton()).toHaveAttribute("data-launcher");
     // A first tap near the native arrow should reach the field before any interaction.
     expect(parseFloat(amrButton().style.bottom.replace(/^calc\(/, ""))).toBeGreaterThanOrEqual(32);
