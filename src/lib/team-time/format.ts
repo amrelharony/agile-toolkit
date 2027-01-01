@@ -109,6 +109,13 @@ export function personName(
   return (member?.name ?? p.name).trim() || p.name;
 }
 
+/** Match the name visible today. Leave the stored alias intact for legacy ballots. */
+export function withRosterName(p: TeamTimePerson, roster: readonly TeamMember[]): TeamTimePerson {
+  if (!p.teamMemberId || typeof p.name !== "string") return p;
+  const name = personName(p, roster);
+  return name === p.name ? p : { ...p, name };
+}
+
 /** Where a person is, in words: their site, else their zone's city. */
 export function placeLabel(p: Pick<TeamTimePerson, "site" | "timeZone">): string {
   return p.site?.trim() || zoneLabel(p.timeZone);

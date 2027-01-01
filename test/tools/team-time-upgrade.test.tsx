@@ -271,6 +271,26 @@ describe("People", () => {
     expect(screen.queryByRole("button", { name: "Set time zone for Samuel" })).toBeNull();
   });
 
+  it("edits a linked row by its current name and accepts a guest with the old name", async () => {
+    useWorkspaceStore.setState({
+      teamMembers: [{ id: "m1", name: "Louise" }],
+      teamTimePeople: [{ ...london, teamMemberId: "m1" }],
+      teamTimePolls: [poll({ answers: [{ name: "Lou", picks: { a: "maybe" } }] })],
+    });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Louise" }));
+    expect(
+      within(screen.getByRole("form", { name: "Person" })).getByLabelText(/^Name/)
+    ).toHaveValue("Louise");
+    fireEvent.click(screen.getByRole("button", { name: "Add someone" }));
+    const form = screen.getByRole("form", { name: "Person" });
+    fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "Lou" } });
+    fireEvent.change(within(form).getByLabelText(/Time zone/), { target: { value: "UTC" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Add" }));
+    expect(ws().teamTimePeople).toHaveLength(2);
+    expect(ws().teamTimePolls![0].answers[0].personId).toBe(london.id);
+  });
+
   it("links a row the page matched to a member by name when it is edited", async () => {
     useWorkspaceStore.setState({
       teamMembers: [{ id: "m1", name: "Lou" }],
@@ -1282,6 +1302,27 @@ describe("export and clear", () => {
     undoLast();
     // Her new hours, under the id a restored rotation lists her by.
     expect(ws().teamTimePeople).toEqual([{ ...again, id: london.id }, newYork]);
+  });
+
+  it("keeps newer ballots linked when Undo reconciles a new row with its old id", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Team Time" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear Team Time" }));
+    act(() =>
+      useWorkspaceStore.setState({
+        teamTimePeople: [{ ...london, id: "since" }],
+        teamTimePolls: [
+          poll({ answers: [{ personId: "since", name: "Lou", picks: { a: "yes" } }] }),
+        ],
+      })
+    );
+    undoLast();
+    expect(ws().teamTimePeople?.map((p) => p.id)).toEqual([london.id]);
+    expect(ws().teamTimePolls![0].answers).toEqual([
+      { personId: london.id, name: "Lou", picks: { a: "yes" } },
+    ]);
   });
 
   it("keeps a person in a rotation started since when Clear Team Time is undone", async () => {
