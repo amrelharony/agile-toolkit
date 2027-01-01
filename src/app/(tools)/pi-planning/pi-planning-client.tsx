@@ -716,7 +716,13 @@ export function PiPlanningClient() {
           <ExportButton
             filename="pi-planning"
             csvData={csvData}
-            jsonData={state}
+            jsonData={{
+              ...state,
+              items: state.items.map((item) => {
+                const view = views.get(item.id);
+                return view?.waitsOn ? { ...item, dependsOn: view.waitsOn } : item;
+              }),
+            }}
             markdown={toMarkdown(state, map, today)}
             targetRef={exportRef}
           />
