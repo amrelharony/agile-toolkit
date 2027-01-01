@@ -15,8 +15,8 @@
  * (engine/interactions/clicks.ts, touch.ts). On phones the panel header has a
  * switch that lets him feel the phone's motion (engine/interactions/sensors.ts);
  * he offers once in the panel, on every eligible phone (motion-invite.tsx).
- * On touch screens he steps aside (up, or to the other side) when his figure
- * would sit on one of the page's controls (mascot-nudge.ts). He is never
+ * He steps aside when his figure or launcher would sit on a page control
+ * (mascot-nudge.ts). Touch screens also let him change sides. He is never
  * taken off the page: while a page field has a phone's keyboard, what he says
  * beside himself waits instead (usePageFieldFocus, MascotBubble `waiting`).
  *
@@ -1348,19 +1348,16 @@ function keyboardFocus(): Element | null {
 }
 
 /**
- * On touch screens he steps aside when his figure sits on one of the page's
- * controls (mascot-nudge.ts): up from his edge, or to the other side. He looks
- * once he's placed and whenever the page settles after a scroll, resize, tap or
- * change, never mid-scroll, so he doesn't jitter, and he slides to the new spot.
- * Frozen while his panel is open or he's carried. A new corner (or box size) is a
- * new home; `reset` sends him home at once (a drop). With a mouse (`focusOnly`) he
- * keeps his place, except from the control the keyboard is on: standing on that
- * one would hide where the keyboard user is. `figure` says whether the
- * figure or the launcher is showing: he looks again when one gives way to the other.
+ * Wait for scrolling to settle before checking for covered controls.
+ * On a desktop the launcher and figure can cover the same link. Move
+ * vertically for controls inside the main content so the launcher stays
+ * on its familiar side. Keyboard focus takes priority, including outside
+ * the main content. Touch screens can use both sides unless one was chosen.
+ * Keep the position while dragging or using the panel. Check again when
+ * the figure takes the launcher's place, since the two hit boxes differ.
  */
 function useStepAside({
-  active,
-  focusOnly,
+  desktop,
   frozen,
   edge,
   placeKey,
@@ -1370,8 +1367,7 @@ function useStepAside({
   hitRef,
   insetProbeRef,
 }: {
-  active: boolean;
-  focusOnly: boolean;
+  desktop: boolean;
   frozen: boolean;
   edge: "top" | "bottom";
   placeKey: string;
@@ -1389,7 +1385,7 @@ function useStepAside({
   const fromRef = useRef<DOMRect | null>(null);
 
   useIsomorphicLayoutEffect(() => {
-    if (!active || frozen) return;
+    if (frozen) return;
     let timer: number | undefined;
     let pressed = false;
     const own = (node: Node) =>
@@ -1401,27 +1397,30 @@ function useStepAside({
       const button = buttonRef.current;
       if (!button || typeof document.elementsFromPoint !== "function") return;
       const { nudge: current, edge: side, placeKey: key, allowFlip: flip } = latest.current;
-      const focused = focusOnly ? keyboardFocus() : null;
-      if (focusOnly && (!focused || own(focused)) && sameNudge(current, HOME)) return;
+      const focused = desktop ? keyboardFocus() : null;
+      const shown = focused && !own(focused) ? shownControl(focused) : null;
+      const main = desktop && !shown ? document.querySelector("main") : null;
+      if (desktop && !main && !shown && sameNudge(current, HOME)) return;
       const vw = document.documentElement.clientWidth || window.innerWidth;
       const vh = window.innerHeight;
       const insets = readSideInsets(insetProbeRef.current);
       const home = homeHitRect(button, hitRef.current, current, side, vw, vh, insets);
       if (!home) return;
       const header = document.querySelector("[data-chrome='header']")?.getBoundingClientRect();
-      const shown = focused && shownControl(focused);
       const next = chooseNudge({
         home,
         current,
         edge: side,
-        allowFlip: flip,
+        allowFlip: flip && (!desktop || !!shown),
         viewport: { width: vw, height: vh, minTop: Math.max(0, header?.bottom ?? 0) },
         insets,
         elementsFromPoint: (x, y) => document.elementsFromPoint(x, y),
         ignore: own,
         // The sticky header stacks above him (his headroom reaches under it in a top corner).
         above: (el) => !!el.closest("[data-chrome='header']"),
-        counts: focusOnly ? (control) => control === shown : undefined,
+        counts: desktop
+          ? (control) => (shown ? control === shown : !!main?.contains(control))
+          : undefined,
         look: shown,
       });
       if (sameNudge(next, current)) return;
@@ -1452,25 +1451,21 @@ function useStepAside({
         : null;
     observer?.observe(document.body, { childList: true, subtree: true });
     // Font swaps and late content can move a control without adding a node.
-    const resize =
-      !focusOnly && typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(soon) : null;
     resize?.observe(document.querySelector("main") ?? document.body);
-    if (!focusOnly) document.fonts?.addEventListener?.("loadingdone", soon);
+    document.fonts?.addEventListener?.("loadingdone", soon);
     window.addEventListener("scroll", settle, { passive: true, capture: true });
     window.addEventListener("resize", settle);
-    if (focusOnly) {
+    if (desktop) {
       document.addEventListener("focusin", settle);
       document.addEventListener("focusout", settle);
     }
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointerup", up, true);
     document.addEventListener("pointercancel", up, true);
-    if (!focusOnly) {
-      // Keep the first touch clear, including while the launcher waits for the
-      // figure to load. Sliding across the field would still steal that tap.
-      check();
-      fromRef.current = null;
-    }
+    // Clear the first click or tap before paint, including while the figure loads.
+    check();
+    fromRef.current = null;
     timer = window.setTimeout(check, NUDGE_PLACED_MS);
     return () => {
       observer?.disconnect();
@@ -1485,7 +1480,7 @@ function useStepAside({
       document.removeEventListener("pointercancel", up, true);
       window.clearTimeout(timer);
     };
-  }, [active, focusOnly, frozen, placeKey, figure, buttonRef, hitRef, insetProbeRef]);
+  }, [desktop, frozen, placeKey, figure, buttonRef, hitRef, insetProbeRef]);
 
   // He slides to where he stepped, rather than jumping there.
   useIsomorphicLayoutEffect(() => {
@@ -1767,16 +1762,12 @@ export function MascotAssistant({
   usePhoneBand(band);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
 
-  // A touch screen needs a clear tap target even before the figure is ready.
-  const [interactionOnly, setInteractionOnly] = useState(false);
-  useEffect(() => setInteractionOnly(!lineIsOpen()), []);
   // Once the visitor has put him on a side, he only steps up or down from it.
   const [sideChosen, setSideChosen] = useState(false);
   // On his way to the stage or back: he makes room for the page's controls once he's there.
   const [aloft, setAloft] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
-    active: isPhone || coarsePointer || showFigure || figureFailed || interactionOnly,
-    focusOnly: !isPhone && !coarsePointer,
+    desktop: !isPhone && !coarsePointer,
     frozen: open || dragPos !== null || aloft,
     edge: bandSide,
     placeKey: `${corner}:${box.h}`,

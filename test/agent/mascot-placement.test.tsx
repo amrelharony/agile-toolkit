@@ -854,6 +854,56 @@ describe("stepping aside", () => {
     act(() => useBubbleStore.setState({ current: null }));
   });
 
+  it("keeps the Team Dashboard link clickable with a mouse before and after the figure loads", async () => {
+    stubScreen({ phone: false, coarse: false });
+    vi.stubGlobal("innerWidth", 1280);
+    vi.stubGlobal("innerHeight", 810);
+    const main = document.createElement("main");
+    main.setAttribute("data-test-control", "");
+    const go = document.createElement("a");
+    go.href = "/health-check";
+    go.textContent = "Go";
+    main.appendChild(go);
+    document.body.appendChild(main);
+    const rect = { left: 1164, top: 751, width: 67, height: 36 };
+    const right = rect.left + rect.width;
+    const bottom = rect.top + rect.height;
+    vi.spyOn(go, "getBoundingClientRect").mockReturnValue({
+      ...rect,
+      x: rect.left,
+      y: rect.top,
+      right,
+      bottom,
+      toJSON: () => ({}),
+    } as DOMRect);
+    let inView = true;
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: (x: number, y: number) =>
+        inView && x >= rect.left && x <= right && y >= rect.top && y <= bottom
+          ? [go, main, document.body]
+          : [document.body],
+    });
+
+    render(<MascotAssistant />);
+    const offset = () => parseFloat(amrButton().style.bottom.replace(/^calc\(/, ""));
+    expect(amrButton()).toHaveAttribute("data-launcher");
+    expect(amrButton().style.right).not.toBe("");
+    expect(offset()).toBeGreaterThanOrEqual(48);
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("pointerup"));
+    });
+    await screen.findByTestId("mascot-sprite", {}, { timeout: 2000 });
+    await waitFor(() => expect(offset()).toBeGreaterThanOrEqual(48));
+    expect(amrButton().style.right).not.toBe("");
+    inView = false;
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    await waitFor(() => expect(offset()).toBeLessThan(48), { timeout: 2000 });
+  });
+
   it("with a mouse, moves only off the control the keyboard is on, and comes home after", async () => {
     stubScreen({ phone: false, coarse: false });
     // Two Delete buttons where his figure stands (hit box [291,547,42x89] at 360x640).
