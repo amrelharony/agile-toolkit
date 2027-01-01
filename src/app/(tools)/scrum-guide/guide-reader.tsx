@@ -218,7 +218,7 @@ export function GuideReader({ guide = GUIDE_2020 }: { guide?: GuideText }) {
             <Contents guide={guide} />
           </div>
         </details>
-        <div className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto pr-1 md:block">
+        <div className="sticky top-[calc(5rem+var(--shell-stuck-h,0px))] hidden max-h-[calc(100dvh-6rem-var(--shell-stuck-h,0px))] overflow-y-auto pr-1 md:block">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-sub">Contents</p>
           <Contents guide={guide} />
         </div>

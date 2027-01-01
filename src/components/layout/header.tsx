@@ -220,8 +220,9 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         // inset out of the row, so with a top inset the buttons spilled over
         // the status bar and the page.
         "min-h-[var(--header-h)] pt-safe",
-        "sticky top-0 z-header",
-        "transition-all duration-default ease-spring",
+        // Stick below the storage warning as soon as it appears.
+        "sticky top-[var(--shell-stuck-h,0px)] z-header",
+        "transition-colors duration-default ease-spring",
         // The author bar scrolls under here when a keyboard opens or focus
         // moves. Keep both ends of the colour transition opaque.
         scrolled ? "bg-card border-b border-border" : "bg-bg border-b border-transparent"

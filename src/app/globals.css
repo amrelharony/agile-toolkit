@@ -2667,12 +2667,12 @@ body:has(dialog[open]) [data-sonner-toaster] {
   }
 }
 
-/* The header sticks to the top and the page scrolls under it, so whatever the
+/* The header sticks below any storage warning and the page scrolls under it, so whatever the
    browser scrolls to (a control reached with Shift+Tab, a #link) stops below
    it, not behind it. A target that wants air above it adds a small scroll-mt.
    A board holds the page still and needs no room kept (below). */
 html {
-  scroll-padding-top: var(--header-h);
+  scroll-padding-top: calc(var(--header-h) + var(--shell-stuck-h, 0px));
 }
 html:has([data-board-page]) {
   scroll-padding: 0;
@@ -2701,7 +2701,7 @@ html:has([data-board-page]) {
 @media (max-width: 639px) {
   html {
     scroll-padding-bottom: var(--amr-band-bottom, 0px);
-    scroll-padding-top: calc(var(--header-h) + var(--amr-band-top, 0px));
+    scroll-padding-top: calc(var(--header-h) + var(--shell-stuck-h, 0px) + var(--amr-band-top, 0px));
   }
   #main-content {
     padding-top: var(--amr-band-top, 0px);
@@ -2780,8 +2780,9 @@ html:has([data-board-page]) #main-content {
    page can't scroll past them. The ones above the header take half the screen
    at most, the one under it a quarter, and they scroll in it: large text on a
    phone would leave no board, nor a way down to the button that closes one.
-   Nothing for one to stick to, then. (:where() adds no weight, so a phone's
-   own limit, further down, goes for the one under the header too.) */
+   Nothing for one to stick to, then, and no limit of its own inside theirs.
+   (:where() adds no weight, so a phone's own limit, further down, goes for the
+   one under the header too.) */
 html:has([data-board-page]) [data-shell-notices] {
   display: block;
   flex: none;
@@ -2796,6 +2797,8 @@ html:has([data-board-page]) [data-shell-notices] ~ :where([data-shell-notices]) 
 }
 html:has([data-board-page]) [data-shell-notices] > * {
   position: relative;
+  max-height: none;
+  overflow: visible;
 }
 /* Its bottom-right bar, or a phone's dock, has a button to Amr
    (canvas/components/ask-amr), so his figure doesn't stand over the board:
