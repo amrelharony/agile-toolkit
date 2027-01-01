@@ -203,6 +203,11 @@ function loadWorker() {
       }
     },
     savedPages: () => Array.from(open(PAGES).keys()),
+    // A previous worker could cache a fallback page under a script's URL.
+    seedStatic: async (file: string, value: Entry) => {
+      const name = Array.from(stores.keys()).find((n) => n.startsWith("at-static-"))!;
+      await cacheFor(open(name)).put(at(chunk(file)), value);
+    },
     staticFiles: () =>
       Array.from(stores)
         .filter(([name]) => name.startsWith("at-static-"))
@@ -311,6 +316,45 @@ describe("the first page a visitor opens", () => {
       expect(await worker.offlineFile(file)).toBe(`fresh ${file}`);
     }
   );
+
+  it.each(["js", "css"])(
+    "retries after a server sends an HTML fallback with status 200 for %s",
+    async (ext) => {
+      const worker = loadWorker();
+      await worker.start();
+      worker.special.set("/rice-scoring", deployed(1));
+      await worker.tell(savePage("/rice-scoring"));
+      const name = `rice-2.${ext}`;
+      const file = chunk(name);
+      const html = new Headers({ "Content-Type": "text/html; charset=UTF-8" });
+      const body =
+        ext === "js" ? `<script src="${file}"></script>` : `<link rel="stylesheet" href="${file}">`;
+      worker.special.set("/rice-scoring", () => response("new build", { headers: html, body }));
+      worker.special.set(file, () =>
+        response("fallback page", { headers: html, body: "<h1>Please try later</h1>" })
+      );
+      await worker.load("/rice-scoring", [name]);
+      expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 1");
+      expect(await worker.offlineFile(name)).toBe("network error");
+      worker.special.delete(file);
+      await worker.load("/rice-scoring", []);
+      expect(await worker.offline("/rice-scoring")).toBe("new build");
+      expect(await worker.offlineFile(name)).toBe(`fresh ${file}`);
+    }
+  );
+
+  it("repairs a script that an earlier worker saved as HTML", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.script("valid.js");
+    await worker.seedStatic(
+      "bundle.js",
+      response("unusable", { headers: new Headers({ "Content-Type": "text/html" }) })
+    );
+    expect(await worker.script("bundle.js")).toBe(`fresh ${chunk("bundle.js")}`);
+    expect(await worker.offlineFile("bundle.js")).toBe(`fresh ${chunk("bundle.js")}`);
+    expect(await worker.offlineFile("valid.js")).toBe(`fresh ${chunk("valid.js")}`);
+  });
 
   it("keeps its files through the weekly trim, as a page load's are kept", async () => {
     const worker = loadWorker();
@@ -725,6 +769,17 @@ describe("the files every page needs under a name that stays the same", () => {
     worker.special.set("/amr-network.css", () => response("error", { ok: false, status: 502 }));
     expect(await worker.file("/amr-network.css")).toBe("error");
     expect(await worker.offlineFile("/amr-network.css")).toBe("the header's next look");
+  });
+
+  it("keeps a working header when a fallback page arrives instead of a stylesheet", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    const file = "/amr-network.css";
+    worker.special.set(file, () =>
+      response("fallback", { headers: new Headers({ "Content-Type": "text/html; charset=utf-8" }) })
+    );
+    await worker.file(file);
+    expect(await worker.offlineFile(file)).toBe(`fresh ${file}`);
   });
 
   it("outlive the next worker's start", async () => {

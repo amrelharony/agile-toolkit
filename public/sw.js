@@ -193,6 +193,14 @@ async function trimPages() {
   }
 }
 
+// A server can answer a missing file with a successful HTML fallback.
+// It cannot replace a script or a style, including one saved by an older worker.
+function isHTML(response) {
+  return /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(
+    response.headers.get("Content-Type") || ""
+  );
+}
+
 function cacheable(response) {
   if (!response || !response.ok || response.type !== "basic") return false;
   const cc = response.headers.get("Cache-Control") || "";
@@ -363,8 +371,7 @@ async function handleNavigation(event) {
     // Reloads reach the worker before the app starts. A broken deploy
     // must leave the last working page available offline, just as it does
     // when the first visit or a link asks us to save a page by name.
-    const html = /^text\/html\b/i.test(response.headers.get("Content-Type") || "");
-    const prepare = html ? () => savePageFiles(event, copy, []) : undefined;
+    const prepare = isHTML(response) ? () => savePageFiles(event, copy, []) : undefined;
     inBackground(event, () => storePage(request, copy, savedAt, prepare));
   }
   return response;
@@ -523,12 +530,12 @@ async function handleStatic(event, request = event.request, savingPage = false) 
   try {
     cache = await caches.open(staticCacheFor(week));
     const cached = await cache.match(request);
-    if (cached) return cached;
+    if (cached && !isHTML(cached)) return cached;
     earlier = await caches.match(request);
   } catch {
     // A cache that can't be read leaves the file to the network.
   }
-  if (earlier) {
+  if (earlier && !isHTML(earlier)) {
     // Still in use, so this week keeps it too.
     if (savingPage) await cache.put(request, earlier);
     else {
@@ -538,7 +545,7 @@ async function handleStatic(event, request = event.request, savingPage = false) 
     return earlier;
   }
   const response = await fetch(request);
-  if (cache && cacheable(response)) {
+  if (cache && cacheable(response) && !isHTML(response)) {
     if (savingPage) await cache.put(request, response);
     else {
       const copy = response.clone();
@@ -553,7 +560,7 @@ async function handleStatic(event, request = event.request, savingPage = false) 
 /** One of SITE_FILES from the server, its copy saved beside. */
 async function fetchSiteFile(event, request) {
   const response = await fetch(request);
-  if (cacheable(response)) {
+  if (cacheable(response) && !isHTML(response)) {
     const copy = response.clone();
     inBackground(event, async () => (await caches.open(SITE_CACHE)).put(request, copy));
   }
@@ -569,7 +576,7 @@ async function handleSiteFile(event) {
       .open(SITE_CACHE)
       .then((cache) => cache.match(event.request))
       .catch(() => undefined);
-    if (saved) return saved;
+    if (saved && !isHTML(saved)) return saved;
     throw error;
   }
 }
