@@ -89,7 +89,26 @@ export function withTotal(draft: AgendaDraft, raw: string): AgendaDraft {
   const n = draft.rows.length;
   const total = usableMinutes(raw, MIN_SEGMENT_MINUTES * n, MAX_AGENDA_MINUTES);
   if (total === null) return { ...draft, total: raw, totalTyped: true };
-  const seconds = splitSeconds(total * 60, draft.weights);
+  // Prefer an exact half-minute split over a rounded whole-minute one.
+  // Keep the familiar whole-minute template when neither split is exact.
+  const whole = Math.round(total * 60);
+  const sum = draft.weights.reduce((a, b) => a + b, 0);
+  const halves = draft.weights.map((w) => (whole * w) / (30 * sum));
+  const seconds = halves.every((h) => h >= 1 && Math.abs(h - Math.round(h)) < 1e-9)
+    ? halves.map((h) => Math.round(h) * 30)
+    : splitSeconds(whole, draft.weights);
+  // An off-grid total can require whole seconds. Even the lightest
+  // segment still needs the editor's minimum length to be saveable.
+  const min = MIN_SEGMENT_MINUTES * 60;
+  for (let i = 0; i < seconds.length; i++) {
+    while (seconds[i] < min) {
+      const donor = seconds.indexOf(Math.max(...seconds));
+      const shift = Math.min(seconds[donor] - min, min - seconds[i]);
+      if (shift <= 0) break;
+      seconds[donor] -= shift;
+      seconds[i] += shift;
+    }
+  }
   return {
     ...draft,
     total: raw,

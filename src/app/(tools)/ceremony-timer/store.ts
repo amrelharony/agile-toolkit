@@ -8,6 +8,9 @@ import { useDockTimer } from "@/lib/timer/dock-timer";
 import {
   isAgendaId,
   isAgendaKey,
+  type Agenda,
+  MAX_SEGMENTS,
+  MAX_AGENDA_MINUTES,
   type AgendaKey,
   type AgendaLayouts,
   type NamedAgenda,
@@ -152,6 +155,36 @@ function normalizeSegmentRun(raw: unknown): SegmentRun | null {
   };
 }
 
+/** Validate the snapshot independently. Older sessions only kept a run. */
+function completedPlan(raw: unknown, id: AgendaKey, count: number): Agenda | undefined {
+  if (!raw || typeof raw !== "object") return;
+  const a = raw as Agenda;
+  if (
+    a.id !== id ||
+    typeof a.label !== "string" ||
+    typeof a.short !== "string" ||
+    !Array.isArray(a.segments) ||
+    a.segments.length !== count ||
+    count > MAX_SEGMENTS
+  )
+    return;
+  if (
+    !a.segments.every(
+      (s) =>
+        s &&
+        typeof s.id === "string" &&
+        typeof s.label === "string" &&
+        typeof s.speakers === "boolean" &&
+        typeof s.hint === "string" &&
+        Number.isInteger(s.seconds) &&
+        s.seconds >= 0 &&
+        s.seconds <= MAX_AGENDA_MINUTES * 60
+    )
+  )
+    return;
+  return { ...a, edited: a.edited === true, saved: a.saved === true };
+}
+
 /** A stored run the timer can carry on with, or null. */
 export function normalizeRun(raw: unknown): Run | null {
   if (!raw || typeof raw !== "object") return null;
@@ -162,6 +195,8 @@ export function normalizeRun(raw: unknown): Run | null {
   const index = Number.isInteger(r.index)
     ? Math.min(Math.max(0, r.index as number), segments.length - 1)
     : segments.length - 1;
+  const frozen =
+    r.finished === true ? completedPlan(r.completedPlan, r.agendaId, segments.length) : undefined;
   return {
     agendaId: r.agendaId,
     index,
@@ -169,6 +204,7 @@ export function normalizeRun(raw: unknown): Run | null {
     baseMs: Math.max(0, r.baseMs),
     since: num(r.since) ? r.since : null,
     finished: r.finished === true,
+    ...(frozen ? { completedPlan: frozen } : {}),
   };
 }
 

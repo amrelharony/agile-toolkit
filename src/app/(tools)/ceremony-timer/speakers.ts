@@ -29,6 +29,17 @@ export interface Turn {
   skipped: boolean;
 }
 
+/** Convert cumulative turn boundaries to seconds, just like the meeting clock.
+ * Two turns of 1.6 seconds take three displayed seconds in total. */
+export function turnDurations(turns: readonly Turn[], startMs = 0): number[] {
+  let at = startMs;
+  return turns.map((t) => {
+    const before = Math.floor(at / 1000);
+    at += Math.max(0, t.spentMs);
+    return Math.floor(at / 1000) - before;
+  });
+}
+
 /** Nobody's turn is cut below half a minute, however far the round has run over. */
 export const MIN_TURN_SECONDS = 30;
 
@@ -93,19 +104,21 @@ export function speakerPlan(
   order: readonly Participant[],
   turns: readonly Turn[],
   currentSpentSeconds: number,
-  usedSeconds = 0
+  usedSeconds = 0,
+  startMs = 0
 ): SpeakerPlan {
   const spoken = new Set(turns.map((t) => t.speakerId));
   const waiting = order.filter((p) => !spoken.has(p.id));
   const turnsUsed = turns.reduce((sum, t) => sum + Math.max(0, t.spentMs), 0) / 1000;
   const used = Math.max(turnsUsed, Number.isFinite(usedSeconds) ? usedSeconds : 0);
 
-  const slots: SpeakerSlot[] = turns.map((t) => ({
+  const durations = turnDurations(turns, startMs);
+  const slots: SpeakerSlot[] = turns.map((t, i) => ({
     id: t.speakerId,
     name: t.name,
     status: t.skipped ? "skipped" : "done",
     shareSeconds: t.shareSeconds,
-    spentSeconds: Math.round(Math.max(0, t.spentMs) / 1000),
+    spentSeconds: durations[i],
   }));
 
   const [up, ...after] = waiting;
