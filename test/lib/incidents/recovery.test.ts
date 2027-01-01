@@ -153,5 +153,8 @@ describe("a start time", () => {
     expect(startError(at(-5), NOW)).toBe("That time hasn't come yet.");
     expect(startError(at(5), NOW, at(10))).toBe("It can't start after it was over.");
     expect(startError(at(15), NOW, at(10))).toBeNull();
+    expect(startError(new Date(NOW + 1000).toISOString(), NOW)).toBe("That time hasn't come yet.");
+    expect(startError(at(5), NOW, null, [{ ts: at(2) }, { ts: at(10) }])).toMatch(/after an event/);
+    expect(startError(at(10), NOW, null, [{ ts: at(2) }, { ts: at(10) }])).toBeNull();
   });
 });

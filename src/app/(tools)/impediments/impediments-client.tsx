@@ -311,7 +311,7 @@ export function ImpedimentsClient() {
   }
 
   function setStatus(row: Impediment, status: ImpedimentStatus, day: string) {
-    const next = withImpedimentStatus(row, status, day);
+    const next = withImpedimentStatus(row, status, day, today);
     if (next === row) return;
     const from = impedimentStatus(row);
     upsert(next);

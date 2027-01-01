@@ -117,7 +117,11 @@ export function earliestDay(raisedAt: string | null | undefined, today: string):
 export function validateImpediment(
   d: ImpedimentDraft,
   today: string,
-  { resolved = false, stored }: { resolved?: boolean; stored?: ImpedimentDraft } = {}
+  {
+    resolved = false,
+    stored,
+    escalatedAt,
+  }: { resolved?: boolean; stored?: ImpedimentDraft; escalatedAt?: string } = {}
 ): Validation<ImpedimentValues, ImpedimentField> {
   const kept = (k: ImpedimentField) => stored !== undefined && d[k] === stored[k];
   const cap = (k: ImpedimentField, value: string, max: number) =>
@@ -133,6 +137,9 @@ export function validateImpediment(
   else if (d.raisedAt > today && !kept("raisedAt"))
     errors.raisedAt = "It can't be raised in the future.";
   const floor = raisedOk ? earliestDay(d.raisedAt, today) : null;
+  const escalated = earliestDay(escalatedAt, today);
+  if (floor && escalated && floor > escalated && !kept("raisedAt"))
+    errors.raisedAt = "It can’t be raised after it was escalated.";
 
   if (d.dueDate) {
     if (!isDay(d.dueDate)) errors.dueDate = "Use a date like 2026-10-31.";
@@ -147,6 +154,8 @@ export function validateImpediment(
       errors.resolvedAt = "It can't be resolved in the future.";
     else if (floor && d.resolvedAt < floor && !(kept("resolvedAt") && kept("raisedAt")))
       errors.resolvedAt = "It can't be resolved before it was raised.";
+    else if (escalated && d.resolvedAt < escalated && !kept("resolvedAt"))
+      errors.resolvedAt = "It can’t be resolved before it was escalated.";
   }
 
   const cluster = d.cluster.trim().replace(/\s+/g, " ");
@@ -178,7 +187,8 @@ export function validateImpediment(
 export function validateResolvedDay(
   day: string,
   raisedAt: string | undefined,
-  today: string
+  today: string,
+  escalatedAt?: string
 ): Validation<string, "resolvedAt"> {
   const floor = earliestDay(raisedAt, today);
   if (!day) return { ok: false, errors: { resolvedAt: "Enter the day it was resolved." } };
@@ -187,6 +197,9 @@ export function validateResolvedDay(
     return { ok: false, errors: { resolvedAt: "It can't be resolved in the future." } };
   if (floor && day < floor)
     return { ok: false, errors: { resolvedAt: "It can't be resolved before it was raised." } };
+  const escalated = earliestDay(escalatedAt, today);
+  if (escalated && day < escalated)
+    return { ok: false, errors: { resolvedAt: "It can’t be resolved before it was escalated." } };
   return { ok: true, values: day };
 }
 

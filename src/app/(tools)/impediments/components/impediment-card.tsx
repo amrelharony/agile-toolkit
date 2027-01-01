@@ -302,7 +302,8 @@ function ResolveForm({
 }) {
   const form = useItemForm<{ resolvedAt: string }, string, "resolvedAt">({
     initial: { resolvedAt: today },
-    validate: (d) => validateResolvedDay(d.resolvedAt, impediment.raisedAt, today),
+    validate: (d) =>
+      validateResolvedDay(d.resolvedAt, impediment.raisedAt, today, impediment.escalatedAt),
     onSave: onResolve,
     resetOnSave: false,
   });
@@ -324,7 +325,11 @@ function ResolveForm({
           <Input
             {...props}
             type="date"
-            min={earliestDay(impediment.raisedAt, today) ?? undefined}
+            min={
+              earliestDay(impediment.escalatedAt, today) ??
+              earliestDay(impediment.raisedAt, today) ??
+              undefined
+            }
             max={today}
             value={draft.resolvedAt}
             onChange={(e) => update({ resolvedAt: e.target.value })}
@@ -354,7 +359,8 @@ function ImpedimentEditor({
   const stored = draftFrom(impediment);
   const form = useItemForm<ImpedimentDraft, ImpedimentValues, ImpedimentField>({
     initial: stored,
-    validate: (d) => validateImpediment(d, today, { resolved, stored }),
+    validate: (d) =>
+      validateImpediment(d, today, { resolved, stored, escalatedAt: impediment.escalatedAt }),
     onSave,
     resetOnSave: false,
   });

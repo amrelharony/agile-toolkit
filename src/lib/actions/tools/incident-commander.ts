@@ -335,7 +335,9 @@ function applyStatus(
   doc: IncidentCommander | null,
   params: z.infer<typeof statusParams>
 ): IncidentCommander | null {
-  if (!doc || !doc.incidents.some((i) => i.id === params.incidentId)) return null;
+  const current = doc?.incidents.find((i) => i.id === params.incidentId);
+  if (!doc || !current || (params.status !== "active" && startError(current.openedAt, Date.now())))
+    return null;
   return {
     ...doc,
     incidents: doc.incidents.map((i) => {

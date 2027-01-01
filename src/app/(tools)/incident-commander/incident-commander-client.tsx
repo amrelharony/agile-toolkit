@@ -51,12 +51,14 @@ import {
   recoveryMinutes,
   recoverySummary,
   startError,
+  recoveredAt,
   statusPatch,
   urgentText,
   weeklyStarts,
 } from "@/lib/incidents/recovery";
 import { withSeverity } from "@/lib/incidents/severity";
 import { AMR_NO_INCIDENT } from "@/lib/mascot/pictures/no-incident";
+import { toast } from "@/lib/utils/toast";
 import type { Incident, IncidentStatus, Severity, TimelineEntry } from "./types";
 import {
   SEVERITY_BADGE_CLASS,
@@ -120,7 +122,7 @@ export function IncidentCommanderClient() {
   const needs = useRequiredBoxes(formRef, { title: draft.title }, { title: "Name the incident." });
   // A start with a part missing: its box gives "", which is saved as now.
   const [startUnread, setStartUnread] = useState<string | null>(null);
-  const draftStartError = draft.startedAt ? startError(draft.startedAt, now + 60_000) : startUnread;
+  const draftStartError = draft.startedAt ? startError(draft.startedAt, now) : startUnread;
   // The buttons that move or remove an incident go with it: focus follows it.
   const { refFor, returnTo } = useReturnFocus();
   const cardsRef = useRef<HTMLDivElement>(null);
@@ -135,7 +137,10 @@ export function IncidentCommanderClient() {
     const [unread] = unreadableInputs(formRef.current);
     setStartUnread(unread ? unreadableMessage(unread) : null);
     if (unread) return focusInView(unread);
-    if (draft.startedAt && draftStartError) return focusFirstInvalid(formRef.current);
+    if (draft.startedAt && startError(draft.startedAt, Date.now())) {
+      setNow(Date.now());
+      return focusFirstInvalid(formRef.current);
+    }
     const incident: Incident = {
       id: crypto.randomUUID(),
       title,
@@ -170,6 +175,10 @@ export function IncidentCommanderClient() {
     // Stamps when it was mitigated and resolved. A slip would stop the clock
     // at the wrong time, so it can be undone.
     const at = nowIso();
+    if (status !== "active" && startError(prev.openedAt, Date.parse(at))) {
+      toast.error("Correct the start time before marking recovery.");
+      return;
+    }
     const patch = statusPatch(prev, status, at);
     // A change goes on the timeline, under the commander who declares it.
     const entry: TimelineEntry = {
@@ -233,11 +242,24 @@ export function IncidentCommanderClient() {
   const setStart = (id: string, openedAt: string) => {
     const prev = state.incidents.find((i) => i.id === id);
     if (!prev || prev.openedAt === openedAt) return;
+    const issue = startError(openedAt, Date.now(), recoveredAt(prev), prev.timeline);
+    if (issue) {
+      toast.error(issue);
+      return;
+    }
     undoable({
       label: `Moved the start of “${shortTitle(prev)}”`,
       kind: "success",
-      apply: () => patchIncident(id, (i) => ({ ...i, openedAt })),
-      revert: () => patchIncident(id, (i) => putBack(i, prev, { ...prev, openedAt })),
+      apply: () =>
+        patchIncident(id, (i) =>
+          startError(openedAt, Date.now(), recoveredAt(i), i.timeline) ? i : { ...i, openedAt }
+        ),
+      revert: () =>
+        patchIncident(id, (i) =>
+          startError(prev.openedAt, Date.now(), recoveredAt(i), i.timeline)
+            ? i
+            : putBack(i, prev, { ...prev, openedAt })
+        ),
       // Moved twice, one Undo goes back to the first start.
       id: `incident-start:${id}`,
     });

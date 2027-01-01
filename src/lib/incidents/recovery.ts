@@ -70,11 +70,19 @@ export function statusPatch(
 }
 
 /** Why a start time can't be used, or null. `end` is the recovery, when there is one. */
-export function startError(start: string, now: number, end: string | null = null): string | null {
+export function startError(
+  start: string,
+  now: number,
+  end: string | null = null,
+  timeline: readonly { ts: string }[] = []
+): string | null {
   const t = Date.parse(start);
   if (!Number.isFinite(t)) return "Pick a date and time.";
   if (t > now) return "That time hasn't come yet.";
-  return end !== null && t > Date.parse(end) ? "It can't start after it was over." : null;
+  if (end !== null && t > Date.parse(end)) return "It can't start after it was over.";
+  if (timeline.some((entry) => t > Date.parse(entry.ts)))
+    return "It can't start after an event in the timeline.";
+  return null;
 }
 
 export interface RecoveryRow {
