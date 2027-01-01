@@ -238,7 +238,7 @@ export function YourDataDialog({
   // Whether the dialog is still on screen when the account's answer comes.
   const shownRef = useRef(open);
   // A large or cloud-backed file can finish after another has been chosen.
-  const fileSelection = useRef(0);
+  const fileSelection = useRef<symbol | null>(null);
   const [info, setInfo] = useState<StorageInfo>({ usedBytes: null, persisted: null });
   // Follows a download made here or anywhere else on the page.
   const lastBackup = useLastBackupAt();
@@ -316,7 +316,7 @@ export function YourDataDialog({
     if (!open) setPending(null);
     return () => {
       shownRef.current = false;
-      fileSelection.current++;
+      fileSelection.current = null;
     };
   }, [open]);
 
@@ -335,7 +335,8 @@ export function YourDataDialog({
   const downloadedFirst = !pending?.needsReview && isFlashing("first");
 
   const pickFile = async (file: File) => {
-    const selection = ++fileSelection.current;
+    const selection = Symbol();
+    fileSelection.current = selection;
     const stillSelected = () => shownRef.current && selection === fileSelection.current;
     setPending(null);
     setError(null);

@@ -260,6 +260,19 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(h.announced).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the first new selection after reopening even if an old read finishes", async () => {
+    const { dialog, choose, finish } = slowPick();
+    dialog.rerender(<YourDataDialog open={false} onOpenChange={() => {}} />);
+    dialog.rerender(<YourDataDialog open onOpenChange={() => {}} />);
+    choose(new File([BACKUP.replace("Backup team", "New team")], "earlier.json"));
+    await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+    await act(async () => finish(BACKUP));
+    const confirm = screen.getByRole("dialog", { name: "Replace this browser's data?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("New team");
+    expect(h.announced).toHaveBeenCalledTimes(1);
+  });
+
   it("does not open an old backup when the latest choice is unreadable", async () => {
     const { choose, finish } = slowPick();
     choose(new File(["unreadable"], "bad.json"));
