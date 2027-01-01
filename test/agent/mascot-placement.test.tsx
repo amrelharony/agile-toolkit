@@ -253,16 +253,23 @@ afterEach(() => {
 });
 
 describe("Data Saver", () => {
-  it("starts his figure on the first interaction, not on a timer", async () => {
+  it.each([
+    { saveData: true },
+    { effectiveType: "slow-2g" },
+    { effectiveType: "2g" },
+    { effectiveType: "3g" },
+  ])("waits for input on %o even if the browser restores the scroll position", async (line) => {
     stubScreen({ phone: true });
-    setSaveData(true);
+    Object.defineProperty(navigator, "connection", { value: line, configurable: true });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     render(<MascotAssistant />);
     // Long after load, nobody has touched the page: still the launcher.
-    act(() => {
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
       vi.advanceTimersByTime(10_000);
     });
     expect(screen.queryByTestId("mascot-sprite")).toBeNull();
+    expect(amrButton()).toBeEnabled();
 
     // The first tap brings him (after an idle moment).
     act(() => {

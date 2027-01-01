@@ -222,6 +222,23 @@ describe("<MascotSprite />", () => {
     expect(container.innerHTML).toContain("/mascot/amr.");
   });
 
+  it("keeps the small still frame until input when motion is reduced", () => {
+    stubReducedMotion(true);
+    vi.stubGlobal("navigator", { ...navigator, userActivation: { hasBeenActive: false } });
+    const images = stubImage();
+    render(<MascotSprite />);
+    act(() => images[1].onload?.());
+    act(() => {
+      vi.advanceTimersByTime(30000);
+    });
+    expect(useMascotStore.getState().ready).toBe(true);
+    expect(images[0].src).toBe("");
+    act(() => {
+      window.dispatchEvent(new Event("keydown"));
+    });
+    expect(images[0].src).toContain("/mascot/amr.");
+  });
+
   it("calls setReady once the sheet loads, and clears it on unmount", () => {
     const images = stubImage();
     const { unmount } = render(<MascotSprite />);

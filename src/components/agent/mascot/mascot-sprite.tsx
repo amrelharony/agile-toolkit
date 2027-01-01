@@ -1185,7 +1185,9 @@ export default function MascotSprite({
       events.forEach((event) =>
         window.addEventListener(event, startSheet, { once: true, passive: true })
       );
-      wait = window.setTimeout(() => whenIdle(startSheet), 8000);
+      // The small frame is already the idle pose under reduced motion.
+      // Fetch other poses when the visitor interacts, never just for waiting.
+      if (!reducedMotion) wait = window.setTimeout(() => whenIdle(startSheet), 8000);
     } else startSheet();
 
     return () => {

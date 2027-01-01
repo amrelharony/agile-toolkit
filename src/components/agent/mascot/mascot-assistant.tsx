@@ -67,7 +67,7 @@
  * one, which every page loads: lazy-visitor-body imports them ahead of time,
  * once the page has loaded and the browser is idle and when a pointer, a
  * finger or focus first reaches Amr, so a tap almost never waits. Never ahead
- * of time with Data Saver on (they load when the panel opens). A panel opened
+ * of time on a slow or metered connection (they load when the panel opens). A panel opened
  * before they arrive keeps its size and shows a plain placeholder until they
  * do.
  *
@@ -129,7 +129,7 @@ import { useMediaQuery, usePrefersReducedMotion } from "@/hooks/use-media-query"
 import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
-import { companyNeeded, onCompanyNeeded } from "./engine/company/gate";
+import { companyNeeded, lineIsOpen, onCompanyNeeded } from "./engine/company/gate";
 import { onOutingNeeded, outingNeeded } from "./engine/outing/gate";
 import { putAtHome } from "./engine/at-home";
 import { comeDown, goUp } from "./stage-flight";
@@ -730,12 +730,6 @@ function usePhoneBand(band: { side: "top" | "bottom"; height: number } | null) {
 /** Start the figure this long after load if nobody has interacted yet. */
 const MASCOT_DELAY_MS = 2000;
 
-/** True when the visitor asked the browser to save data (Data Saver, Lite mode). */
-function savesData(): boolean {
-  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-  return Boolean(nav.connection?.saveData);
-}
-
 /** The idle callback, where the browser has one (Safari has none). */
 type IdleWindow = Window & {
   requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -749,12 +743,12 @@ const BODY_PREFETCH_DELAY_MS = 1500;
 
 /**
  * Fetch the tool finder ahead, once the page has loaded and the browser is
- * idle, so opening the panel almost never waits for it. Not when the visitor
- * asked to save data: it then loads when the panel opens.
+ * idle, so opening the panel almost never waits for it. On slow or metered
+ * connections it loads when the panel opens.
  */
 function usePrefetchBodyWhenIdle() {
   useEffect(() => {
-    if (savesData()) return;
+    if (!lineIsOpen()) return;
     const w = window as IdleWindow;
     let idleId: number | undefined;
     let timer: number | undefined;
@@ -775,21 +769,21 @@ function usePrefetchBodyWhenIdle() {
 
 /**
  * Defer the figure (its chunk and the sprite sheet) until the visitor first
- * interacts (pointer, key, scroll) or a moment after the page has loaded,
+ * interacts (pointer, key, wheel) or a moment after the page has loaded,
  * whichever comes first, then wait for an idle moment, so it never competes with
- * the page's own content. The launcher plate shows until then. When the visitor asked
- * to save data, only an interaction starts him: the sheet is fetched for someone
- * using the page, and he still shows for everyone.
+ * the page's own content. On slow or metered connections the launcher
+ * stays available and the first interaction starts the figure.
  */
 function useDeferredFigure(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const interactionOnly = savesData();
+    const interactionOnly = !lineIsOpen();
     const w = window as IdleWindow;
     let idleId: number | undefined;
     let timer: number | undefined;
     let started = false;
-    const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    // A URL fragment or history restoration can scroll without user input.
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
     const start = () => {
       if (started) return;
       started = true;
@@ -801,7 +795,7 @@ function useDeferredFigure(): boolean {
     };
     events.forEach((e) => window.addEventListener(e, start, { passive: true, once: true }));
     const arm = () => {
-      timer = window.setTimeout(start, MASCOT_DELAY_MS);
+      if (!started) timer = window.setTimeout(start, MASCOT_DELAY_MS);
     };
     // Saving data: no timer, only the first interaction starts him.
     if (!interactionOnly) {
@@ -1579,11 +1573,10 @@ export function MascotAssistant({
   const focusRequest = useAgentStore((s) => s.focusRequest);
   const [showScenes, setShowScenes] = useState(false);
   usePrefetchBodyWhenIdle();
-  // Reaching for Amr (a pointer over him, a finger on him, focus on him): fetch
-  // the tool finder now if it isn't here yet (Data Saver waits for the panel to
-  // open). Once fetched, this does nothing.
+  // Hovering or focusing primes the tool finder on fast connections.
+  // Slow connections and Data Saver wait until the panel opens.
   const reachForAmr = () => {
-    if (!savesData()) prefetchVisitorBody();
+    if (lineIsOpen()) prefetchVisitorBody();
   };
   const isPhone = useIsPhone();
   // Touch screens of any width (a landscape phone, a tablet): his figure there is
@@ -1761,9 +1754,9 @@ export function MascotAssistant({
   }, [corner]);
   // Always the figure's height unless it can't load (no try of its own is to
   // come), so the strip doesn't jump when the plate gives way to him a moment
-  // after the page settles, or while his figure is tried again. That includes
-  // Data Saver: he arrives there too, on the first interaction. It stays while
-  // a page field has the keyboard (he does too), so nothing shifts as one types.
+  // after the page settles, or while his figure is tried again. Keep that
+  // space while waiting for input on a slow connection or in Data Saver,
+  // and while a page field has the keyboard so nothing shifts as one types.
   const bandSide = corner.startsWith("top") ? ("top" as const) : ("bottom" as const);
   const band = isPhone
     ? {
@@ -1775,14 +1768,14 @@ export function MascotAssistant({
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
 
   // A touch screen needs a clear tap target even before the figure is ready.
-  const [dataSaver, setDataSaver] = useState(false);
-  useEffect(() => setDataSaver(savesData()), []);
+  const [interactionOnly, setInteractionOnly] = useState(false);
+  useEffect(() => setInteractionOnly(!lineIsOpen()), []);
   // Once the visitor has put him on a side, he only steps up or down from it.
   const [sideChosen, setSideChosen] = useState(false);
   // On his way to the stage or back: he makes room for the page's controls once he's there.
   const [aloft, setAloft] = useState(false);
   const { nudge, reset: resetNudge } = useStepAside({
-    active: isPhone || coarsePointer || showFigure || figureFailed || dataSaver,
+    active: isPhone || coarsePointer || showFigure || figureFailed || interactionOnly,
     focusOnly: !isPhone && !coarsePointer,
     frozen: open || dragPos !== null || aloft,
     edge: bandSide,
