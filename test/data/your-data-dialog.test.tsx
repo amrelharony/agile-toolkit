@@ -184,6 +184,60 @@ describe("YourDataDialog: restoring a backup", () => {
 
   const storedTeam = () => JSON.parse(localStorage.getItem(WS) ?? "null")?.state?.teamName;
 
+  it("counts the toolkit's saved text even when the browser quota API omits localStorage", async () => {
+    h.auth = null;
+    localStorage.setItem(WS, "a".repeat(4096));
+    localStorage.setItem("unrelated", "x".repeat(9999));
+    localStorage.setItem("agile-toolkit:llm", "x".repeat(9999));
+    render(<YourDataDialog open onOpenChange={() => {}} />);
+    expect(await screen.findByText("4 KB")).toBeInTheDocument();
+  });
+
+  it("requires review when the preview changes after a storage event", async () => {
+    h.auth = null;
+    const confirm = await pickBackup();
+    const restore = within(confirm).getByRole("button", { name: "Restore backup" });
+    const next = JSON.stringify({
+      state: { teamName: "Later", sprints: [{ id: "one" }, { id: "two" }] },
+      version: 1,
+    });
+    localStorage.setItem(WS, next);
+    fireEvent(window, new StorageEvent("storage", { key: WS, newValue: next }));
+    expect(await within(confirm).findByRole("alert")).toHaveTextContent(/changed/i);
+    expect(within(confirm).getByText("2")).toBeInTheDocument();
+    expect(restore).toBeDisabled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "I reviewed the changes" }));
+    expect(restore).toBeEnabled();
+    fireEvent.click(restore);
+    expect(storedTeam()).toBe("Backup team");
+  });
+
+  it.each([null, OWNER])(
+    "checks values at the last instant, even for a same-count edit (%j)",
+    async (who) => {
+      h.auth = who;
+      const confirm = await pickBackup();
+      localStorage.setItem(
+        WS,
+        JSON.stringify({ state: { teamName: "Changed since preview" }, version: 1 })
+      );
+      fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+      expect(storedTeam()).toBe("Changed since preview");
+      expect(h.toAccount).not.toHaveBeenCalled();
+      expect(h.announced).not.toHaveBeenCalled();
+      expect(await within(confirm).findByRole("alert")).toHaveTextContent(/changed/i);
+    }
+  );
+
+  it("does not invalidate a confirmation just because a backup was downloaded", async () => {
+    h.auth = null;
+    const confirm = await pickBackup();
+    localStorage.setItem("agile-toolkit:backup:last", new Date().toISOString());
+    fireEvent(window, new Event("focus"));
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("Backup team");
+  });
+
   it("shows Amr once: keeping it safe, then with what doesn't fit while a file is refused", async () => {
     h.auth = { status: "anonymous", user: null };
     openAndChoose("not a backup");

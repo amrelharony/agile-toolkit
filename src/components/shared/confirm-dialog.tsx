@@ -29,6 +29,9 @@ export interface ConfirmDialogProps {
    * `danger` only; null for a question that throws nothing away. */
   picture?: AmrPicture | null;
   onConfirm: () => void;
+  /** Stay open when the data behind a confirmation has changed. */
+  beforeConfirm?: () => boolean;
+  confirmDisabled?: boolean;
   /** More to read or do before deciding, between the description and the buttons. */
   children?: React.ReactNode;
   /** Where focus goes when the button that opened this can't take it back (it went, or is disabled). */
@@ -51,6 +54,8 @@ export function ConfirmDialog({
   tone = "danger",
   picture = tone === "danger" ? AMR_ERASE_CHECK : undefined,
   onConfirm,
+  beforeConfirm,
+  confirmDisabled,
   children,
   fallbackFocus,
 }: ConfirmDialogProps) {
@@ -82,7 +87,9 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant={tone === "danger" ? "destructive" : "default"}
+            disabled={confirmDisabled}
             onClick={() => {
+              if (beforeConfirm && !beforeConfirm()) return;
               onConfirm();
               onOpenChange(false);
             }}
