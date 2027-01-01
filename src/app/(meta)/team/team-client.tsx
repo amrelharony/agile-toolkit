@@ -598,8 +598,10 @@ export function TeamClient() {
                 <li key={toolId} className={cn("flex items-start gap-2.5", TOUCH_ROW)}>
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                   <div className="min-w-0">
+                    {/* Opening the roster shouldn't also fetch dozens of tool pages. */}
                     <Link
                       href={tool.path}
+                      prefetch={false}
                       className={cn(
                         "text-sm font-medium text-text underline-offset-4 hover:text-accent hover:underline",
                         TOUCH_ROW_LINK
