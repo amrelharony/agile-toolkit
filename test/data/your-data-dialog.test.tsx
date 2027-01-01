@@ -229,6 +229,66 @@ describe("YourDataDialog: restoring a backup", () => {
     }
   );
 
+  function slowPick() {
+    h.auth = null;
+    const dialog = render(<YourDataDialog open onOpenChange={() => {}} />);
+    let finish!: (text: string) => void;
+    let fail!: (err: Error) => void;
+    const reading = new Promise<string>((resolve, reject) => {
+      finish = resolve;
+      fail = reject;
+    });
+    const choose = (file: File) =>
+      fireEvent.change(document.getElementById("restore-backup-file")!, {
+        target: { files: [file] },
+      });
+    const older = new File([], "earlier.json");
+    vi.spyOn(older, "text").mockReturnValue(reading);
+    choose(older);
+    return { dialog, choose, finish, fail };
+  }
+
+  it("keeps the latest backup choice when the earlier file finishes reading last", async () => {
+    const { choose, finish } = slowPick();
+    choose(new File([BACKUP.replace("Backup team", "Latest team")], "latest.json"));
+    const confirm = await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+    await act(async () => finish(BACKUP));
+    expect(confirm).toHaveTextContent("latest.json");
+    expect(confirm).not.toHaveTextContent("earlier.json");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("Latest team");
+    expect(h.announced).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not open an old backup when the latest choice is unreadable", async () => {
+    const { choose, finish } = slowPick();
+    choose(new File(["unreadable"], "bad.json"));
+    await screen.findByRole("alert");
+    await act(async () => finish(BACKUP));
+    expect(
+      screen.queryByRole("dialog", { name: "Replace this browser's data?" })
+    ).not.toBeInTheDocument();
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  it.each(["read", "error"])(
+    "ignores a pending file %s after closing and reopening the dialog",
+    async (result) => {
+      const { dialog, finish, fail } = slowPick();
+      dialog.rerender(<YourDataDialog open={false} onOpenChange={() => {}} />);
+      dialog.rerender(<YourDataDialog open onOpenChange={() => {}} />);
+      await act(async () => {
+        if (result === "read") finish(BACKUP);
+        else fail(new Error("Read failed"));
+      });
+      expect(
+        screen.queryByRole("dialog", { name: "Replace this browser's data?" })
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(storedTeam()).toBe("Current team");
+    }
+  );
+
   it("does not invalidate a confirmation just because a backup was downloaded", async () => {
     h.auth = null;
     const confirm = await pickBackup();

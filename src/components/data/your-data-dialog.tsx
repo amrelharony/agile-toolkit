@@ -184,6 +184,7 @@ function skippedNote(skipped: readonly SkippedEntry[], isOwner: boolean): string
 
 /** A picked file, parsed, waiting on the confirmation. */
 interface PendingRestore {
+  filename: string;
   backup: BackupFileV1;
   skipped: SkippedEntry[];
   snapshot: BackupFileV1;
@@ -236,6 +237,8 @@ export function YourDataDialog({
   const fileRef = useRef<HTMLInputElement>(null);
   // Whether the dialog is still on screen when the account's answer comes.
   const shownRef = useRef(open);
+  // A large or cloud-backed file can finish after another has been chosen.
+  const fileSelection = useRef(0);
   const [info, setInfo] = useState<StorageInfo>({ usedBytes: null, persisted: null });
   // Follows a download made here or anywhere else on the page.
   const lastBackup = useLastBackupAt();
@@ -310,8 +313,10 @@ export function YourDataDialog({
 
   useEffect(() => {
     shownRef.current = open;
+    if (!open) setPending(null);
     return () => {
       shownRef.current = false;
+      fileSelection.current++;
     };
   }, [open]);
 
@@ -330,16 +335,20 @@ export function YourDataDialog({
   const downloadedFirst = !pending?.needsReview && isFlashing("first");
 
   const pickFile = async (file: File) => {
+    const selection = ++fileSelection.current;
+    const stillSelected = () => shownRef.current && selection === fileSelection.current;
+    setPending(null);
     setError(null);
     let text: string;
     try {
       text = await file.text();
     } catch {
+      if (!stillSelected()) return;
       setFileRefused(true);
       showError("This file could not be read. Choose a readable toolkit backup.");
       return;
     }
-    if (!shownRef.current) return;
+    if (!stillSelected()) return;
     const result = parseBackup(text);
     setFileRefused(!result.ok);
     if (!result.ok) {
@@ -359,6 +368,7 @@ export function YourDataDialog({
     const snapshot = collectBackup();
     const inventory = backupInventory(result.backup, snapshot.keys);
     setPending({
+      filename: file.name,
       backup: result.backup,
       skipped: result.skipped,
       inventory,
@@ -590,6 +600,9 @@ export function YourDataDialog({
       >
         {pending && (
           <div className="space-y-3">
+            <p className="break-all text-sm text-sub">
+              Selected file <bdi className="font-medium text-text">{pending.filename}</bdi>
+            </p>
             {pending.needsReview && (
               <p role="alert" className="text-sm font-medium text-text">
                 Your data changed while this preview was open. Review the updated comparison. An
