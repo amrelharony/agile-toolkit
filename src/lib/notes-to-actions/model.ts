@@ -250,7 +250,17 @@ export function withItemLinks(
 ): MeetingNoteItem {
   const next: MeetingNoteItem = { ...item, sentTo: links.length > 0 ? links : undefined };
   if (!next.sentTo) delete next.sentTo;
-  next.status = links.some(live) ? "sent" : before === "sent" ? "open" : before;
+  const route = routeOf(item.kind);
+  const current = (list: readonly HandoffLink[] | undefined) =>
+    list?.find((l) => l.route === route);
+  // An Undo for an earlier kind must not undo an answer or a later send.
+  if (current(links)?.targetId !== current(item.sentTo)?.targetId) {
+    next.status = links.some((l) => l.route === route && live(l))
+      ? "sent"
+      : before === "sent" || before === "answered"
+        ? "open"
+        : before;
+  }
   return next;
 }
 
@@ -304,7 +314,12 @@ function readItem(raw: unknown, fallbackAt: string): MeetingNoteItem | null {
     id,
     kind,
     text,
-    status,
+    status:
+      (status === "answered" && kind !== "question") ||
+      (status === "sent" &&
+        (kind === "question" || (sentTo?.length && !sentTo.some((l) => l.route === routeOf(kind)))))
+        ? "open"
+        : status,
     keptAt: time(r.keptAt) ?? fallbackAt,
     ...(detail ? { detail } : {}),
     ...(owner ? { owner } : {}),

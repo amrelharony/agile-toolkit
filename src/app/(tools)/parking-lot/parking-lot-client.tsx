@@ -30,6 +30,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AMR_ALL_DONE } from "@/lib/mascot/pictures/all-done";
 import { AMR_PARKING_LOT } from "@/lib/mascot/pictures/parking-lot";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { sameStored } from "@/lib/utils/put-back";
 import type { HandoffLink, ParkingLotItem, ParkingLotStatus } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { editedOver } from "@/lib/utils/edited-over";
@@ -463,6 +464,9 @@ export function ParkingLotClient() {
   };
 
   const clearDecided = () => {
+    // The dialog is keyed to the original meeting and exact records.
+    // A second tab can still change the store before React re-renders.
+    if (decided.some((i) => !sameStored(fresh(i.id), i))) return;
     const ids = decided.map((i) => i.id);
     cleared = ids.map((id) => removeParkingItem(id)).filter((i): i is ParkingLotItem => i !== null);
     const own = cleared.filter((i) => !isExampleId(i.id)).length;
@@ -665,6 +669,7 @@ export function ParkingLotClient() {
                           Decided ({decided.length})
                         </h2>
                         <ResetButton
+                          key={JSON.stringify([filter, decided])}
                           label="Clear decided points"
                           title="Clear the decided points?"
                           description={`${decided.length} discussed, sent or dropped ${

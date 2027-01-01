@@ -355,7 +355,9 @@ export function NotesToActionsClient() {
       revert: () => {
         // Only the status, and only while it is the one set here: an edit or
         // a send made since stays.
-        patchItem(n.id, item.id, (x) => (x.status === status ? { ...x, status: prev.status } : x));
+        patchItem(n.id, item.id, (x) =>
+          x.kind === prev.kind && x.status === status ? { ...x, status: prev.status } : x
+        );
       },
     });
     announce(label);
@@ -374,7 +376,12 @@ export function NotesToActionsClient() {
       if (v[k]) edited[k] = v[k];
       else delete edited[k];
     }
-    patchItem(n.id, opened.id, (x) => editedOver(x, opened, edited));
+    patchItem(n.id, opened.id, (x) => {
+      const next = editedOver(x, opened, edited);
+      // The old target remains a working handoff and a historical link.
+      // It doesn't answer a new question or send the new kind anywhere.
+      return next.kind === x.kind ? next : { ...next, status: "open" };
+    });
     announce(`Saved “${short(v.text)}”`);
   };
 
