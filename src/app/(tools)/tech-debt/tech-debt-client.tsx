@@ -232,7 +232,10 @@ export function TechDebtClient() {
 
   const edit = (t: TechDebtItem, patch: DebtPatch, field: string) => {
     if (patchDebt(t.id, (x) => withPatch(x, patch))) {
-      record(t, TECH_DEBT_ACTIONS.ITEM_UPDATED, { itemId: t.id, fields: [field] });
+      record(t, TECH_DEBT_ACTIONS.ITEM_UPDATED, {
+        itemId: t.id,
+        fields: patch.raisedAt && patch.resolvedAt ? ["raisedAt", "resolvedAt"] : [field],
+      });
     }
   };
 
@@ -557,7 +560,6 @@ export function TechDebtClient() {
                     story={storyOf(t)}
                     onEdit={edit}
                     onResolve={resolve}
-                    onResolvedOn={(item, day) => edit(item, { resolvedAt: day }, "resolvedAt")}
                     onReopen={reopen}
                     onSend={send}
                     onDelete={remove}

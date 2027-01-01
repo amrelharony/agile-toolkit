@@ -435,6 +435,35 @@ describe("the list", () => {
     expect(find("a")?.interestRate).toBe(1.5);
   });
 
+  it("moves both ends of a ten-day interval in either order and forgets a cancelled draft", () => {
+    seed([debt({ id: "a", title: "Alpha", raisedAt: ago(45) })]);
+    renderPage();
+    fireEvent.click(within(row("a")).getByRole("button", { name: "Mark resolved: Alpha" }));
+    const date = (name: string) => within(row("a")).getByLabelText(name + ", Alpha");
+    const set = (name: string, n: number) => {
+      const el = date(name);
+      fireEvent.change(el, { target: { value: ago(n) } });
+      fireEvent.blur(el);
+    };
+    set("Paid down on", 35);
+    set("Raised on", 20);
+    expect(find("a")?.raisedAt).toBe(ago(45));
+    expect(within(row("a")).getByText(/on or before it was paid down/)).toBeInTheDocument();
+    set("Paid down on", 30);
+    expect(find("a")?.raisedAt).toBe(ago(45));
+    set("Paid down on", 10);
+    expect(find("a")).toMatchObject({ raisedAt: ago(20), resolvedAt: ago(10) });
+    expect(within(row("a")).queryByText(/on or before it was paid down/)).toBeNull();
+    set("Paid down on", 35);
+    set("Raised on", 45);
+    expect(find("a")).toMatchObject({ raisedAt: ago(45), resolvedAt: ago(35) });
+    expect(within(row("a")).queryByText(/on or after the day it was raised/)).toBeNull();
+    set("Raised on", 20);
+    fireEvent.keyDown(date("Raised on"), { key: "Escape" });
+    set("Paid down on", 10);
+    expect(find("a")).toMatchObject({ raisedAt: ago(45), resolvedAt: ago(10) });
+  });
+
   it("resolves on today with Undo, backdates, and reopens with Undo", () => {
     seed([debt({ id: "a", title: "Alpha", raisedAt: ago(30) })]);
     renderPage();

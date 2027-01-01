@@ -52,8 +52,7 @@ export interface DebtRowProps {
   story: BacklogStory | null;
   onEdit: (item: TechDebtItem, patch: DebtPatch, field: string) => void;
   onResolve: (item: TechDebtItem) => void;
-  /** A paid-down item's day, backdated (never later than today or before it was raised). */
-  onResolvedOn: (item: TechDebtItem, day: string) => void;
+
   onReopen: (item: TechDebtItem) => void;
   onSend: (item: TechDebtItem) => void;
   onDelete: (item: TechDebtItem) => void;
@@ -249,7 +248,6 @@ export function DebtRow({
   story,
   onEdit,
   onResolve,
-  onResolvedOn,
   onReopen,
   onSend,
   onDelete,
@@ -261,6 +259,33 @@ export function DebtRow({
   const name = titleOf(t);
   const open = isOpenDebt(t);
   const resolvedDay = (t.resolvedAt ?? "").slice(0, 10);
+  // Moving the whole interval may briefly cross its stored endpoint.
+  // Keep only rejected, completed edits. Save both dates in one patch
+  // when the second edit makes the pair valid. Never retry on sync alone.
+  const pending = useRef<{ raisedAt?: string; resolvedAt?: string }>({});
+  useEffect(() => {
+    pending.current.raisedAt = undefined;
+  }, [t.id, t.raisedAt, open]);
+  useEffect(() => {
+    pending.current.resolvedAt = undefined;
+  }, [t.id, t.resolvedAt, open]);
+  function saveDay(field: "raisedAt" | "resolvedAt", day: string) {
+    const other = field === "raisedAt" ? "resolvedAt" : "raisedAt";
+    const retry = pending.current[other];
+    const raised = field === "raisedAt" ? day : retry;
+    const paid = field === "resolvedAt" ? day : retry;
+    if (
+      !open &&
+      raised &&
+      paid &&
+      !raisedDayError(raised, today) &&
+      !resolvedDayError(paid, raised, today)
+    ) {
+      onEdit(t, { raisedAt: raised, resolvedAt: paid }, field);
+    } else {
+      onEdit(t, { [field]: day }, field);
+    }
+  }
 
   return (
     <li id={`debt-${t.id}`} className="space-y-3 rounded-lg border border-border bg-card p-3">
@@ -379,7 +404,10 @@ export function DebtRow({
                 ? "Pick a day on or before it was paid down."
                 : null;
             }}
-            onCommit={(day) => onEdit(t, { raisedAt: day }, "raisedAt")}
+            onRejectedDay={(day) => {
+              pending.current.raisedAt = day;
+            }}
+            onCommit={(day) => saveDay("raisedAt", day)}
           />
         </div>
       </div>
@@ -412,7 +440,10 @@ export function DebtRow({
                 max={today}
                 inputClassName="h-9"
                 validate={(day) => resolvedDayError(day, t.raisedAt, today)}
-                onCommit={(day) => onResolvedOn(t, day)}
+                onRejectedDay={(day) => {
+                  pending.current.resolvedAt = day;
+                }}
+                onCommit={(day) => saveDay("resolvedAt", day)}
               />
             </div>
             <Button
