@@ -325,6 +325,12 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                                     </details>
                                   </div>
                                 </div>
+                                {/* Cosmetic: if its code can't load, the page carries on without it. */}
+                                <ErrorBoundary name="HolidayEngine" fallback={() => null}>
+                                  <Suspense fallback={null}>
+                                    <HolidayEngine />
+                                  </Suspense>
+                                </ErrorBoundary>
                                 {/* Side safe areas: the right one at every width (md
                                     covers every landscape iPhone, notch and all); the
                                     left one only below md, where no rail sits there
@@ -347,12 +353,7 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                             />
                             <ActivityPanel />
                             <MomentChip />
-                            {/* Cosmetic: if its code can't load, the page carries on without it. */}
-                            <ErrorBoundary name="HolidayEngine" fallback={() => null}>
-                              <Suspense fallback={null}>
-                                <HolidayEngine />
-                              </Suspense>
-                            </ErrorBoundary>
+
                             {/* A last resort: a crash in Amr leaves his "Ask Amr" plate
                                 in his corner, never the app's error screen. */}
                             <AmrBoundary>
