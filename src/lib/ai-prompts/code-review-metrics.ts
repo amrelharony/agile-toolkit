@@ -65,7 +65,8 @@ function firstReviewText(
 ): string {
   if (t.reviewOutOfOrder) return "Out of order";
   if (t.toFirstReviewWorkingH !== null) return hoursText(t.toFirstReviewWorkingH);
-  if (!recorded || t.status !== "open" || (s.firstReviewAt ?? "").trim()) return "—";
+  if (!recorded || s.commentCount > 0 || t.status !== "open" || (s.firstReviewAt ?? "").trim())
+    return "—";
   return openH === null ? "Waiting" : `Waiting ${hoursText(openH)} so far`;
 }
 
