@@ -2,9 +2,10 @@
 manuscripts, the older one with a master manuscript, the share crop for each
 layout, nested and duplicated sources, checksums, damaged zips, holds, cast and
 speaker aliases, dialogue separators, markdown, the review gate, track themes,
-parts, the output-folder guards and --check. Lines quoted from the owner's 1600
-master manuscript (AAW-002, 027, 046, 065, 139, 200, 773, 976, 1491) are the
-fixtures for the defects they once tripped."""
+parts, the output-folder guards and --check; and a consolidated archive read by
+its own index (nested layouts A, B and C, the corner rule, combined field notes).
+Lines quoted from the owner's 1600 master manuscript (AAW-002, 027, 046, 065,
+139, 200, 773, 976, 1491) are the fixtures for the defects they once tripped."""
 
 import contextlib
 import csv
@@ -15,10 +16,13 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
 import zipfile
+import zlib
+from collections import defaultdict
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -874,9 +878,18 @@ class Parsing(unittest.TestCase):
             "*POP\\!* and 5 \\* 3 and \\_x\\_": "POP! and 5 * 3 and _x_",
             "an unpaired `backtick": "an unpaired backtick",
             "5 * 3 * 2 stays": "5 * 3 * 2 stays",
+            # AAW-018 P3: "\[Disabled\]" came out of the export as display maths.
+            'reading "5 = Thrilled, 1–2 = $$ Disabled $$ ."': 'reading "5 = Thrilled, 1–2 = [Disabled]."',
+            "a $$ Locked $$ door": "a [Locked] door",
+            "$18/day and $$5 or $$10 stay": "$18/day and $$5 or $$10 stay",
         }
         for text, want in cases.items():
             self.assertEqual(aaw.plain(text), want, text)
+        # As the 1600 master has it (AAW-018): each "$$" on a line of its own inside the staging.
+        board = aaw.read_storyboard([
+            '* **Panel 3 (Twist):** Close-up on the screen: "4 = Grateful, 1–2 =', "", "  $$", "  Disabled", "  $$",
+            "", '  ." | **Dialogue:** Rubber Duck Analyst: "You disabled scores."'])
+        self.assertEqual(board[3]["staging"], 'Close-up on the screen: "4 = Grateful, 1–2 = [Disabled]."')
 
     def test_note_split_variants(self):
         for text in ("Body. Try this week: Do it.", "Body. **Try this week:** Do it.  ",
@@ -895,6 +908,560 @@ class Parsing(unittest.TestCase):
         for n in range(1, 17):
             self.assertIsNotNone(themes.lookup(f"D{n:02d} · anything"), f"D{n:02d}")
         self.assertEqual(themes.lookup("M17 · CI/CD Flaky Tests & Merge-Queue Gridlock"), ["T12", "T05"])
+
+
+# ---------------------------------------------------------------- a consolidated archive
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+ROOT_COLUMNS = ["edition_id", "title", "archive_tier", "source_zip_member", "strip_member", "strip_bytes",
+                "strip_sha256", "storyboard_panel_count", "archived_panel_count", "panel_members",
+                "field_note_zip_member", "field_note_member", "field_note_catalog_id", "manuscript_member",
+                "qa_member", "gallery_preview_zip_member", "gallery_preview_member", "gallery_library_source_id"]
+A_ZIP = "source_archives/library/libfile_1/Agile_at_Work_Weekly_Illustrated_Panels_AAW-020_to_AAW-021.zip"
+B_ZIP = "source_archives/Agile_at_Work_Weekly_2026-11-20_AAW-100_AAW-1000.zip"
+C_ZIP = "source_archives/library/libfile_2/Agile_at_Work_Weekly_Illustrated_Panels_AAW-001_to_AAW-012.zip"
+BACKUP_ZIP = "additional_chatgpt_zip_backups/Agile_at_Work_Weekly_backup.zip"
+GALLERY_ZIP = "source_archives/Agile_at_Work_Weekly_Gallery_webp.zip"
+GRID_SIZES = [(618, 617), (616, 617), (618, 617), (616, 617)]  # GRID's panels
+UNEVEN = [(623, 622), (622, 622), (623, 623), (621, 624)]  # gutters of 8 to 10 px
+
+
+def png(width, height, salt=""):
+    """A tiny PNG as far as its IHDR (all the script reads of one), then salt so each file differs."""
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    chunk = struct.pack(">I", 13) + b"IHDR" + ihdr + struct.pack(">I", zlib.crc32(b"IHDR" + ihdr))
+    return PNG_SIGNATURE + chunk + salt.encode()
+
+
+def csv_bytes(columns, rows):
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(columns)
+    w.writerows(rows)
+    return out.getvalue().encode("utf-8")
+
+
+def zip_bytes(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+class Piece:
+    """
+    One edition of a consolidated archive. boxes, (left, top, right, bottom) per
+    panel, are what an A or B index gives; C's index gives none. Faults: bad_sha (a
+    panel whose listed sha256 is wrong), sizes_listed ({panel: (w, h)} listed
+    instead of its PNG's), missing (a panel left out of its zip), no_note,
+    strip_png=False, root ({column: value} over its archive index row), repeat (its
+    row twice) and note_zip (the nested zip holding its field note).
+    """
+
+    def __init__(self, n, title, strip, panels, boxes=None, ratio="1:1", salt="", **faults):
+        self.n, self.eid, self.title = n, f"AAW-{n:03d}", title
+        self.strip, self.panels, self.boxes, self.ratio, self.salt = strip, panels, boxes, ratio, salt
+        self.faults = faults
+        self.lesson = f"{self.eid} lesson. {NOTE_BODY}"
+        self.try_line = f"{NOTE_TRY} ({self.eid})"
+
+    def fmt(self):
+        return f"{len(self.panels)}-Panel ({self.ratio})"
+
+    def strip_png(self):
+        if self.faults.get("strip_png") is False:
+            return b"GIF89a" + self.eid.encode()
+        return png(*self.strip, f"{self.eid}-strip{self.salt}")
+
+    def panel_png(self, p):
+        return png(*self.panels[p - 1], f"{self.eid}-P{p}{self.salt}")
+
+    def members(self):
+        return [f"panels/{self.eid}/{self.eid}-P{p:02d}.png" for p in range(1, len(self.panels) + 1)]
+
+    def listed(self, p):
+        """(width, height, sha256) as its zip's own index gives panel p."""
+        w, h = self.faults.get("sizes_listed", {}).get(p, self.panels[p - 1])
+        return w, h, "0" * 64 if self.faults.get("bad_sha") == p else sha(self.panel_png(p))
+
+
+def nested_zip(layout, pieces, notes):
+    """A nested zip in layout A, B or C with the pieces' art and the field notes of notes."""
+    files = {}
+    for e in pieces:
+        files[f"strips/{e.eid}.png"] = e.strip_png()
+        for p, member in enumerate(e.members(), 1):
+            if e.faults.get("missing") != p:
+                files[member] = e.panel_png(p)
+    noted = [e for e in notes if not e.faults.get("no_note")]
+    rows = []
+    for e in pieces:
+        for p, member in enumerate(e.members(), 1):
+            w, h, digest = e.listed(p)
+            if layout == "A":
+                rows.append([e.eid, p, member, *e.boxes[p - 1], w, h, digest])
+            elif layout == "B":
+                rows.append([e.eid, e.title, e.fmt(), p, f"strips/{e.eid}.png", member, w, h, *e.boxes[p - 1], digest])
+            else:
+                rows.append([e.eid, e.title, p, e.fmt(), w, h, member, digest])
+    if layout == "A":
+        files["edition_index.csv"] = csv_bytes(
+            ["edition_id", "title", "panel_count", "strip_width", "strip_height", "manuscript_ratio", "strip_file",
+             "field_note_file", "strip_sha256"],
+            [[e.eid, e.title, len(e.panels), *e.strip, e.ratio, f"strips/{e.eid}.png", f"field_notes/{e.eid}.md",
+              sha(e.strip_png())] for e in pieces])
+        files["panel_index.csv"] = csv_bytes(
+            ["edition_id", "panel", "file", "left", "top", "right", "bottom", "width", "height", "sha256"], rows)
+        for e in noted:
+            files[f"field_notes/{e.eid}.md"] = (
+                f"# {e.eid} — {e.title}\n\n## Tuesday Field Note\n\n{e.lesson} Try this week: {e.try_line}\n"
+            ).encode("utf-8")
+        files["qa_ledger.csv"] = b"edition_id,ok\n"
+    elif layout == "B":
+        files["Panel_Index.csv"] = csv_bytes(
+            ["edition", "title", "format", "panel", "strip_path", "panel_path", "width_px", "height_px", "left",
+             "top", "right", "bottom", "panel_sha256"], rows)
+        files["Tuesday_Field_Notes.md"] = ("# Tuesday Field Notes\n\n" + "".join(
+            f"## {e.eid} — {e.title}\n\n{e.lesson} **Try this week:** {e.try_line}\n\n" for e in noted
+        )).encode("utf-8")
+        files["reviews/notes.md"] = b"Reviewed.\n"
+    else:
+        files["Panel_Index.csv"] = csv_bytes(
+            ["Edition", "Title", "Panel", "Format", "Width", "Height", "File", "SHA-256"], rows)
+        files["Tuesday_Field_Notes.md"] = (
+            "# Agile at Work Weekly · Illustrated panels\n\nTwelve editions, as drawn.\n\n## Tuesday Field Notes\n\n"
+            + "".join(f"### {e.eid} · {e.title}\n\n{e.lesson} Try this week: {e.try_line}\n\n" for e in noted)
+        ).encode("utf-8")
+    return zip_bytes(files)
+
+
+def build_archive(path, groups, unnamed=None):
+    """
+    A consolidated archive like the owner's: nested zips (groups, [(member, layout,
+    pieces)]; layout "broken" is bytes that aren't a zip), a root edition_index.csv
+    naming each edition's zip and the files in it, and zips it doesn't name
+    (unnamed, {member: bytes}).
+    """
+    layout_of = {member: layout for member, layout, _ in groups}
+    notes = defaultdict(list)
+    for member, _, pieces in groups:
+        for e in pieces:
+            notes[e.faults.get("note_zip", member)].append(e)
+    rows = []
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("README.md", "Locate an edition in edition_index.csv. Open the ZIP named in source_zip_member.\n")
+        z.writestr("source_archive_checksums.csv", "member,sha256\n")
+        for member, layout, pieces in groups:
+            z.writestr(member, b"not a zip" if layout == "broken" else nested_zip(layout, pieces, notes[member]))
+            for e in pieces:
+                note_zip = e.faults.get("note_zip", member)
+                strip = e.strip_png()
+                row = {
+                    "edition_id": e.eid, "title": e.title, "archive_tier": "test", "source_zip_member": member,
+                    "strip_member": f"strips/{e.eid}.png", "strip_bytes": str(len(strip)), "strip_sha256": sha(strip),
+                    "storyboard_panel_count": str(len(e.panels)), "archived_panel_count": str(len(e.panels)),
+                    "panel_members": "; ".join(e.members()), "field_note_zip_member": note_zip,
+                    "field_note_member": (f"field_notes/{e.eid}.md" if layout_of[note_zip] == "A"
+                                          else "Tuesday_Field_Notes.md"),
+                    "field_note_catalog_id": e.eid, "manuscript_member": "", "qa_member": "",
+                    "gallery_preview_zip_member": GALLERY_ZIP, "gallery_preview_member": f"strips/{e.eid}.webp",
+                    "gallery_library_source_id": "libfile_1",
+                }
+                row.update(e.faults.get("root", {}))
+                rows += [[row[c] for c in ROOT_COLUMNS]] * (2 if e.faults.get("repeat") else 1)
+        for member, data in (unnamed or {}).items():
+            z.writestr(member, data)
+        z.writestr("edition_index.csv", csv_bytes(ROOT_COLUMNS, rows))
+    return path
+
+
+@contextlib.contextmanager
+def opened_zips():
+    """The nested zips the scan takes out (or opens from a folder) while it runs, in order."""
+    names, real = [], aaw.Scan.nested_path
+
+    def spy(scan, box, name):
+        names.append(name)
+        return real(scan, box, name)
+
+    aaw.Scan.nested_path = spy
+    try:
+        yield names
+    finally:
+        aaw.Scan.nested_path = real
+
+
+def as_boxes(layout):
+    return [{"x": l, "y": t, "width": r - l, "height": b - t} for l, t, r, b in layout[3]]
+
+
+class Consolidated(Base):
+    """The consolidated download: its root index decides, whatever else its zip holds."""
+
+    NAME = "Agile_at_Work_Weekly_Consolidated_AAW-001_AAW-1600.zip"
+    ALL = ["AAW-001", "AAW-002", "AAW-003", "AAW-004", "AAW-020", "AAW-021", "AAW-100", "AAW-1000"]
+
+    def setUp(self):
+        super().setUp()
+        a = [Piece(20, "Boxes From The Index", (1254, 1254), GRID_SIZES,
+                   [(0, 0, 618, 617), (630, 0, 1246, 617), (0, 637, 618, 1254), (630, 637, 1246, 1254)]),
+             Piece(21, "A Note In Another Zip", (1672, 941), [(1672, 941)], [(0, 0, 1672, 941)], "16:9",
+                   note_zip=C_ZIP)]
+        # AAW-1000's note comes first in the file: a prefix match would give it to AAW-100.
+        b = [Piece(1000, "The Thousandth", (1600, 900), [(1600, 900)], [(0, 0, 1600, 900)], "16:9"),
+             Piece(100, "The Hundredth", (1448, 1086), [(717, 1086), (716, 1086)],
+                   [(0, 0, 717, 1086), (731, 0, 1447, 1086)], "4:3")]
+        c = [Piece(1, "The 42-Page Bullet Point", (1254, 1254), UNEVEN),
+             Piece(2, "Today's Grid", (1254, 1254), GRID_SIZES),
+             Piece(3, "Today's Pair", (1448, 1086), [(717, 1086), (716, 1086)], ratio="4:3"),
+             Piece(4, "Today's Single", (1672, 941), [(1672, 941)], ratio="16:9")]
+        # A backup holding a layout-A copy of AAW-001 with other art, and AAW-999, which the index doesn't have.
+        backup = build_zip(self.tmp / "backup.zip", [Edition(1, salt="backup"), Edition(999)]).read_bytes()
+        self.archive = build_archive(self.tmp / self.NAME, [(A_ZIP, "A", a), (B_ZIP, "B", b), (C_ZIP, "C", c)], {
+            BACKUP_ZIP: backup,
+            GALLERY_ZIP: zip_bytes({"strips/AAW-001.webp": b"RIFF"}),
+        })
+        with opened_zips() as self.opened:
+            self.code, self.printed, self.report = self.write([self.archive])
+        self.eps = self.stories()
+
+    def test_every_indexed_edition_is_found_in_the_zip_it_names(self):
+        self.assertEqual(self.code, 0, self.printed)
+        self.assertEqual(sorted(self.eps), self.ALL)
+        self.assertEqual(self.report["source_problems"], [])
+        self.assertEqual(self.report["skipped"], [])
+        # The backup isn't read: no duplicate AAW-001, no AAW-999.
+        self.assertEqual(self.report["duplicates"], [])
+        self.assertEqual(self.report["counts"]["editions_found"], 8)
+        self.assertEqual(sorted(self.opened), sorted([A_ZIP, B_ZIP, C_ZIP]))  # each once, nothing else
+        ep = self.eps["AAW-001"]
+        self.assertEqual(ep["working_title"], "The 42-Page Bullet Point")
+        self.assertEqual(ep["art_files"], [f"art/AAW-001-P{p:02d}.png" for p in range(1, 5)])
+        for p, name in enumerate(ep["art_files"], 1):
+            self.assertEqual((self.out() / "part-01" / name).read_bytes(), png(*UNEVEN[p - 1], f"AAW-001-P{p}"))
+        self.assertFalse((self.out() / ".work").exists())
+
+    def test_the_report_shows_the_archive_once_and_each_zip_read(self):
+        archive = [s for s in self.report["sources"] if s.get("kind") == "archive index"]
+        self.assertEqual(len(archive), 1)
+        archive = archive[0]
+        self.assertEqual(archive["label"], f"{self.NAME} > edition_index.csv")
+        self.assertEqual((archive["editions"], archive["zips"], archive["zips_read"]), (8, 3, 3))
+        self.assertEqual(archive["layouts"], {"A": 2, "B": 2, "C": 4})
+        self.assertEqual(archive["corner_rule"], 4)
+        self.assertEqual(archive["unnamed_zips"], [BACKUP_ZIP, GALLERY_ZIP])
+        nested = {s["label"]: s for s in self.report["sources"] if s.get("archive")}
+        self.assertEqual({label: (s["layout"], s["editions"], s["archive"]) for label, s in nested.items()}, {
+            f"{self.NAME} > {A_ZIP}": ("A", 2, archive["label"]),
+            f"{self.NAME} > {B_ZIP}": ("B", 2, archive["label"]),
+            f"{self.NAME} > {C_ZIP}": ("C", 4, archive["label"]),
+        })
+        b = nested[f"{self.NAME} > {B_ZIP}"]
+        self.assertEqual((b["date"], b["dated_by"]), ("2026-11-20", "name"))
+        self.assertEqual(nested[f"{self.NAME} > {C_ZIP}"]["dated_by"], "newest file")
+        md = (self.out() / "report.md").read_text(encoding="utf-8")
+        self.assertIn(f"- {self.NAME} > edition_index.csv (archive index): 8 editions in 3 zips; layout A 2, B 2, C 4; "
+                      "C's boxes from the corner rule; 2 zips it doesn't name not read\n", md)
+        self.assertIn(f"  - not read, the index doesn't name it: {BACKUP_ZIP}\n", md)
+        self.assertIn(f"  - {self.NAME} > {B_ZIP}: 2 editions, layout B (2026-11-20)\n", md)
+        self.assertIn(f"  - {self.NAME} > {C_ZIP}: 4 editions, layout C (no date in its name; newest file ", md)
+
+    def test_a_and_b_boxes_come_from_their_indexes(self):
+        boxes = [p["box"] for p in self.eps["AAW-020"]["panels"]]
+        # The corner rule would put P2 and P4 at x 638; A's index says 630.
+        self.assertEqual(boxes[1], {"x": 630, "y": 0, "width": 616, "height": 617})
+        self.assertEqual(boxes[3], {"x": 630, "y": 637, "width": 616, "height": 617})
+        self.assertEqual(self.eps["AAW-020"]["strip"], {"width": 1254, "height": 1254, "ratio": "1:1"})
+        self.assertEqual([p["box"] for p in self.eps["AAW-100"]["panels"]], [
+            {"x": 0, "y": 0, "width": 717, "height": 1086},
+            {"x": 731, "y": 0, "width": 716, "height": 1086},  # the corner rule would say 732
+        ])
+        self.assertEqual(self.eps["AAW-100"]["strip"], {"width": 1448, "height": 1086, "ratio": "4:3"})
+        self.assertEqual(self.eps["AAW-1000"]["strip"], {"width": 1600, "height": 900, "ratio": "16:9"})
+
+    def test_c_boxes_follow_the_corner_rule_exactly(self):
+        ep = self.eps["AAW-001"]
+        self.assertEqual([p["box"] for p in ep["panels"]], [
+            {"x": 0, "y": 0, "width": 623, "height": 622},
+            {"x": 632, "y": 0, "width": 622, "height": 622},
+            {"x": 0, "y": 631, "width": 623, "height": 623},
+            {"x": 633, "y": 630, "width": 621, "height": 624},
+        ])
+        self.assertEqual(ep["strip"], {"width": 1254, "height": 1254, "ratio": "1:1"})
+        self.assertEqual(ep["share_crop"], {"x": 35, "y": 0, "width": 1185, "height": 622})
+        # Today's layouts, placed by the rule, come out exactly as their csv boxes do.
+        grid, pair, single = self.eps["AAW-002"], self.eps["AAW-003"], self.eps["AAW-004"]
+        self.assertEqual([p["box"] for p in grid["panels"]], as_boxes(GRID))
+        self.assertEqual(grid["share_crop"], {"x": 40, "y": 0, "width": 1175, "height": 617})
+        self.assertEqual([p["box"] for p in pair["panels"]], as_boxes(PAIR))
+        self.assertEqual(pair["share_crop"], {"x": 0, "y": 82, "width": 1448, "height": 760})
+        self.assertEqual(pair["strip"], {"width": 1448, "height": 1086, "ratio": "4:3"})
+        self.assertEqual([p["box"] for p in single["panels"]], as_boxes(WIDE))
+        self.assertEqual(single["share_crop"], {"x": 0, "y": 16, "width": 1672, "height": 878})
+        self.assertEqual(single["strip"], {"width": 1672, "height": 941, "ratio": "16:9"})
+        self.assertEqual(self.report["counts"]["by_layout"],
+                         {"1-panel 16:9": 3, "4-panel 1:1": 3, "2-panel 4:3": 2})
+
+    def test_field_notes_from_an_own_file_and_both_combined_files(self):
+        # AAW-020: field_notes/AAW-020.md; AAW-100 and AAW-1000: "##" and "**Try this week:**";
+        # AAW-001 to 004: "###" and a plain "Try this week:"; AAW-021: the C zip's file, not its own zip's.
+        for eid in self.ALL:
+            self.assertEqual(self.eps[eid]["lesson"], f"{eid} lesson. {NOTE_BODY}", eid)
+            self.assertEqual(self.eps[eid]["try_action"], f"{NOTE_TRY} ({eid})", eid)
+        self.assertEqual(self.report["counts"]["field_note_from"], {"zip": 8, "manuscript": 0, "none": 0})
+        self.assertEqual(self.report["warnings"]["no_try_line"], [])
+
+    def test_check_writes_nothing_and_passes(self):
+        before = sorted(p.name for p in self.tmp.iterdir())
+        temp_before = set(os.listdir(tempfile.gettempdir()))
+        code, printed = run(["--check", "--source", str(self.archive), "--themes", str(self.themes)])
+        self.assertEqual(code, 0, printed)
+        self.assertIn("Ready to write: 8", printed)
+        self.assertIn("(archive index): 8 editions in 3 zips", printed)
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), before)
+        leftover = [n for n in set(os.listdir(tempfile.gettempdir())) - temp_before if n.startswith("aaw-editions-")]
+        self.assertEqual(leftover, [])
+
+    def test_an_unzipped_archive_reads_the_same(self):
+        folder = self.tmp / "unzipped"
+        with zipfile.ZipFile(self.archive) as z:
+            z.extractall(folder)
+        with opened_zips() as opened:
+            code, _, report = self.write([folder], out=self.out("from-folder"))
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(self.stories(out=self.out("from-folder"))), self.ALL)
+        self.assertEqual(sorted(opened), sorted([A_ZIP, B_ZIP, C_ZIP]))
+        self.assertIn("unzipped > edition_index.csv", [s["label"] for s in report["sources"]])
+
+    def test_a_zip_beside_an_unzipped_archive_is_read_as_any_other(self):
+        # The index decides for the zips in its own folder only: a part zip next to that folder is a batch.
+        src = self.tmp / "AAW"
+        with zipfile.ZipFile(self.archive) as z:
+            z.extractall(src / "Consolidated")
+        build_zip(src / "Weekly_2026-12-04_Part_40.zip", [Edition(1601, layout=PAIR)])
+        with opened_zips() as opened:
+            code, printed, report = self.write([src], out=self.out("beside"))
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(sorted(self.stories(out=self.out("beside"))), sorted(self.ALL + ["AAW-1601"]))
+        self.assertEqual(report["duplicates"], [])
+        self.assertEqual(sorted(opened), sorted([f"Consolidated/{z}" for z in (A_ZIP, B_ZIP, C_ZIP)]
+                                                + ["Weekly_2026-12-04_Part_40.zip"]))
+        archive = [s for s in report["sources"] if s.get("kind") == "archive index"]
+        self.assertEqual([s["label"] for s in archive], ["AAW > Consolidated/edition_index.csv"])
+        self.assertEqual(archive[0]["unnamed_zips"], [f"Consolidated/{BACKUP_ZIP}", f"Consolidated/{GALLERY_ZIP}"])
+        batch = [s for s in report["sources"] if s["label"] == "AAW > Weekly_2026-12-04_Part_40.zip"]
+        self.assertEqual([(s["editions"], s["date"], s["part"]) for s in batch], [(1, "2026-12-04", 40)])
+
+    def test_duplicates_across_sources_rank_by_the_nested_zips_name(self):
+        # B's zip is dated 2026-11-20 by its name: a later zip outranks it, an earlier one doesn't.
+        later = build_zip(self.tmp / "Weekly_2026-12-04_Part_40.zip", [Edition(100, layout=PAIR, salt="new")])
+        earlier = build_zip(self.tmp / "Weekly_2026-11-01_Part_01.zip", [Edition(1000, layout=WIDE, salt="old")])
+        code, _, report = self.write([self.archive, later, earlier], out=self.out("dups"))
+        self.assertEqual(code, 0)
+        dups = {d["episode_id"]: d for d in report["duplicates"]}
+        self.assertEqual(sorted(dups), ["AAW-100", "AAW-1000"])
+        self.assertEqual(dups["AAW-100"]["winner"], "Weekly_2026-12-04_Part_40.zip")
+        self.assertEqual(dups["AAW-1000"]["winner"], f"{self.NAME} > {B_ZIP}")
+        for d in dups.values():
+            self.assertEqual(d["decided_by"], "date")
+            self.assertTrue(d["art_differs"])
+        eps = self.stories(out=self.out("dups"))
+        self.assertEqual((self.out("dups") / "part-01" / eps["AAW-100"]["art_files"][0]).read_bytes(),
+                         art("AAW-100", 1, "new"))
+
+
+class ConsolidatedErrors(Base):
+    """Each fault skips its own edition, and only it."""
+
+    def setUp(self):
+        super().setUp()
+        pair, pair_boxes = [(717, 1086), (716, 1086)], [(0, 0, 717, 1086), (732, 0, 1448, 1086)]
+        self.b = [
+            Piece(201, "Strip Sha", (1448, 1086), pair, pair_boxes, "4:3", root={"strip_sha256": "0" * 64}),
+            Piece(202, "Strip Bytes", (1448, 1086), pair, pair_boxes, "4:3", root={"strip_bytes": "99"}),
+            Piece(203, "Panel Sha", (1448, 1086), pair, pair_boxes, "4:3", bad_sha=2),
+            Piece(204, "Panel Size", (1448, 1086), pair, pair_boxes, "4:3", sizes_listed={1: (700, 1086)}),
+            Piece(205, "Not A Png", (1448, 1086), pair, pair_boxes, "4:3", strip_png=False),
+        ]
+        c = [
+            Piece(200, "Good One", (1254, 1254), GRID_SIZES, root={"title": ""}, repeat=True),
+            Piece(206, "Small Single", (1600, 900), [(1600, 899)], ratio="16:9"),
+            Piece(207, "Overlap", (1448, 1086), [(730, 1086), (730, 1086)], ratio="4:3"),
+            Piece(208, "Counts", (1254, 1254), GRID_SIZES, root={"archived_panel_count": "3"}),
+            Piece(209, "Missing Panel", (1254, 1254), GRID_SIZES, missing=3),
+            Piece(210, "No Note", (1254, 1254), GRID_SIZES, no_note=True),
+            Piece(211, "Too Wide", (1254, 1254), [(1255, 617), (616, 617), (618, 617), (616, 617)]),
+            Piece(212, "Three", (1254, 1254), [(618, 617), (616, 617), (1254, 617)]),
+        ]
+        self.archive = build_archive(self.tmp / "Consolidated.zip", [("b.zip", "B", self.b), ("c.zip", "C", c)])
+        self.code, self.printed, self.report = self.write([self.archive])
+
+    def test_each_fault_skips_its_edition(self):
+        self.assertEqual(self.code, 1)
+        eps = self.stories()
+        self.assertEqual(sorted(eps), ["AAW-200"])
+        self.assertEqual(eps["AAW-200"]["working_title"], "Good One")  # c.zip's: the archive row has none
+        skipped = {s["episode_id"]: s["problems"] for s in self.report["skipped"]}
+        self.assertEqual(sorted(skipped), [f"AAW-{n}" for n in range(201, 213)])
+        strip_bytes = len(self.b[1].strip_png())
+        want = {
+            "AAW-201": "sha256 mismatch for strips/AAW-201.png",
+            "AAW-202": f"strips/AAW-202.png is {strip_bytes} bytes, the archive index says 99",
+            "AAW-203": "sha256 mismatch for panels/AAW-203/AAW-203-P02.png",
+            "AAW-204": "panels/AAW-204/AAW-204-P01.png is 717x1086, Panel_Index.csv says 700x1086",
+            "AAW-205": "strips/AAW-205.png isn't a PNG",
+            "AAW-206": "its single panel is 1600x899, not its strip's 1600x900",
+            "AAW-207": "panels 1 and 2 would overlap in its 1448x1086 strip by the corner rule",
+            "AAW-208": ("panel counts disagree: panel_members 4, archived_panel_count 3, storyboard_panel_count 4, "
+                        "Panel_Index.csv rows 4"),
+            "AAW-209": "missing file panels/AAW-209/AAW-209-P03.png",
+            "AAW-210": "no AAW-210 section in Tuesday_Field_Notes.md",
+            "AAW-211": "panel 1 is 1255x617, bigger than its 1254x1254 strip",
+            "AAW-212": "3 panels: the corner rule places 1, 2 or 4",
+        }
+        for eid, problem in want.items():
+            self.assertEqual(skipped[eid], [problem], eid)
+        self.assertEqual({(m["episode_id"], m["file"]) for m in self.report["sha_mismatches"]},
+                         {("AAW-201", "strips/AAW-201.png"), ("AAW-203", "panels/AAW-203/AAW-203-P02.png")})
+        self.assertIn("There were errors", self.printed)
+
+    def test_a_repeated_edition_is_a_source_problem_for_the_later_row(self):
+        self.assertEqual(self.report["source_problems"], [
+            "Consolidated.zip > edition_index.csv: AAW-200 again on line 8 (first on line 7); only the first is read"])
+        self.assertEqual(self.report["duplicates"], [])
+        self.assertEqual(self.report["counts"]["copies_found"], 13)
+
+
+class ConsolidatedRange(Base):
+    """A nested zip holding nothing the run keeps is never opened."""
+
+    def setUp(self):
+        super().setUp()
+        self.archive = build_archive(self.tmp / "Consolidated.zip", [
+            ("first.zip", "C", [Piece(1, "One", (1254, 1254), GRID_SIZES),
+                                Piece(2, "Two", (1672, 941), [(1672, 941)], ratio="16:9")]),
+            ("broken.zip", "broken", [Piece(50, "Fifty", (1254, 1254), GRID_SIZES),
+                                      Piece(51, "Fifty-One", (1254, 1254), GRID_SIZES)]),
+        ])
+
+    def check(self, *extra):
+        with opened_zips() as opened:
+            code, printed = run(["--check", "--source", str(self.archive), "--themes", str(self.themes), *extra])
+        return code, printed, opened
+
+    def test_to_leaves_a_zip_of_later_editions_closed(self):
+        code, printed, opened = self.check("--to", "10")
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(opened, ["first.zip"])
+        self.assertIn("Ready to write: 2", printed)
+        self.assertIn("(archive index): 4 editions in 2 zips; 1 opened, 1 holding nothing this run keeps "
+                      "not opened; layout C 2", printed)
+
+    def test_from_and_hold_do_too(self):
+        code, printed, opened = self.check("--from", "50")
+        self.assertEqual((code, opened), (1, ["broken.zip"]))
+        self.assertIn("broken.zip isn't a readable zip", printed)
+        code, printed, opened = self.check("--hold", "AAW-050", "--hold", "AAW-051")
+        self.assertEqual((code, opened), (0, ["first.zip"]), printed)
+        self.assertIn("Held (2)", printed)
+
+    def test_without_them_the_broken_zip_skips_its_editions_only(self):
+        with opened_zips() as opened:
+            code, _, report = self.write([self.archive])
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(opened), ["broken.zip", "first.zip"])
+        self.assertEqual(sorted(self.stories()), ["AAW-001", "AAW-002"])
+        skipped = {s["episode_id"]: s for s in report["skipped"]}
+        self.assertEqual(sorted(skipped), ["AAW-050", "AAW-051"])
+        self.assertEqual(skipped["AAW-050"]["source"], "Consolidated.zip > broken.zip")
+        self.assertTrue(skipped["AAW-050"]["problems"][0].startswith("broken.zip isn't a readable zip"))
+
+
+class OutOfRunDuplicates(Base):
+    """Outside the run, an archived copy is ranked and compared only as far as the run read it."""
+
+    def setUp(self):
+        super().setUp()
+        single = [(1672, 941)], [WIDE[3][0]]
+        a = [Piece(5, "Kept", (1254, 1254), GRID_SIZES, GRID[3]),
+             Piece(20, "Beside A Kept One", (1672, 941), *single, "16:9")]
+        b = [Piece(30, "Never Opened", (1254, 1254), GRID_SIZES, GRID[3]),
+             Piece(31, "Never Opened Either", (1672, 941), *single, "16:9")]
+        archive = build_archive(self.tmp / "Consolidated.zip", [("a.zip", "A", a), ("b.zip", "A", b)])
+        # Byte copies of the archive's layout-A zips read as batches, and other art for AAW-031.
+        self.sources = []
+        with zipfile.ZipFile(archive) as z:
+            for member in ("a.zip", "b.zip"):
+                self.sources.append(self.tmp / f"Same_{member}")
+                self.sources[-1].write_bytes(z.read(member))
+        self.sources.append(build_zip(self.tmp / "Weekly_2026-01-01.zip", [Edition(31, layout=WIDE)]))
+        self.sources.append(archive)  # given last: on a full tie with its byte copies, it wins
+
+    def dups(self, out, *extra):
+        code, printed, report = self.write(self.sources, *extra, out=self.out(out))
+        self.assertEqual(code, 0, printed)
+        md = (self.out(out) / "report.md").read_text(encoding="utf-8")
+        return {d["episode_id"]: d for d in report["duplicates"]}, md
+
+    def test_in_the_run_every_copy_is_ranked_and_compared(self):
+        dups, _ = self.dups("all")
+        self.assertEqual(sorted(dups), ["AAW-005", "AAW-020", "AAW-030", "AAW-031"])
+        for eid, d in dups.items():
+            zip_name = "a.zip" if eid in ("AAW-005", "AAW-020") else "b.zip"
+            self.assertEqual((d["winner"], d["decided_by"], d["art_differs"], d["not_opened"]),
+                             (f"Consolidated.zip > {zip_name}", "order given", eid == "AAW-031", []), eid)
+
+    def test_outside_the_run_a_copy_in_a_zip_not_opened_is_neither_ranked_nor_compared(self):
+        dups, md = self.dups("to-10", "--to", "10")
+        b = "Consolidated.zip > b.zip"
+        self.assertEqual({eid: (d["in_run"], d["winner"], d["decided_by"], d["art_differs"], d["not_opened"])
+                          for eid, d in dups.items()}, {
+            "AAW-005": (True, "Consolidated.zip > a.zip", "order given", False, []),
+            # a.zip was opened for AAW-005: AAW-020 ranks as in the run, its art compared as the indexes list it.
+            "AAW-020": (False, "Consolidated.zip > a.zip", "order given", False, []),
+            # b.zip holds nothing the run keeps: no newest file to rank its copies by, no panel checksums.
+            "AAW-030": (False, None, None, None, [b]),
+            "AAW-031": (False, None, None, True, [b]),  # its strips' checksums differ: that much is known
+        })
+        self.assertIn("- AAW-020: Consolidated.zip > a.zip wins over Same_a.zip by order given; art identical "
+                      "(outside this run)\n", md)
+        self.assertIn(f"- AAW-030: in Same_b.zip, {b}; not ranked, this run didn't open {b}; art not compared "
+                      "(outside this run)\n", md)
+        self.assertIn(f"- AAW-031: in Same_b.zip, Weekly_2026-01-01.zip, {b}; not ranked, this run didn't open {b}; "
+                      "art differs (outside this run)\n", md)
+
+
+class ArchiveParts(unittest.TestCase):
+    def test_a_combined_note_is_found_by_its_whole_id(self):
+        for first, second in (("1000", "100"), ("100", "1000")):
+            text = (f"# Tuesday Field Notes\n\n## AAW-{first} — First\n\nNote {first}.\n\n"
+                    f"## **AAW-{second}** · Second\n\nNote {second}.\n#### An aside\n\nStill {second}.\n"
+                    "### AAW-101 · Next\n\nNote 101.\n")
+            self.assertEqual(aaw.clean_note(aaw.note_section(text, f"AAW-{first}")), f"Note {first}.")
+            self.assertEqual(aaw.clean_note(aaw.note_section(text, f"AAW-{second}")),
+                             f"Note {second}. Still {second}.")
+            self.assertEqual(aaw.clean_note(aaw.note_section(text, "aaw-101")), "Note 101.")
+            self.assertIsNone(aaw.note_section(text, "AAW-10"))
+        # Only "##" and "###" headings name a section.
+        self.assertIsNone(aaw.note_section("# AAW-102 — Title\n\nNote.\n", "AAW-102"))
+        self.assertIsNone(aaw.note_section("#### AAW-102 — Title\n\nNote.\n", "AAW-102"))
+
+    def test_the_corner_rule(self):
+        boxes, problem = aaw.corner_boxes(1000, 500, [(500, 500), (500, 500)])  # no gutter: they touch
+        self.assertIsNone(problem)
+        self.assertEqual([(b["left"], b["right"]) for b in boxes], [(0, 500), (500, 1000)])
+        # Four panels can clear their neighbours yet still cross the diagonal.
+        _, problem = aaw.corner_boxes(100, 100, [(90, 90), (10, 10), (10, 10), (90, 90)])
+        self.assertEqual(problem, "panels 1 and 4 would overlap in its 100x100 strip by the corner rule")
+        self.assertEqual(aaw.corner_boxes(100, 100, [])[1], "0 panels: the corner rule places 1, 2 or 4")
+        self.assertIsNone(aaw.corner_boxes(1600, 900, [(1600, 900)])[1])
+
+    def test_png_size(self):
+        self.assertEqual(aaw.png_size(png(1254, 941)), (1254, 941))
+        self.assertIsNone(aaw.png_size(b"GIF89a" + bytes(40)))
+        self.assertIsNone(aaw.png_size(art("AAW-001", 1)))  # the batch tests' stand-ins have no IHDR
+        self.assertIsNone(aaw.png_size(png(0, 10)))
 
 
 if __name__ == "__main__":

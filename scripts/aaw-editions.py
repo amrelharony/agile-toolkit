@@ -8,15 +8,48 @@ portal's import page reads (Settings > Comics > Import a batch).
     python scripts/aaw-editions.py --check --source <zip|folder> [--source ...]
         [--manuscript <master.md> ...] [--from N] [--to N] [--hold ...]
 
-A source is a zip, a folder, or a zip holding more zips (the consolidated
-download). Every edition_index.csv found at any depth is one batch: its
-panel_index.csv sits beside it, and every file either names is relative to
-that folder:
+A source is a zip, a folder, or a zip holding more zips. Every edition_index.csv
+found at any depth is one batch: its panel_index.csv sits beside it, and every
+file either names is relative to that folder:
 
     edition_index.csv  edition_id,title,panel_count,strip_width,strip_height,
                        manuscript_ratio,strip_file,field_note_file,strip_sha256
                        [,manuscript_file]
     panel_index.csv    edition_id,panel,file,left,top,right,bottom,width,height,sha256
+
+The consolidated download is an archive of archives with an index of its own:
+an edition_index.csv with source_zip_member, strip_member and panel_members
+columns. Wherever a zip or folder holds one, that index decides. Each of its
+rows is one edition, read from the nested zip its source_zip_member names: the
+strip_member, checked against the row's strip_bytes and strip_sha256; the
+panel_members, in reading order; and the field_note_member of the zip that
+field_note_zip_member names. The other zips in the index's folder and below it
+(backups, galleries) are never read, so they add no duplicates; the report
+counts them. Zips elsewhere in the source (a part zip beside an unzipped
+archive) are read as any others. An edition listed twice in the index is an
+error, and only its first row is read. A nested zip is opened only when it
+holds an edition this run keeps (--from/--to, --hold), once, and is gone again
+after. Its own index, whatever its name's case, is in one of three layouts:
+
+    A  edition_index.csv and panel_index.csv, as a batch's above
+    B  Panel_Index.csv  edition,title,format,panel,strip_path,panel_path,
+                        width_px,height_px,left,top,right,bottom,panel_sha256
+    C  Panel_Index.csv  edition,title,panel,format,width,height,file,sha-256
+
+Every panel needs a row there (same edition, panel number and file) whose
+sha256 matches its bytes and whose width and height are its PNG's, and the
+panel counts of both indexes must agree. A and B give each panel's box. C gives
+none, so its boxes come from the corner rule the archive's strips follow: each
+panel is a crop of its strip pushed into a corner, P1 top left, P2 top right,
+P3 bottom left and P4 bottom right; a pair is P1 and P2; a single panel is the
+whole strip; all placed by the PNG sizes of the strip and its panels. A C
+edition whose panels can't sit so (a single panel smaller than its strip, a
+panel bigger than it, panels that would overlap, a count other than 1, 2 or 4)
+is skipped. The strip's ratio is A's manuscript_ratio or the "(1:1)" in B's and
+C's format. A field-note file named for its edition (field_notes/AAW-049.md) is
+read whole; from a combined one (Tuesday_Field_Notes.md) comes the section whose
+## or ### heading starts with the row's field_note_catalog_id, else its
+edition_id (AAW-100 isn't AAW-1000), up to the next heading.
 
 This writes, in parts of at most --part-size editions (the importer takes 400):
 
@@ -30,10 +63,11 @@ height}, whole strip pixels from the strip's top left corner. Text fields hold
 plain text: markdown bold, italics, inline code and backslash escapes are
 unwrapped, keeping their words.
 
-The field note comes from the zip's field_notes/ file, else the manuscript's,
-and is split at "Try this week:" into the lesson and the Try line. Track, cast
-and each panel's staging and dialogue come from the edition's own manuscript/
-file, else from the --manuscript master files ("## AAW-1601 - Title" sections).
+The field note comes from the zip (its field_notes/ file, or the one an
+archive's row names), else the manuscript's, and is split at "Try this week:"
+into the lesson and the Try line. Track, cast and each panel's staging and
+dialogue come from the edition's own manuscript/ file, else from the
+--manuscript master files ("## AAW-1601 - Title" sections).
 Dialogue is 'Speaker: "line"' pairs, optionally separated by " | ", " / " or
 "| Dialogue:"; a storyboard line is "Panel N (Role): ..." or, for one panel,
 "Single Panel (Role): ...". Cast and speakers are mapped to the 30 canonical
@@ -45,11 +79,15 @@ panel of its art, every panel's dialogue was read in full and every speaker is
 one of the cast; otherwise the report lists it under "Not reviewed", with why.
 
 When an edition is in more than one source, the latest wins: by the YYYY-MM-DD
-date in the name of the zip or folder holding its edition_index.csv (never a
-parent's; with none, the date of its newest file), then its Part_NN number,
-then its newest file's time, then the order the --source options were given.
+date in the name of the zip or folder holding its edition_index.csv (an archived
+edition's nested zip; never a parent's; with none, the date of its newest file),
+then its Part_NN number, then its newest file's time, then the order the
+--source options were given.
 Every duplicate is listed with the rule that decided it. Copies that differ yet
-tie on all of these (two zips in one folder source, say) are an error.
+tie on all of these (two zips in one folder source, say) are an error. An
+edition outside the run with a copy in an archive's nested zip that the run
+didn't open is listed unranked (that zip's newest file is unknown), its art
+compared by the strips' checksums alone.
 
 Every panel's and strip's SHA-256 is checked against the csvs. An edition with a
 missing, unreadable or mismatched file is skipped and listed, and the run ends
@@ -74,6 +112,7 @@ import os
 import posixpath
 import re
 import shutil
+import struct
 import sys
 import tempfile
 import time
@@ -162,6 +201,8 @@ ESCAPES = re.compile(r"[\ue000-\ue07f]")
 CODE_MARKS = re.compile(r"[\ue100-\uf8ff]")
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 BOLD = re.compile(r"\*\*")
+# "\[Disabled\]" exported as display maths: "$$ Disabled $$" (AAW-018 P3 in the 1600 master).
+DISPLAY_MATH = re.compile(r"\$\$\s*([^$\d\s][^$]*?)\s*\$\$(?:\s+(?=[.,;:!?]))?")
 STRONG_UNDERSCORE = re.compile(r"(?<![\w])__(?![\s_])(.+?)(?<![\s_])__(?!\w)")
 EMPHASIS = re.compile(r"(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])|(?<![\w])_(?![\s_])(.+?)(?<![\s_])_(?!\w)")
 RULE = re.compile(r"^[-*_]{3,}$")
@@ -197,6 +238,22 @@ KNOWN_RATIOS = (("1:1", 1.0), ("16:9", 16 / 9), ("4:3", 4 / 3), ("3:4", 3 / 4), 
                 ("3:2", 3 / 2), ("2:3", 2 / 3), ("2:1", 2.0))
 EDITION_COLUMNS = ("edition_id", "panel_count", "strip_width", "strip_height")
 PANEL_COLUMNS = ("edition_id", "panel", "file", "left", "top", "width", "height", "sha256")
+# A consolidated archive's own index: these columns tell it from a batch's edition_index.csv.
+ARCHIVE_COLUMNS = ("source_zip_member", "strip_member", "panel_members")
+ARCHIVE_REQUIRED = ("edition_id",) + ARCHIVE_COLUMNS + (
+    "strip_bytes", "strip_sha256", "archived_panel_count", "storyboard_panel_count")
+# A nested zip's panel index in any of the archive's three layouts: each field and the columns that hold it.
+NESTED_FIELDS = {
+    "edition": ("edition_id", "edition"),
+    "panel": ("panel",),
+    "file": ("file", "panel_path"),
+    "width": ("width", "width_px"),
+    "height": ("height", "height_px"),
+    "sha256": ("sha256", "sha-256", "panel_sha256"),
+}
+BOX_COLUMNS = ("left", "top", "right", "bottom")
+FORMAT_RATIO = re.compile(r"\(\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*\)")  # "4-Panel (1:1)"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 # ---------------------------------------------------------------- small helpers
@@ -235,8 +292,10 @@ def plain(text):
     Text with its markdown unwrapped, every word kept: **bold**, *italics* and
     _italics_ lose their markers, `code` its backticks (what's inside stays as
     written, "ALLOW *:*" and "edit_ci_tests" included), and a backslash escape
-    leaves the character it escapes.
+    leaves the character it escapes. Bracketed words a markdown export turned
+    into display maths ("$$ Disabled $$") get their brackets back.
     """
+    text = DISPLAY_MATH.sub(r"[\1]", text)
     text = ESCAPE.sub(lambda m: chr(ESCAPED + ord(m.group(1))), text)
     spans = []
 
@@ -320,6 +379,53 @@ def share_crop(boxes):
     return {"x": x0, "y": top + js_round((h - ch) * 0.25), "width": w, "height": ch}
 
 
+def png_size(data):
+    """A PNG's (width, height), read from its IHDR, or None when it isn't a PNG."""
+    if len(data) < 24 or not data.startswith(PNG_SIGNATURE) or data[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", data[16:24])
+    return (width, height) if width and height else None
+
+
+def panel_box(left, top, width, height, right=None, bottom=None):
+    return {"left": left, "top": top, "width": width, "height": height,
+            "right": left + width if right is None else right,
+            "bottom": top + height if bottom is None else bottom}
+
+
+def corner_boxes(strip_w, strip_h, sizes):
+    """
+    The boxes of a layout C edition, whose index gives none, by the corner rule the
+    archive's strips follow: every panel is a crop of its strip pushed into a
+    corner, P1 top left, P2 top right, P3 bottom left and P4 bottom right; a pair
+    is P1 and P2; a single panel is the whole strip. sizes are the panels' (width,
+    height) in reading order. (boxes, None), or (None, why they can't sit so).
+    """
+    count = len(sizes)
+    if count not in (1, 2, 4):
+        return None, f"{count} panels: the corner rule places 1, 2 or 4"
+    for p, (w, h) in enumerate(sizes, 1):
+        if w > strip_w or h > strip_h:
+            return None, f"panel {p} is {w}x{h}, bigger than its {strip_w}x{strip_h} strip"
+    if count == 1 and sizes[0] != (strip_w, strip_h):
+        w, h = sizes[0]
+        return None, f"its single panel is {w}x{h}, not its strip's {strip_w}x{strip_h}"
+    corners = [(0, 0)]  # P1, or the single panel
+    if count >= 2:
+        corners.append((strip_w - sizes[1][0], 0))
+    if count == 4:
+        corners.append((0, strip_h - sizes[2][1]))
+        corners.append((strip_w - sizes[3][0], strip_h - sizes[3][1]))
+    boxes = [panel_box(x, y, w, h) for (x, y), (w, h) in zip(corners, sizes)]
+    for i, a in enumerate(boxes):
+        for j in range(i + 1, len(boxes)):
+            b = boxes[j]
+            if a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]:
+                return None, (f"panels {i + 1} and {j + 1} would overlap in its {strip_w}x{strip_h} strip "
+                              "by the corner rule")
+    return boxes, None
+
+
 def source_order(own, newest=""):
     """
     (date, has part, part, newest file time) for a batch, from its own name (the
@@ -343,6 +449,20 @@ def decided_by(winner, runner_up):
     return ORDER_RULES[-1]
 
 
+def art_differs(copies):
+    """
+    Whether the copies' art differs, by the checksums they list; None when that
+    can't be told: their strips match, but an archived copy's panels went unread
+    (its zip wasn't opened, or not for that edition).
+    """
+    sigs = {c.art_sig for c in copies}
+    if len({sig[0] for sig in sigs}) > 1:
+        return True
+    if any(sig[1] is None for sig in sigs):
+        return None
+    return len(sigs) > 1
+
+
 def resolve(base, rel):
     """A path relative to a csv's folder, or None if it leaves the container."""
     rel = (rel or "").strip().replace("\\", "/").lstrip("/")
@@ -356,6 +476,11 @@ def resolve(base, rel):
 
 def is_junk(name):
     return name.startswith("__MACOSX/") or posixpath.basename(name).startswith("._")
+
+
+def inside(name, base):
+    """Whether a container's member is in the folder base, at any depth ('' is the container's top)."""
+    return not base or name.startswith(base + "/")
 
 
 # ---------------------------------------------------------------- notes and manuscripts
@@ -378,6 +503,26 @@ def split_note(note):
     if not m:
         return note, None
     return note[: m.start()].strip(), note[m.end():].strip() or None
+
+
+def note_section(text, key):
+    """
+    One edition's part of a combined field-note file: the lines under the first ##
+    or ### heading that starts with key as a whole token (AAW-100 isn't AAW-1000),
+    up to the next heading of level 1 to 3. None when no heading starts so.
+    """
+    token = re.compile(re.escape(key.strip()) + r"(?![\w-])", re.I)
+    body = None
+    for line in text.splitlines():
+        m = HEADING.match(line)
+        level = len(m.group(1)) if m else 0
+        if body is not None:
+            if m and level <= 3:
+                break
+            body.append(line)
+        elif level in (2, 3) and token.match(plain(m.group(2)).strip()):
+            body = []
+    return None if body is None else "\n".join(body)
 
 
 def iter_sections(lines, wanted=None):
@@ -457,7 +602,8 @@ def read_storyboard(lines):
             cur["text"] += " " + text.lstrip("*-+\u2022 ").strip()
     out = {}
     for p, c in found.items():
-        staging, dialogue = split_dialogue(c["text"])
+        # Joined first: the export put each "$$" on a line of its own.
+        staging, dialogue = split_dialogue(DISPLAY_MATH.sub(r"[\1]", c["text"]))
         out[p] = {"role": c["role"], "staging": staging, "dialogue": dialogue}
     return out
 
@@ -683,24 +829,32 @@ class Zip:
 READ_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError, OSError, ValueError)
 
 
-def read_csv(box, name, required):
+def read_table(box, name):
+    """(its header in lower case, its rows, None), or (None, None, why it can't be read)."""
     try:
         text = box.read(name).decode("utf-8-sig")
     except UnicodeDecodeError:
-        return None, f"{name} isn't UTF-8"
+        return None, None, f"{name} isn't UTF-8"
     except READ_ERRORS as err:
-        return None, f"{name} can't be read ({err})"
+        return None, None, f"{name} can't be read ({err})"
     reader = csv.DictReader(io.StringIO(text, newline=""))
     if not reader.fieldnames:
-        return None, f"{name} is empty"
+        return None, None, f"{name} is empty"
     reader.fieldnames = [(f or "").strip().lower() for f in reader.fieldnames]
-    missing = [c for c in required if c not in reader.fieldnames]
-    if missing:
-        return None, f"{name} has no {', '.join(missing)} column"
     rows = [
         {k: v.strip() for k, v in row.items() if k and isinstance(v, str)}
         for row in reader
     ]
+    return reader.fieldnames, rows, None
+
+
+def read_csv(box, name, required):
+    header, rows, problem = read_table(box, name)
+    if problem:
+        return None, problem
+    missing = [c for c in required if c not in header]
+    if missing:
+        return None, f"{name} has no {', '.join(missing)} column"
     return rows, None
 
 
@@ -720,8 +874,29 @@ class Copy:
         self.panel_count = self.strip_w = self.strip_h = 0
         self.field_note = None
         self.manuscript = None
-        self.art_sig = None
+        self.art_sig = None  # (strip sha256, ((panel, sha256), ...)), the panels None while unread
         self.text_sig = None
+        self.zip_unopened = False  # an archived copy whose nested zip this run didn't open: no newest file
+
+
+class NestedIndex:
+    """A consolidated archive's nested zip's own panel index, in layout A, B or C."""
+
+    def __init__(self):
+        self.layout = self.name = self.problem = None
+        self.base = ""
+        self.cols = {}  # field -> the column holding it
+        self.rows = defaultdict(list)  # n -> its rows
+        self.titles, self.ratios = {}, {}
+
+
+def listed_art_sig(copy, idx):
+    """An archived copy's art as its archive row and its zip's own index list it, as a batch's art_sig."""
+    cols = idx.cols
+    return (
+        copy.row.get("strip_sha256", "").lower(),
+        tuple(sorted((r.get(cols["panel"], ""), r.get(cols["sha256"], "").lower()) for r in idx.rows.get(copy.n, []))),
+    )
 
 
 class Scan:
@@ -763,31 +938,415 @@ class Scan:
             errors.append(f"unreadable file {name} ({err})")
             return None
 
+    def nested_path(self, box, name):
+        """
+        A zip member of box as a file on disk: (path, whether it's a temporary copy
+        to remove). A zip inside a zip goes out to a temporary file. Raises
+        READ_ERRORS when it can't be read.
+        """
+        if isinstance(box, Folder):
+            return box.files[name], False
+        fd, tmp = tempfile.mkstemp(suffix=".zip", dir=self.temp_root)
+        os.close(fd)
+        try:
+            with box.open(name) as src, open(tmp, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+        except BaseException:
+            os.remove(tmp)
+            raise
+        return tmp, True
+
     def container(self, box, chain, depth):
         names = box.names()
+        archives = []
         for name in sorted(n for n in names if posixpath.basename(n).lower() == "edition_index.csv"):
-            self.index(box, chain, name)
-        for name in sorted(n for n in names if n.lower().endswith(".zip")):
+            header, rows, _ = read_table(box, name)
+            if header and all(c in header for c in ARCHIVE_COLUMNS):
+                archives.append((name, header, rows))
+            else:
+                self.index(box, chain, name)
+        zips = sorted(n for n in names if n.lower().endswith(".zip"))
+        if archives:
+            # A consolidated archive: its own index decides which zips in its folder are read, and how.
+            named, entries = set(), []
+            for name, header, rows in archives:
+                src, zips_named = self.archive(box, chain, name, header, rows)
+                entries.append((posixpath.dirname(name), src))
+                named |= zips_named
+            rest = []
+            for z in zips:
+                if z in named:
+                    continue
+                owners = [entry for entry in entries if inside(z, entry[0])]
+                if owners:  # the nearest archive's, and not read
+                    max(owners, key=lambda entry: len(entry[0]))[1]["unnamed_zips"].append(z)
+                else:  # elsewhere in the container (beside an unzipped archive, say): read as any other
+                    rest.append(z)
+            zips = rest
+        for name in zips:
             inner = chain + [name]
             if depth >= MAX_DEPTH:
                 self.problems.append(f"{' > '.join(inner)}: zips nested deeper than {MAX_DEPTH}, not read")
                 continue
-            if isinstance(box, Folder):
-                self.open_zip(box.files[name], inner, depth + 1)
-                continue
-            # A zip inside a zip: out to a temporary file, read, and gone again.
-            fd, tmp = tempfile.mkstemp(suffix=".zip", dir=self.temp_root)
-            os.close(fd)
             try:
-                try:
-                    with box.open(name) as src, open(tmp, "wb") as dst:
-                        shutil.copyfileobj(src, dst, 1 << 20)
-                except READ_ERRORS as err:
-                    self.problems.append(f"{' > '.join(inner)}: can't be read ({err})")
-                    continue
-                self.open_zip(tmp, inner, depth + 1)
+                path, temporary = self.nested_path(box, name)
+            except READ_ERRORS as err:
+                self.problems.append(f"{' > '.join(inner)}: can't be read ({err})")
+                continue
+            try:
+                self.open_zip(path, inner, depth + 1)
             finally:
-                os.remove(tmp)
+                if temporary:
+                    os.remove(path)
+
+    # ------------------------------------------------------------ a consolidated archive
+
+    def archive(self, box, chain, csv_name, header, rows):
+        """
+        A consolidated archive's own index: one Copy per row, read from the nested zip
+        the row names, each zip opened once and only when it holds an edition this
+        run keeps. Returns its report entry and the zips it names.
+        """
+        base = posixpath.dirname(csv_name)
+        label = " > ".join(chain + [csv_name])
+        src = {
+            "label": label,
+            "kind": "archive index",
+            "editions": 0,
+            "zips": 0,  # the nested zips its rows name
+            "zips_read": 0,  # of those, the ones this run opened
+            "layouts": {"A": 0, "B": 0, "C": 0},  # editions read, by their zip's layout
+            "corner_rule": 0,  # editions read from layout C, whose boxes come from the corner rule
+            "unnamed_zips": [],  # the zips in its folder it doesn't name: never read
+            "date": None,
+            "dated_by": None,
+            "part": None,
+            "newest_file": None,
+        }
+        self.sources.append(src)
+        missing = [c for c in ARCHIVE_REQUIRED if c not in header]
+        if missing:
+            self.problems.append(f"{label}: an archive index with no {', '.join(missing)} column")
+            return src, set()
+        named, jobs, by_zip, first_line, kept = set(), defaultdict(list), defaultdict(list), {}, []
+        for line, row in enumerate(rows, 2):  # line 1 is the header
+            raw = row.get("edition_id", "")
+            n = parse_id(raw)
+            if n is None:
+                self.problems.append(f"{label}: edition id {raw!r} isn't AAW-<number>")
+                continue
+            if n in first_line:
+                self.problems.append(f"{label}: {raw.strip()} again on line {line} (first on line "
+                                     f"{first_line[n]}); only the first is read")
+                continue
+            first_line[n] = line
+            zip_listed = row.get("source_zip_member", "")
+            zip_name = box.find(resolve(base, zip_listed))
+            note_listed = row.get("field_note_zip_member") or zip_listed
+            note_zip = box.find(resolve(base, note_listed)) if row.get("field_note_member") else None
+            named.update(z for z in (zip_name, note_zip) if z)
+            own = posixpath.basename(zip_name or zip_listed)
+            self.seq += 1
+            copy = Copy(n, raw.strip(), dict(row), " > ".join(chain + [zip_name or zip_listed or csv_name]),
+                        source_order(own) + (self.arg, self.seq))
+            # Its zip's newest file and its panels' checksums are known only once its zip is opened.
+            copy.art_sig = (row.get("strip_sha256", "").lower(), None)
+            copy.zip_unopened = True
+            self.copies.append(copy)
+            src["editions"] += 1
+            if zip_name:
+                by_zip[zip_name].append(copy)
+            if not self.keep(n):
+                continue
+            kept.append(copy)
+            if not zip_name:
+                copy.errors.append(f"missing file {zip_listed}" if zip_listed else "no source_zip_member")
+                continue
+            jobs[zip_name].append(("art", copy))
+            if row.get("manuscript_member"):
+                jobs[zip_name].append(("manuscript", copy))
+            if row.get("field_note_member"):
+                if note_zip:
+                    jobs[note_zip].append(("note", copy))
+                else:
+                    copy.errors.append(f"missing file {note_listed}")
+        src["zips"] = len(named)
+        for zip_name in sorted(jobs):
+            self.nested(box, chain, zip_name, jobs[zip_name], by_zip.get(zip_name, []), src)
+        for copy in kept:
+            copy.text_sig = hashlib.sha256(
+                f"{copy.field_note or ''}\0{copy.manuscript or ''}".encode("utf-8")
+            ).hexdigest()
+        return src, named
+
+    def nested(self, box, chain, zip_name, jobs, copies, archive_src):
+        """One nested zip of an archive: open it once and do every job this run has in it."""
+        label = " > ".join(chain + [zip_name])
+        archive_src["zips_read"] += 1
+        involved = list(dict.fromkeys(copy for _, copy in jobs))
+        try:
+            path, temporary = self.nested_path(box, zip_name)
+        except READ_ERRORS as err:
+            for copy in involved:
+                copy.errors.append(f"{zip_name} can't be read ({err})")
+            return
+        try:
+            try:
+                zf = zipfile.ZipFile(path)
+            except READ_ERRORS as err:
+                for copy in involved:
+                    copy.errors.append(f"{zip_name} isn't a readable zip ({err})")
+                return
+            with zf:
+                self.nested_jobs(Zip(zf), label, zip_name, jobs, copies, archive_src)
+        finally:
+            if temporary:
+                os.remove(path)
+
+    def nested_jobs(self, nbox, label, zip_name, jobs, copies, archive_src):
+        """The jobs in one open nested zip: each edition's art, field note or manuscript."""
+        own = posixpath.basename(zip_name)
+        newest = nbox.newest("")
+        order = source_order(own, newest) + (self.arg,)
+        for copy in copies:  # dated by this zip's own name, then its newest file, as a batch is
+            copy.order = order + (copy.order[-1],)
+            copy.zip_unopened = False
+        arts = [copy for kind, copy in jobs if kind == "art"]
+        idx = self.nested_index(nbox, label) if arts else None
+        if idx and not idx.problem:
+            for copy in copies:
+                if not self.keep(copy.n):  # outside this run: its art as listed, for the duplicates
+                    copy.art_sig = listed_art_sig(copy, idx)
+        self.sources.append({
+            "label": label,
+            "archive": archive_src["label"],
+            "layout": idx.layout if idx else None,
+            "date": order[0] or None,
+            "dated_by": None if not order[0] else "name" if DATE.search(own) else "newest file",
+            "part": order[2] if order[1] else None,
+            "newest_file": newest or None,
+            "editions": len(arts),
+        })
+        if arts:
+            key = idx.layout or "unknown"
+            archive_src["layouts"][key] = archive_src["layouts"].get(key, 0) + len(arts)
+            if idx.layout == "C":
+                archive_src["corner_rule"] += len(arts)
+        for kind, copy in jobs:
+            if kind == "art":
+                self.verify_archived(nbox, idx, zip_name, copy)
+            elif kind == "note":
+                self.archived_note(nbox, copy)
+            else:
+                listed = copy.row.get("manuscript_member", "")
+                found = nbox.find(resolve("", listed))
+                if not found:
+                    copy.errors.append(f"missing file {listed}")
+                else:
+                    copy.manuscript = self.read_text(nbox, found, copy)
+
+    def nested_index(self, nbox, label):
+        """A nested zip's own index, found whatever its case, and its layout."""
+        idx = NestedIndex()
+        name = nbox.find("panel_index.csv")
+        if name is None:
+            found = sorted(n for n in nbox.names() if posixpath.basename(n).lower() == "panel_index.csv")
+            if len(found) != 1:
+                idx.problem = (f"{len(found)} panel index files in it" if found
+                               else "no Panel_Index.csv or panel_index.csv in it")
+                return idx
+            name = found[0]
+        idx.name, idx.base = name, posixpath.dirname(name)
+        header, rows, problem = read_table(nbox, name)
+        if problem:
+            idx.problem = problem
+            return idx
+        editions = nbox.find(posixpath.join(idx.base, "edition_index.csv"))
+        present = set(header)
+        idx.layout = "A" if editions else "B" if present.intersection(BOX_COLUMNS) else "C"
+        idx.cols = {field: next((c for c in options if c in present), None) for field, options in NESTED_FIELDS.items()}
+        missing = ["/".join(NESTED_FIELDS[field]) for field, column in idx.cols.items() if column is None]
+        missing += [c for c in {"A": ("left", "top"), "B": BOX_COLUMNS, "C": ()}[idx.layout] if c not in present]
+        if missing:
+            idx.problem = f"{name} has no {', '.join(missing)} column"
+            return idx
+        for r in rows:
+            raw = r.get(idx.cols["edition"], "")
+            n = parse_id(raw)
+            if n is None:
+                self.problems.append(f"{label}: {name} edition id {raw!r} isn't AAW-<number>")
+                continue
+            idx.rows[n].append(r)
+            if r.get("title"):
+                idx.titles.setdefault(n, r["title"])
+            m = FORMAT_RATIO.search(r.get("format", ""))
+            if m:
+                idx.ratios.setdefault(n, f"{m.group(1)}:{m.group(2)}")
+        if editions:
+            erows, problem = read_csv(nbox, editions, ("edition_id",))
+            if problem:
+                idx.problem = problem
+                return idx
+            for r in erows:
+                n = parse_id(r.get("edition_id"))
+                if n is not None and r.get("title"):
+                    idx.titles[n] = r["title"]
+                if n is not None and r.get("manuscript_ratio"):
+                    idx.ratios[n] = r["manuscript_ratio"]
+        return idx
+
+    def verify_archived(self, nbox, idx, zip_name, copy):
+        """
+        An archived edition's strip and panels, checked against the archive's row and
+        the nested zip's own index, shaped as a batch's are.
+        """
+        row, errors, n = copy.row, copy.errors, copy.n
+        if idx.problem:
+            errors.append(f"{zip_name}: {idx.problem}")
+            return
+        row["title"] = row.get("title") or idx.titles.get(n, "")
+        row["manuscript_ratio"] = idx.ratios.get(n, "")
+        members = [m.strip() for m in row.get("panel_members", "").split(";") if m.strip()]
+        if not members:
+            errors.append("the archive index lists no panel_members")
+            return
+        copy.panel_count = len(members)
+        listed_rows = idx.rows.get(n, [])
+        try:
+            counts = (("panel_members", len(members)),
+                      ("archived_panel_count", as_int(row.get("archived_panel_count"))),
+                      ("storyboard_panel_count", as_int(row.get("storyboard_panel_count"))),
+                      (f"{idx.name} rows", len(listed_rows)))
+        except ValueError:
+            errors.append("the archive index has a bad archived_panel_count or storyboard_panel_count")
+            return
+        if len({count for _, count in counts}) > 1:
+            errors.append("panel counts disagree: " + ", ".join(f"{what} {count}" for what, count in counts))
+        cols, by_p = idx.cols, {}
+        for r in listed_rows:
+            try:
+                p = as_int(r.get(cols["panel"]))
+            except ValueError:
+                errors.append(f"{idx.name} has a bad panel number {r.get(cols['panel'])!r}")
+                return
+            if p in by_p:
+                errors.append(f"{idx.name} lists panel {p} twice")
+                return
+            by_p[p] = r
+        copy.art_sig = listed_art_sig(copy, idx)
+
+        strip_listed = row.get("strip_member", "")
+        strip_sha = row.get("strip_sha256", "").lower()
+        found = nbox.find(resolve("", strip_listed))
+        if not found:
+            errors.append(f"missing file {strip_listed}")
+        else:
+            data = self.read(nbox, found, errors)
+            if data is not None:
+                try:
+                    want = as_int(row.get("strip_bytes"))
+                except ValueError:
+                    want = None
+                    errors.append("the archive index has a bad strip_bytes")
+                if want is not None and len(data) != want:
+                    errors.append(f"{strip_listed} is {len(data)} bytes, the archive index says {want}")
+                if not strip_sha:
+                    errors.append("no strip_sha256 in the archive index")
+                elif hashlib.sha256(data).hexdigest() != strip_sha:
+                    errors.append(f"sha256 mismatch for {strip_listed}")
+                    copy.sha_mismatches.append(strip_listed)
+                size = png_size(data)
+                if size is None:
+                    errors.append(f"{strip_listed} isn't a PNG")
+                else:
+                    copy.strip_w, copy.strip_h = size
+
+        sizes = []
+        for p, member in enumerate(members, 1):
+            found = nbox.find(resolve("", member))
+            if not found:
+                errors.append(f"missing file {member}")
+                continue
+            r = by_p.get(p)
+            if r is None:
+                errors.append(f"{idx.name} has no row for {copy.raw_id} panel {p}")
+                continue
+            listed = r.get(cols["file"], "")
+            if nbox.find(resolve(idx.base, listed)) != found:
+                errors.append(f"{idx.name} gives panel {p} as {listed or '(no file)'}, the archive index as {member}")
+                continue
+            data = self.read(nbox, found, errors)
+            if data is None:
+                continue
+            want = r.get(cols["sha256"], "").lower()
+            if not want:
+                errors.append(f"panel {p} has no sha256 in {idx.name}")
+                continue
+            if hashlib.sha256(data).hexdigest() != want:
+                errors.append(f"sha256 mismatch for {member}")
+                copy.sha_mismatches.append(member)
+                continue
+            size = png_size(data)
+            if size is None:
+                errors.append(f"{member} isn't a PNG")
+                continue
+            try:
+                width, height = as_int(r.get(cols["width"])), as_int(r.get(cols["height"]))
+                box_ = None
+                if idx.layout != "C":
+                    box_ = panel_box(as_int(r.get("left")), as_int(r.get("top")), width, height,
+                                     as_int(r["right"]) if r.get("right") else None,
+                                     as_int(r["bottom"]) if r.get("bottom") else None)
+            except ValueError:
+                errors.append(f"{idx.name} row for panel {p} has a bad number")
+                continue
+            if size != (width, height):
+                errors.append(f"{member} is {size[0]}x{size[1]}, {idx.name} says {width}x{height}")
+                continue
+            sizes.append(size)
+            panel = {"panel": p, "ext": posixpath.splitext(found)[1].lower() or ".png", "box": box_, "staged": None}
+            if self.stage_dir:
+                staged = os.path.join(self.stage_dir, f"{copy.order[-1]}-P{p:02d}{panel['ext']}")
+                with open(staged, "wb") as f:
+                    f.write(data)
+                panel["staged"] = staged
+            copy.panels.append(panel)
+
+        if idx.layout == "C" and len(copy.panels) == len(members) and copy.strip_w:
+            boxes, problem = corner_boxes(copy.strip_w, copy.strip_h, sizes)
+            if problem:
+                errors.append(problem)
+            else:
+                for panel, box_ in zip(copy.panels, boxes):
+                    panel["box"] = box_
+
+    def archived_note(self, nbox, copy):
+        """
+        An archived edition's field note: a file named for the edition is read whole,
+        a combined one (Tuesday_Field_Notes.md) gives the edition's section.
+        """
+        row = copy.row
+        listed = row.get("field_note_member", "")
+        found = nbox.find(resolve("", listed))
+        if not found:
+            copy.errors.append(f"missing file {listed}")
+            return
+        text = self.read_text(nbox, found, copy)
+        if text is None:
+            return
+        catalog = row.get("field_note_catalog_id", "")
+        stem = posixpath.splitext(posixpath.basename(found))[0]
+        if parse_id(stem) == copy.n or (catalog and stem.casefold() == catalog.casefold()):
+            copy.field_note = text
+            return
+        key = catalog or copy.raw_id
+        section = note_section(text, key)
+        if section is None:
+            copy.errors.append(f"no {key} section in {listed}")
+        else:
+            copy.field_note = section
+
+    # ------------------------------------------------------------ a batch
 
     def index(self, box, chain, csv_name):
         base = posixpath.dirname(csv_name)
@@ -941,6 +1500,9 @@ class Scan:
             found = box.find(resolve(base, fallback))
             if not found:
                 return None
+        return self.read_text(box, found, copy)
+
+    def read_text(self, box, found, copy):
         data = self.read(box, found, copy.errors)
         if data is None:
             return None
@@ -1140,18 +1702,22 @@ def assemble(scan, opts, themes, rep):
             continue
         winner = winners[n]
         kept = scan.keep(n)
+        not_opened = [c for c in copies if c.zip_unopened]
+        # Outside the run, an archived copy whose zip wasn't opened has no newest file to rank it by.
+        ranked = kept or not not_opened
         dup = {
             "episode_id": episode_id(n),
             "in_run": kept,
-            "copies": [c.source for c in copies],
-            "winner": winner.source,
-            "decided_by": decided_by(winner.order, copies[-2].order),
-            "art_differs": len({c.art_sig for c in copies}) > 1,
+            "copies": [c.source for c in (copies if ranked else sorted(copies, key=lambda c: c.order[-1]))],
+            "winner": winner.source if ranked else None,
+            "decided_by": decided_by(winner.order, copies[-2].order) if ranked else None,
+            "not_opened": [c.source for c in not_opened],
+            "art_differs": art_differs(copies),
             "text_differs": (len({c.text_sig for c in copies}) > 1) if kept else None,
             "superseded_problems": [f"{c.source}: {e}" for c in copies if c is not winner for e in c.errors],
         }
         rep["duplicates"].append(dup)
-        if kept and dup["decided_by"] == "scan order" and (dup["art_differs"] or dup["text_differs"]):
+        if kept and dup["decided_by"] == "scan order" and (dup["art_differs"] is not False or dup["text_differs"]):
             rep["ambiguous_duplicates"].append(
                 f"{dup['episode_id']}: {winner.source} and {copies[-2].source} differ, and neither has a later "
                 f"date, a higher part, a newer file or a later --source; {winner.source} was used. "
@@ -1249,6 +1815,43 @@ def md_tally(lines, table):
             f"({', '.join(kv[1]['editions'][:6])}{', ...' if len(kv[1]['editions']) > 6 else ''})")
 
 
+def archive_line(s):
+    """
+    "<zip> > edition_index.csv (archive index): 1600 editions in 124 zips; layout A
+    597, B 798, C 205; C's boxes from the corner rule; 4 zips it doesn't name not read"
+    """
+    zips = s["zips"]
+    parts = [f"{s['label']} (archive index): {s['editions']} editions in {zips} zip{'' if zips == 1 else 's'}"]
+    if s["zips_read"] != zips:
+        parts.append(f"{s['zips_read']} opened, {zips - s['zips_read']} holding nothing this run keeps not opened")
+    layouts = ", ".join(f"{name} {count}" for name, count in s["layouts"].items() if count)
+    if layouts:
+        parts.append(f"layout {layouts}")
+    if s["corner_rule"]:
+        parts.append("C's boxes from the corner rule")
+    unnamed = len(s["unnamed_zips"])
+    if unnamed:
+        parts.append(f"{unnamed} zip{'' if unnamed == 1 else 's'} it doesn't name not read")
+    return "; ".join(parts)
+
+
+def duplicate_line(d):
+    if d["winner"] is None:
+        line = (f"{d['episode_id']}: in {', '.join(d['copies'])}; not ranked, this run didn't open "
+                f"{', '.join(d['not_opened'])}")
+    else:
+        others = ", ".join(x for x in d["copies"] if x != d["winner"]) or "the same source"
+        line = f"{d['episode_id']}: {d['winner']} wins over {others} by {d['decided_by']}"
+    line += f"; art {({True: 'differs', False: 'identical', None: 'not compared'})[d['art_differs']]}"
+    if d["text_differs"] is not None:
+        line += f", text {'differs' if d['text_differs'] else 'identical'}"
+    if not d["in_run"]:
+        line += " (outside this run)"
+    if d["superseded_problems"]:
+        line += f"; superseded copy problems: {'; '.join(d['superseded_problems'])}"
+    return line
+
+
 def render_report(rep):
     c = rep["counts"]
     lines = ["# Agile at Work Weekly editions: import report", ""]
@@ -1259,10 +1862,22 @@ def render_report(rep):
     lines.append("")
     lines.append(f"## Sources ({len(rep['sources'])})")
     for s in rep["sources"]:
+        if s.get("kind") == "archive index":
+            lines.append(f"- {archive_line(s)}")
+            unnamed = s["unnamed_zips"]
+            for name in unnamed[:LISTED]:
+                lines.append(f"  - not read, the index doesn't name it: {name}")
+            if len(unnamed) > LISTED:
+                lines.append(f"  - ... and {len(unnamed) - LISTED} more (report.json has them all)")
+            continue
         dated = (s["date"] if s["dated_by"] == "name" else
                  f"no date in its name; newest file {s['newest_file']}" if s["date"] else "no date: oldest")
         tags = ", ".join(t for t in (dated, f"part {s['part']}" if s["part"] is not None else None) if t)
-        lines.append(f"- {s['label']}: {s['editions']} editions ({tags})")
+        if s.get("archive"):
+            layout = f", layout {s['layout']}" if s["layout"] else ""
+            lines.append(f"  - {s['label']}: {s['editions']} editions{layout} ({tags})")
+        else:
+            lines.append(f"- {s['label']}: {s['editions']} editions ({tags})")
     for m in rep["manuscripts"]:
         lines.append(f"- manuscript: {m}")
     lines += ["", "## Summary", ""]
@@ -1291,13 +1906,7 @@ def render_report(rep):
     section("Held but not in any source (errors: a typo here lets the edition through)", rep["held_not_found"], str)
     section("Duplicates nothing tells apart (errors)", rep["ambiguous_duplicates"], str)
     section("Held", rep["held"], str)
-    section("Duplicates (the latest source wins)", rep["duplicates"], lambda d: (
-        f"{d['episode_id']}: {d['winner']} wins over {', '.join(x for x in d['copies'] if x != d['winner']) or 'the same source'}"
-        f" by {d['decided_by']}; art {'differs' if d['art_differs'] else 'identical'}"
-        + ("" if d["text_differs"] is None else f", text {'differs' if d['text_differs'] else 'identical'}")
-        + ("" if d["in_run"] else " (outside this run)")
-        + (f"; superseded copy problems: {'; '.join(d['superseded_problems'])}" if d["superseded_problems"] else "")
-    ))
+    section("Duplicates (the latest source wins)", rep["duplicates"], duplicate_line)
     section("Editions in more than one manuscript section (the later one used)", rep["manuscript_duplicates"], str)
     if rep["unknown_cast"]:
         lines.extend(["", f"## Unknown cast, dropped ({len(rep['unknown_cast'])} names)", ""])
